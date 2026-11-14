@@ -130,7 +130,11 @@ namespace
 
     void WriteIni(const wchar_t* key, const std::wstring& value)
     {
-        WritePrivateProfileStringW(L"DetectedMultiCharts", key, value.c_str(), GetConfigPath().c_str());
+        wchar_t current[2048]{};
+        const auto path = GetConfigPath();
+        GetPrivateProfileStringW(L"DetectedMultiCharts", key, L"\x01", current, 2048, path.c_str());
+        if (value != current)
+            WritePrivateProfileStringW(L"DetectedMultiCharts", key, value.c_str(), path.c_str());
     }
 }
 
@@ -211,6 +215,15 @@ void WriteDetectedMultiChartsInfoToIni(
     const std::wstring& trackerCompatibilityProfile)
 {
     if (!info.detected) return;
+    static std::wstring previousIdentity;
+    std::wostringstream identity;
+    identity << info.productVersion << L'|' << info.fileVersion << L'|' << info.productName
+        << L'|' << info.executableName << L'|' << info.processId
+        << L'|' << info.chartingDetected << L'|' << info.chartingPeTimestamp << L'|' << info.chartingImageSize
+        << L'|' << info.atonpTrackerDetected << L'|' << info.atonpTrackerPeTimestamp << L'|' << info.atonpTrackerImageSize
+        << L'|' << autoTradingCompatibilityProfile << L'|' << trackerCompatibilityProfile;
+    if (identity.str() == previousIdentity) return;
+    previousIdentity = identity.str();
     WriteIni(L"product_version", info.productVersion);
     WriteIni(L"file_version", info.fileVersion);
     WriteIni(L"product_name", info.productName);

@@ -47,6 +47,7 @@ namespace mcst
         bool mainWindowFound = false;
         bool responsive = false;
         int unresponsiveSamples = 0;
+        int mainWindowMissingSamples = 0;
         bool cpuAvailable = false;
         double cpuCorePercent = 0.0; // 100% equals one fully used logical core.
         bool resourcesAvailable = false;
@@ -72,7 +73,9 @@ namespace mcst
         HealthState state = HealthState::Unknown;
         std::wstring value;
         std::wstring detail;
-        std::size_t processCount = 0;
+        std::size_t processCount = 0; // All detected MC executable PIDs, including no-window processes.
+        std::size_t mainWindowProcessCount = 0;
+        std::size_t otherProcessCount = 0;
         std::size_t unresponsiveProcessCount = 0;
         std::size_t sustainedHighCpuProcessCount = 0;
         std::size_t visibleQueueWarningCount = 0;

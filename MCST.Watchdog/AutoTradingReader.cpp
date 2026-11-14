@@ -5,6 +5,8 @@
 #include "AutoTradingReader.h"
 #include "CompatibilityManager.h"
 #include "../MCST.Shared/CompatibilityPolicy.h"
+#include "../MCST.Shared/ControlledLearning.h"
+#include "../MCST.Shared/LearningResourceBudget.h"
 
 #include <algorithm>
 #include <chrono>
@@ -453,6 +455,11 @@ namespace
         ULONG_PTR address = reinterpret_cast<ULONG_PTR>(info.lpMinimumApplicationAddress);
         const ULONG_PTR maximum = reinterpret_cast<ULONG_PTR>(info.lpMaximumApplicationAddress);
         std::vector<unsigned char> buffer;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        SIZE_T bytesScanned = 0;
+        SIZE_T storedPointers = 0;
+        constexpr SIZE_T kMaximumStoredPointers = 1024 * 1024;
+        constexpr SIZE_T kMaximumScanBytes = 2ull * 1024 * 1024 * 1024;
 
         while (address < maximum)
         {
@@ -469,6 +476,13 @@ namespace
                 for (SIZE_T regionOffset = 0; regionOffset < regionSize; regionOffset += kChunk)
                 {
                     const SIZE_T requested = (std::min)(kChunk, regionSize - regionOffset);
+                    if (std::chrono::steady_clock::now() >= deadline ||
+                        bytesScanned + requested > kMaximumScanBytes || candidates.size() > 65536)
+                    {
+                        ++readFailures;
+                        return {}; // An incomplete scan must never train a profile.
+                    }
+                    bytesScanned += requested;
                     buffer.resize(requested);
                     SIZE_T got = 0;
                     if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(base + regionOffset), buffer.data(), requested, &got) || got < sizeof(ULONG_PTR))
@@ -485,7 +499,14 @@ namespace
                         auto& accumulator = candidates[value];
                         ++accumulator.totalHits;
                         if (accumulator.objects.size() < maxObjectsPerCandidate)
+                        {
+                            if (++storedPointers > kMaximumStoredPointers)
+                            {
+                                ++readFailures;
+                                return {};
+                            }
                             accumulator.objects.push_back(base + regionOffset + i);
+                        }
                     }
                 }
             }
@@ -1126,8 +1147,9 @@ namespace
 {
     constexpr DWORD kDynamicBaselineMagic = 0x4454534D; // "MSTD"
     constexpr DWORD kDynamicBaselineVersion = 2;
-    constexpr SIZE_T kDynamicPrefixSize = 0x300;
+    constexpr SIZE_T kDynamicPrefixSize = mcst::kLearningObjectPrefixBytes;
     constexpr SIZE_T kDynamicMaxObjectsPerVtable = 512;
+    constexpr SIZE_T kMaximumResearchSnapshots = 9;
 
 #pragma pack(push, 1)
     struct DynamicBaselineHeader
@@ -1224,6 +1246,13 @@ namespace
             int regionsRead = 0;
             int scanFailures = 0;
             auto candidates = CollectChartingPointerCandidates(process, *charting, regionsRead, scanFailures, kDynamicMaxObjectsPerVtable);
+            if (candidates.empty())
+            {
+                CloseHandle(process);
+                snapshots.clear();
+                diagnostic = L"Dynamic discovery did not complete or found no candidates.";
+                return false;
+            }
             for (const auto& candidate : candidates)
             {
                 // Very large vtable populations generate enormous noise and cannot represent
@@ -1239,6 +1268,24 @@ namespace
                 {
                     DynamicObjectSnapshot object;
                     object.address = objectAddress;
+                    const auto resourceLimit = mcst::CheckLearningObjectBudget(totalObjects, totalCandidates);
+                    if (resourceLimit != mcst::LearningResourceLimit::None)
+                    {
+                        CloseHandle(process);
+                        snapshots.clear();
+                        std::wostringstream message;
+                        message << (resourceLimit == mcst::LearningResourceLimit::ObjectBytes
+                            ? L"Dynamic discovery reached its object-data limit (256 MiB per snapshot)."
+                            : L"Dynamic discovery reached its candidate limit (65,536 per snapshot).")
+                            << L" Retained objects: " << totalObjects
+                            << L"; object bytes: " << totalObjects * kDynamicPrefixSize
+                            << L"; retained candidates: " << totalCandidates
+                            << L"; detected MultiCharts processes: " << processIds.size()
+                            << L"; current PID: " << processId
+                            << L". Discovery was discarded; no profile was accepted.";
+                        diagnostic = message.str();
+                        return false;
+                    }
                     object.bytes.resize(kDynamicPrefixSize);
                     SIZE_T got = 0;
                     if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(objectAddress), object.bytes.data(), object.bytes.size(), &got) || got != object.bytes.size())
@@ -1949,7 +1996,8 @@ bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstri
     g_researchSnapshots.push_back(first);
     g_researchActive = true;
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::trunc);
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::trunc);
     if (!out.is_open())
     {
         g_researchActive = false;
@@ -1988,7 +2036,8 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         return false;
     }
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::app);
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::app);
     if (!out.is_open())
     {
         diagnostic = L"Could not append to research history file: " + historyPath;
@@ -2029,7 +2078,8 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
         return false;
     }
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::app);
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::app);
     if (!out.is_open())
     {
         diagnostic = L"Could not append the research summary: " + historyPath;
@@ -2163,6 +2213,51 @@ namespace
         return out.str();
     }
 
+    bool RefreshDynamicResearchObjects(std::vector<DynamicProcessSnapshot>& processes, std::wstring& diagnostic)
+    {
+        if (g_dynamicResearchSnapshots.empty()) return false;
+        processes = g_dynamicResearchSnapshots.front().processes;
+        for (auto& processSnapshot : processes)
+        {
+            HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processSnapshot.processId);
+            if (!process) { diagnostic = L"A MultiCharts process is no longer readable."; return false; }
+            const auto modules = EnumerateModules(processSnapshot.processId);
+            const auto module = std::find_if(modules.begin(), modules.end(), [](const ModuleRange& item) {
+                return LowerCopy(item.name) == L"charting.dll";
+            });
+            DWORD timestamp = 0;
+            if (module == modules.end() || module->base != processSnapshot.chartingBase ||
+                module->size != processSnapshot.chartingSize ||
+                !ReadRemotePeTimestamp(process, module->base, timestamp) || timestamp != processSnapshot.peTimestamp)
+            {
+                CloseHandle(process); diagnostic = L"Charting.dll changed during learning."; return false;
+            }
+            for (auto& candidate : processSnapshot.candidates)
+            {
+                bool stable = true;
+                for (auto& object : candidate.objects)
+                {
+                    SIZE_T received = 0;
+                    if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(object.address),
+                        object.bytes.data(), object.bytes.size(), &received) || received != object.bytes.size())
+                    {
+                        stable = false; break;
+                    }
+                    ULONG_PTR vtable = 0;
+                    std::memcpy(&vtable, object.bytes.data(), sizeof(vtable));
+                    if (vtable != processSnapshot.chartingBase + candidate.rva)
+                    {
+                        stable = false; break;
+                    }
+                }
+                if (!stable) candidate.objects.clear();
+            }
+            CloseHandle(process);
+        }
+        diagnostic = L"Baseline object identities revalidated; unstable candidates were discarded.";
+        return true;
+    }
+
     bool ReadDynamicResearchSnapshot(DynamicResearchSnapshot& snapshot, std::wstring& diagnostic)
     {
         snapshot = DynamicResearchSnapshot{};
@@ -2176,9 +2271,10 @@ namespace
         }
 
         std::wstring scanDiagnostic;
-        if (!CollectDynamicSnapshots(snapshot.processes, scanDiagnostic))
+        if (!g_dynamicResearchActive ? !CollectDynamicSnapshots(snapshot.processes, scanDiagnostic)
+                                    : !RefreshDynamicResearchObjects(snapshot.processes, scanDiagnostic))
         {
-            diagnostic = L"The dynamic Charting.dll scan found no readable candidate objects. " + scanDiagnostic;
+            diagnostic = L"The dynamic Charting.dll learning scan could not complete. " + scanDiagnostic;
             return false;
         }
 
@@ -2339,16 +2435,33 @@ namespace
 bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic)
 {
     std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
+    g_dynamicResearchActive = false;
+    g_dynamicResearchSnapshots.clear();
     DynamicResearchSnapshot first;
     if (!ReadDynamicResearchSnapshot(first, diagnostic))
         return false;
 
+    if (first.processes.size() != first.processIds.size())
+    {
+        diagnostic = L"Not every MultiCharts process could be read. Close unrelated instances or retry.";
+        return false;
+    }
+    for (const auto& process : first.processes)
+    {
+        if (process.peTimestamp == 0 || process.peTimestamp != first.processes.front().peTimestamp ||
+            process.chartingSize != first.processes.front().chartingSize)
+        {
+            diagnostic = L"Learning requires one exact Charting.dll build across all open MultiCharts instances.";
+            return false;
+        }
+    }
     g_dynamicResearchSnapshots.clear();
     g_dynamicResearchSnapshots.push_back(first);
     g_dynamicResearchActive = true;
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::trunc);
-    if (!out.is_open())
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::trunc);
+    if (!historyPath.empty() && !out.is_open())
     {
         g_dynamicResearchActive = false;
         diagnostic = L"Could not create research history file: " + historyPath;
@@ -2380,6 +2493,11 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         return false;
     }
 
+    if (g_dynamicResearchSnapshots.size() >= kMaximumResearchSnapshots)
+    {
+        diagnostic = L"The nine-snapshot limit has been reached. Finish or restart learning.";
+        return false;
+    }
     DynamicResearchSnapshot snapshot;
     if (!ReadDynamicResearchSnapshot(snapshot, diagnostic))
         return false;
@@ -2401,8 +2519,9 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         }
     }
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::app);
-    if (!out.is_open())
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::app);
+    if (!historyPath.empty() && !out.is_open())
     {
         diagnostic = L"Could not append to research history file: " + historyPath;
         return false;
@@ -2427,8 +2546,9 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
         return false;
     }
 
-    std::wofstream out(historyPath, std::ios::out | std::ios::app);
-    if (!out.is_open())
+    std::wofstream out;
+    if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::app);
+    if (!historyPath.empty() && !out.is_open())
     {
         diagnostic = L"Could not append the research summary: " + historyPath;
         return false;
@@ -2542,10 +2662,40 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
     }
     out.close();
 
+    std::vector<const DynamicResearchScore*> verified;
+    for (const auto& score : scores)
+        if (mcst::IsLearnableControlledField(g_dynamicResearchSnapshots, score, transitions)) verified.push_back(&score);
+    bool saved = false;
+    std::wstring saveDiagnostic;
+    if (verified.size() == 1)
+    {
+        const auto& build = g_dynamicResearchSnapshots.front().processes.front();
+        CompatibilityProfile profile;
+        profile.matched = true;
+        profile.autoAdapted = true;
+        profile.controlledLearned = true;
+        profile.name = L"MC AutoTrading learned from four controlled transitions";
+        profile.chartingPeTimestamp = build.peTimestamp;
+        profile.chartingImageSize = build.chartingSize;
+        profile.strategyVtableRva = verified.front()->key.rva;
+        profile.autoTradingOffset = verified.front()->key.offset;
+        saved = PersistAutoAdaptedCompatibilityProfile(profile, saveDiagnostic);
+    }
+    else
+        saveDiagnostic = verified.empty() ? L"No fully verified field. No profile was changed."
+            : L"Multiple fields passed verification. No profile was changed; capture more transitions.";
     g_dynamicResearchActive = false;
     const SIZE_T snapshots = g_dynamicResearchSnapshots.size();
     g_dynamicResearchSnapshots.clear();
     diagnostic = L"Dynamic AutoTrading research finished.\n\nSnapshots analyzed: " + std::to_wstring(snapshots)
-        + L"\nFull history and automatic ranking:\n" + historyPath;
-    return true;
+        + L"\n" + saveDiagnostic
+        + (historyPath.empty() ? L"" : L"\nResearch report: " + historyPath);
+    return saved;
+}
+
+void CancelAutoTradingResearchSession()
+{
+    std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
+    g_dynamicResearchActive = false;
+    g_dynamicResearchSnapshots.clear();
 }

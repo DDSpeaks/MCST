@@ -1,5 +1,15 @@
 ﻿# MCST Architecture
 
+## Version 1.22.6 / Bridge V183 additions
+
+Controlled AutoTrading learning and bounded memory diagnostics extend the retained
+architecture below. Tracker discovery adds exact getter-code witness matching and
+RTTI-based page/grid pointer discovery. See UPGRADE_1.22.6.md for authoritative
+limits, trust requirements and Windows acceptance checks. Protocol V2 is unchanged.
+
+The following architecture notes record the retained V181 implementation.
+
+
 ## Purpose
 
 MCST-Watchdog provides an operational view of MultiCharts health at a glance while keeping build-dependent MultiCharts internals behind explicit compatibility controls.

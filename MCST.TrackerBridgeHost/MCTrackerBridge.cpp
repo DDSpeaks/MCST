@@ -1,4 +1,5 @@
-﻿#define NOMINMAX
+#include "../MCST.Shared/BoundedDiagnostics.h"
+#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define MCTRACKERBRIDGE_EXPORTS
 
@@ -44,7 +45,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 181;
+    constexpr int kBridgeVersion = 183;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -118,41 +119,14 @@ namespace
     HANDLE g_singletonMutex = nullptr;
     SRWLOCK g_snapshotLock = SRWLOCK_INIT;
     Snapshot g_lastSnapshot;
-    SRWLOCK g_executionTraceLock = SRWLOCK_INIT;
     SRWLOCK g_gridReadLock = SRWLOCK_INIT;
-
-    std::wstring ExecutionTracePath()
-    {
-        std::wostringstream out;
-        out << kOutputDirectory << L"\\MC_V147_Extractor_Execution_"
-            << GetCurrentProcessId() << L".txt";
-        return out.str();
-    }
 
     void AppendExecutionTrace(const char* stage, const std::string& detail = {})
     {
-        AcquireSRWLockExclusive(&g_executionTraceLock);
-        CreateDirectoryW(kOutputDirectory, nullptr);
-        std::ofstream file(ExecutionTracePath(), std::ios::binary | std::ios::app);
-        if (file)
-        {
-            SYSTEMTIME now{};
-            GetLocalTime(&now);
-            file << std::setfill('0')
-                 << std::setw(4) << now.wYear << '-'
-                 << std::setw(2) << now.wMonth << '-'
-                 << std::setw(2) << now.wDay << ' '
-                 << std::setw(2) << now.wHour << ':'
-                 << std::setw(2) << now.wMinute << ':'
-                 << std::setw(2) << now.wSecond << '.'
-                 << std::setw(3) << now.wMilliseconds
-                 << " pid=" << GetCurrentProcessId()
-                 << " tid=" << GetCurrentThreadId()
-                 << " stage=" << (stage ? stage : "")
-                 << (detail.empty() ? "" : " detail=") << detail << "\r\n";
-            file.flush();
-        }
-        ReleaseSRWLockExclusive(&g_executionTraceLock);
+        // Diagnostics are bounded and local to this MultiCharts process.
+        // Repeated communication traces never cause disk I/O.
+        std::string text = std::string(stage ? stage : "") + ": " + detail;
+        mcst::SessionDiagnostics().Add(std::wstring(text.begin(), text.end()));
     }
 
     std::wstring Lower(std::wstring value)
@@ -786,6 +760,9 @@ namespace
                 << " path=[" << WideToUtf8(module.path) << "]\r\n";
         }
 
+        out << "\r\nSESSION DIAGNOSTICS (bounded)\r\n-----------------------------\r\n";
+        for (const auto& entry : mcst::SessionDiagnostics().Snapshot())
+            out << WideToUtf8(entry) << "\r\n";
         out << "\r\nTHREADS\r\n-------\r\n";
         for (DWORD threadId : snapshot.processThreads)
             out << "thread_id=" << threadId << "\r\n";
@@ -926,8 +903,6 @@ namespace
             return;
 
         const std::wstring path = BridgeCompatibilityDatabasePath();
-        WritePrivateProfileStringW(L"Compatibility", L"schema_version", L"2", path.c_str());
-        WritePrivateProfileStringW(L"Compatibility", L"unknown_build_policy", L"reject", path.c_str());
 
         std::wostringstream sectionBuilder;
         sectionBuilder << L"Candidate.ATOnPTracker-" << std::hex << std::uppercase
@@ -7083,7 +7058,7 @@ DWORD sehCode = 0;
 
         const bool written = WriteUtf8File(reportPath, out.str());
         std::ostringstream summary;
-        summary << "{\"capture\":\"dynamic_tracker_locator\",\"version\":181,"
+        summary << "{\"capture\":\"dynamic_tracker_locator\",\"version\":183,"
                 << "\"read_only\":true,\"rtti_vtables\":" << vtables.size() << ','
                 << "\"candidates\":" << candidates.size() << ','
                 << "\"report_written\":" << (written ? "true" : "false") << ','
@@ -8235,6 +8210,77 @@ DWORD sehCode = 0;
         return true;
     }
 
+    // A new RTTI identity alone does not prove the signature of a virtual method.
+    // Record the exact complete function bytes from a trusted build first; later
+    // discovery accepts only the same body (including all relative operands).
+    // This intentionally rejects some harmless recompilations instead of calling
+    // an unknown function. No fuzzy code matching is used.
+    bool TrackerGetterCodeIdentity(const Snapshot& snapshot, std::uintptr_t method,
+        std::wstring& hashText, DWORD& byteCount, std::wstring* codeHex = nullptr)
+    {
+        if (!ModuleContains(snapshot, method) ||
+            !MemoryRangeHasProtection(reinterpret_cast<void*>(method), 1, true)) return false;
+        DWORD64 imageBase = 0;
+        const PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(static_cast<DWORD64>(method), &imageBase, nullptr);
+        if (!function || imageBase != snapshot.atonpTrackerBase ||
+            function->BeginAddress >= function->EndAddress ||
+            imageBase + function->BeginAddress != method) return false;
+        byteCount = function->EndAddress - function->BeginAddress;
+        if (byteCount < 32 || byteCount > 8192 || !ModuleContains(snapshot, method, byteCount)) return false;
+        std::vector<unsigned char> bytes(byteCount);
+        SIZE_T received = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(method),
+                bytes.data(), bytes.size(), &received) || received != bytes.size()) return false;
+        std::uint64_t hash = 14695981039346656037ull;
+        for (const auto byte : bytes) { hash ^= byte; hash *= 1099511628211ull; }
+        std::wostringstream out;
+        out << std::hex << std::uppercase << hash;
+        hashText = out.str();
+        if (codeHex)
+        {
+            constexpr wchar_t hex[] = L"0123456789ABCDEF";
+            codeHex->clear();
+            codeHex->reserve(bytes.size() * 2);
+            for (const auto byte : bytes)
+            {
+                codeHex->push_back(hex[byte >> 4]);
+                codeHex->push_back(hex[byte & 15]);
+            }
+        }
+        return true;
+    }
+
+    bool HasTrackerGetterWitness(const Snapshot& snapshot, std::uintptr_t method)
+    {
+        std::wstring hash;
+        DWORD byteCount = 0;
+        std::wstring codeHex;
+        if (!TrackerGetterCodeIdentity(snapshot, method, hash, byteCount, &codeHex)) return false;
+        const auto section = L"Witness.TrackerGetter-" + hash;
+        const auto path = BridgeCompatibilityDatabasePath();
+        std::vector<wchar_t> stored(codeHex.size() + 2, L'\0');
+        GetPrivateProfileStringW(section.c_str(), L"code_hex", L"", stored.data(),
+            static_cast<DWORD>(stored.size()), path.c_str());
+        return codeHex == stored.data() &&
+            CompatibilityReadValue(path, section, L"function_bytes") == std::to_wstring(byteCount);
+    }
+
+    void RememberTrackerGetterWitness(const Snapshot& snapshot, std::uintptr_t method)
+    {
+        std::wstring hash;
+        DWORD byteCount = 0;
+        std::wstring codeHex;
+        if (!TrackerGetterCodeIdentity(snapshot, method, hash, byteCount, &codeHex)) return;
+        if (HasTrackerGetterWitness(snapshot, method)) return;
+        const auto path = BridgeCompatibilityDatabasePath();
+        const auto section = L"Witness.TrackerGetter-" + hash;
+        if (!WritePrivateProfileStringW(section.c_str(), L"code_hex", codeHex.c_str(), path.c_str())) return;
+        WritePrivateProfileStringW(section.c_str(), L"function_bytes", std::to_wstring(byteCount).c_str(), path.c_str());
+        WritePrivateProfileStringW(section.c_str(), L"source_pe_timestamp",
+            std::to_wstring(snapshot.atonpTrackerPeTimestamp).c_str(), path.c_str());
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    }
+
     V153GridSectionResult ReadV153GridSection(
         const Snapshot& snapshot,
         const std::vector<RttiVtableRecord>& flexGridRttiVtables,
@@ -8402,6 +8448,11 @@ DWORD sehCode = 0;
                 return result;
             }
         }
+
+        if (profile.externalVerified ||
+            (VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) != 0 &&
+             identityLabel.rfind(L"embedded-known:", 0) == 0))
+            RememberTrackerGetterWitness(snapshot, actualGetText);
 
         if (rows1 != rows2 || rows1 == 0 || rows1 > 100000)
         {
@@ -13094,6 +13145,207 @@ DWORD sehCode = 0;
     }
 
 
+    struct DynamicTrackerState
+    {
+        std::uintptr_t moduleBase = 0;
+        DWORD timestamp = 0;
+        DWORD imageSize = 0;
+        ULONGLONG lastAttempt = 0;
+        ULONGLONG firstComplete = 0;
+        ULONGLONG saveRetryAfter = 0;
+        std::wstring completeIdentity;
+        TrackerCompatibilityProfile candidate;
+        std::vector<RttiVtableRecord> accounts;
+        std::vector<RttiVtableRecord> positions;
+        std::vector<RttiVtableRecord> logs;
+        std::vector<RttiVtableRecord> grids;
+    };
+    DynamicTrackerState g_dynamicTracker;
+
+    bool PrepareDynamicTrackerProfile(const Snapshot& snapshot, TrackerCompatibilityProfile& profile)
+    {
+        // Runs under V153GridReadLockGuard. Unknown builds never inherit fixed RVAs.
+        auto& state = g_dynamicTracker;
+        if (state.moduleBase != snapshot.atonpTrackerBase || state.timestamp != snapshot.atonpTrackerPeTimestamp ||
+            state.imageSize != snapshot.atonpTrackerSize)
+        {
+            state = DynamicTrackerState{};
+            state.moduleBase = snapshot.atonpTrackerBase;
+            state.timestamp = snapshot.atonpTrackerPeTimestamp;
+            state.imageSize = snapshot.atonpTrackerSize;
+        }
+        if (!state.candidate.matched)
+        {
+            const auto now = GetTickCount64();
+            if (state.lastAttempt && now - state.lastAttempt < 60000) return false;
+            state.lastAttempt = now;
+            std::string diagnostic;
+            const auto tabs = ResolveRttiVtables(snapshot, ".?AVCATPTTabView@ATOnPTracker@@", diagnostic);
+            std::uintptr_t primary = 0;
+            for (const auto& tab : tabs)
+            {
+                std::uint32_t baseOffset = 0;
+                if (!SafeReadValue(reinterpret_cast<void*>(tab.completeObjectLocator + 4), baseOffset) || baseOffset != 0)
+                    continue;
+                if (primary && primary != tab.vtable) return false;
+                primary = tab.vtable;
+            }
+            if (!primary) return false;
+            state.accounts = ResolveRttiVtables(snapshot, ".?AVCAccountsPage@ATOnPTracker@@", diagnostic);
+            state.positions = ResolveRttiVtables(snapshot, ".?AVCOpenPositionsPage@ATOnPTracker@@", diagnostic);
+            state.logs = ResolveRttiVtables(snapshot, ".?AVCLogsPage@ATOnPTracker@@", diagnostic);
+            state.grids = ResolveRttiVtables(snapshot, ".?AVCFlexGridImpl@implementation@UILayer@@", diagnostic);
+            if (state.accounts.empty() || state.positions.empty() || state.logs.empty() || state.grids.empty())
+                return false;
+            auto& candidate = state.candidate;
+            candidate.matched = true;
+            candidate.name = L"Dynamic RTTI Tracker candidate";
+            candidate.mode = L"dynamic_rtti";
+            candidate.source = L"Current ATOnPTracker.dll RTTI; bounded live validation";
+            candidate.atonpTrackerPeTimestamp = snapshot.atonpTrackerPeTimestamp;
+            candidate.atonpTrackerImageSize = snapshot.atonpTrackerSize;
+            candidate.tabViewVtableRva = primary - snapshot.atonpTrackerBase;
+            // This release supports the existing FlexGrid call ABI only. It never
+            // probes arbitrary virtual methods to guess a changed ABI.
+            candidate.getTextSlot = 60;
+            candidate.rowsOffset1 = 0xD20;
+            candidate.rowsOffset2 = 0xD24;
+            candidate.allowAdaptiveFlexGridIdentity = true;
+            candidate.diagnostic = L"RTTI identities discovered; page/grid layout is awaiting validation.";
+        }
+        profile = state.candidate;
+        return true;
+    }
+
+    bool DiscoverDynamicTrackerPages(const Snapshot& snapshot, std::uintptr_t tabView,
+        TrackerCompatibilityProfile& profile)
+    {
+        if (!tabView) return false;
+        auto& state = g_dynamicTracker;
+        const auto matchesType = [](std::uintptr_t object, const std::vector<RttiVtableRecord>& types) {
+            std::uintptr_t vtable = 0;
+            return object && SafeReadValue(reinterpret_cast<void*>(object), vtable) &&
+                std::any_of(types.begin(), types.end(), [vtable](const RttiVtableRecord& type) {
+                    return type.vtable == vtable;
+                });
+        };
+        const std::vector<RttiVtableRecord>* types[] = { &state.accounts, &state.positions, &state.logs };
+        std::size_t* offsets[] = { &profile.accountsPageOffset, &profile.openPositionsPageOffset, &profile.logsPageOffset };
+        std::size_t commonGridOffset = 0;
+        std::uintptr_t commonVtable = 0;
+        std::uintptr_t commonMethod = 0;
+        for (std::size_t page = 0; page < 3; ++page)
+        {
+            std::size_t foundOffset = 0;
+            std::uintptr_t pageObject = 0;
+            for (std::size_t offset = 0x20; offset < 0x200; offset += sizeof(std::uintptr_t))
+            {
+                std::uintptr_t candidate = 0;
+                if (!SafeReadValue(reinterpret_cast<void*>(tabView + offset), candidate) ||
+                    !matchesType(candidate, *types[page])) continue;
+                if (foundOffset) return false; // Ambiguous page pointers are not learned.
+                foundOffset = offset;
+                pageObject = candidate;
+            }
+            if (!foundOffset) return false;
+            *offsets[page] = foundOffset;
+            std::size_t foundGridOffset = 0;
+            std::uintptr_t grid = 0;
+            for (std::size_t offset = 0x20; offset < 0x400; offset += sizeof(std::uintptr_t))
+            {
+                std::uintptr_t candidate = 0;
+                if (!SafeReadValue(reinterpret_cast<void*>(pageObject + offset), candidate) ||
+                    !matchesType(candidate, state.grids)) continue;
+                if (foundGridOffset) return false;
+                foundGridOffset = offset;
+                grid = candidate;
+            }
+            if (!grid || (commonGridOffset && commonGridOffset != foundGridOffset)) return false;
+            commonGridOffset = foundGridOffset;
+            std::uintptr_t vtable = 0, method = 0;
+            std::uint32_t rows1 = 0, rows2 = 0;
+            if (!SafeReadValue(reinterpret_cast<void*>(grid), vtable)) return false;
+            std::size_t matchingSlot = 0;
+            for (std::size_t slot = 1; slot < 128; ++slot)
+            {
+                std::uintptr_t possibleMethod = 0;
+                if (!SafeReadValue(reinterpret_cast<void*>(vtable + slot * sizeof(std::uintptr_t)), possibleMethod) ||
+                    !HasTrackerGetterWitness(snapshot, possibleMethod)) continue;
+                if (matchingSlot) return false;
+                matchingSlot = slot;
+                method = possibleMethod;
+            }
+            if (!matchingSlot) return false;
+            if (page > 0 && profile.getTextSlot != matchingSlot) return false;
+            profile.getTextSlot = matchingSlot;
+            if (
+                !SafeReadValue(reinterpret_cast<void*>(grid + profile.rowsOffset1), rows1) ||
+                !SafeReadValue(reinterpret_cast<void*>(grid + profile.rowsOffset2), rows2) ||
+                rows1 == 0 || rows1 != rows2 || rows1 > 100000 ||
+                !ModuleContains(snapshot, vtable, sizeof(std::uintptr_t)) ||
+                !ModuleContains(snapshot, method) || !MemoryRangeHasProtection(reinterpret_cast<void*>(method), 1, true))
+                return false;
+            if ((commonVtable && commonVtable != vtable) || (commonMethod && commonMethod != method)) return false;
+            commonVtable = vtable;
+            commonMethod = method;
+        }
+        profile.gridMemberOffset = commonGridOffset;
+        profile.flexGridVtableRva = commonVtable - snapshot.atonpTrackerBase;
+        profile.getTextRva = commonMethod - snapshot.atonpTrackerBase;
+        // Optional history is deliberately excluded until independently verified.
+        profile.positionHistoryPageOffset = 0;
+        return true;
+    }
+
+    void CacheDynamicTrackerProfile(const Snapshot& snapshot, const TrackerCompatibilityProfile& profile,
+        bool allPagesComplete)
+    {
+        if (profile.mode != L"dynamic_rtti") return;
+        auto& state = g_dynamicTracker;
+        if (!allPagesComplete) { state.firstComplete = 0; state.completeIdentity.clear(); return; }
+        std::wostringstream signature;
+        signature << profile.tabViewVtableRva << L'/' << profile.accountsPageOffset << L'/'
+            << profile.openPositionsPageOffset << L'/' << profile.logsPageOffset << L'/'
+            << profile.gridMemberOffset << L'/' << profile.flexGridVtableRva << L'/' << profile.getTextRva
+            << L'/' << profile.getTextSlot << L'/' << profile.rowsOffset1 << L'/' << profile.rowsOffset2;
+        const auto now = GetTickCount64();
+        if (state.completeIdentity != signature.str() || !state.firstComplete)
+        {
+            state.completeIdentity = signature.str(); state.firstComplete = now; return;
+        }
+        if (now < state.saveRetryAfter || now - state.firstComplete < 1000) return;
+        std::wostringstream section;
+        section << L"Profile.Auto-Tracker-" << std::hex << std::uppercase << snapshot.atonpTrackerPeTimestamp
+            << L'-' << std::dec << snapshot.atonpTrackerSize;
+        const auto path = BridgeCompatibilityDatabasePath();
+        const auto name = section.str();
+        const auto put = [&](const wchar_t* key, const std::wstring& value) {
+            return WritePrivateProfileStringW(name.c_str(), key, value.c_str(), path.c_str()) != FALSE;
+        };
+        bool ok = put(L"enabled", L"false") && put(L"name", L"Automatically learned RTTI Tracker profile") &&
+            put(L"mode", L"auto_tracker") &&
+            put(L"atonptracker_pe_timestamp", std::to_wstring(snapshot.atonpTrackerPeTimestamp)) &&
+            put(L"atonptracker_image_size", std::to_wstring(snapshot.atonpTrackerSize)) &&
+            put(L"tracker_tabview_vtable_rva", std::to_wstring(profile.tabViewVtableRva)) &&
+            put(L"tracker_accounts_page_offset", std::to_wstring(profile.accountsPageOffset)) &&
+            put(L"tracker_open_positions_page_offset", std::to_wstring(profile.openPositionsPageOffset)) &&
+            put(L"tracker_logs_page_offset", std::to_wstring(profile.logsPageOffset)) &&
+            put(L"tracker_grid_member_offset", std::to_wstring(profile.gridMemberOffset)) &&
+            put(L"tracker_rows_offset_1", std::to_wstring(profile.rowsOffset1)) &&
+            put(L"tracker_rows_offset_2", std::to_wstring(profile.rowsOffset2)) &&
+            put(L"tracker_gettext_slot", std::to_wstring(profile.getTextSlot)) &&
+            put(L"tracker_flexgrid_vtable_rva", std::to_wstring(profile.flexGridVtableRva)) &&
+            put(L"tracker_gettext_rva", std::to_wstring(profile.getTextRva)) &&
+            put(L"verification", L"RTTI page/grid identities; exact trusted getter code; stable complete reads on two snapshots");
+        if (ok) ok = put(L"enabled", L"true");
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+        if (!ok)
+        {
+            // Retry only after a cooldown, not on every refresh/retry.
+            state.saveRetryAfter = now + 60000;
+        }
+    }
+
     void AppendV153Section(std::ostringstream& out, const V153GridSectionResult& section, unsigned int columnCount)
     {
         out << "SECTION\t" << section.name
@@ -13143,6 +13395,13 @@ DWORD sehCode = 0;
                 trackerProfile = embedded;
             }
         }
+        if (!trackerProfile.externalVerified &&
+            VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) == 0)
+        {
+            TrackerCompatibilityProfile dynamic;
+            if (PrepareDynamicTrackerProfile(snapshot, dynamic)) trackerProfile = dynamic;
+            else trackerProfile = TrackerCompatibilityProfile{};
+        }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
             ? FindTabViewObject(
@@ -13157,6 +13416,14 @@ DWORD sehCode = 0;
                 processWideByteBudget)
             : 0;
         tabViewFound = tabView != 0;
+        if (trackerProfile.mode == L"dynamic_rtti" &&
+            !DiscoverDynamicTrackerPages(snapshot, tabView, trackerProfile))
+        {
+            trackerProfile.matched = false;
+            g_dynamicTracker.candidate.matched = false;
+            g_dynamicTracker.firstComplete = 0;
+            trackerProfile.diagnostic = L"Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required.";
+        }
 
         std::string flexGridRttiDiagnostic;
         const std::vector<RttiVtableRecord> flexGridRttiVtables = trackerProfile.matched
@@ -13203,6 +13470,7 @@ DWORD sehCode = 0;
         const std::size_t totalSeh = accounts.sehFailures + positions.sehFailures + monitoringLogs.sehFailures;
         pagesRead = pagesOk;
         sehFailures = totalSeh;
+        CacheDynamicTrackerProfile(snapshot, trackerProfile, pagesOk == 3 && totalSeh == 0);
 
         std::ostringstream out;
         out << "MC_TRACKER_STATUS_V1\n";
@@ -13763,9 +14031,7 @@ DWORD sehCode = 0;
 
         try
         {
-            Snapshot startup = CaptureSnapshot();
-            std::vector<std::wstring> ignored;
-            WriteSnapshotReports(startup, ignored);
+            (void)CaptureSnapshot();
         }
         catch (...) {}
 

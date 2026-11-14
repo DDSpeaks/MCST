@@ -1,0 +1,11 @@
+MCST Build Information
+======================
+MCST-Watchdog version: 1.22.5
+Build target: Release x64, Visual Studio 2022, C++17, static /MT
+Tracker Bridge: Product 1.0, internal V183, Protocol V2
+Change: separates main-window MC instances from other MC processes and untested UI from unresponsive UI
+Portable C++ tests: passed
+Windows/MSVC build: NOT RUN in this environment
+Windows MCST-LogicTests/runtime/UI: NOT RUN in this environment
+Production deployment: requires Windows build and live acceptance checks
+See Docs/UPGRADE_1.22.5.md and BUILD_VALIDATION_1.22.5.txt.

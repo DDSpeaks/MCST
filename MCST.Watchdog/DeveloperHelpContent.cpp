@@ -59,7 +59,7 @@ const std::vector<DeveloperHelpTopic>& GetUserHelpTopics()
             L"COMPATIBILITY VERIFIED\r\nThe installed build has an approved profile.\r\n\r\n"
             L"COMPATIBILITY AUTO-ADAPTED\r\nThe current build was recognized and validated automatically. The result is revalidated during normal reads.\r\n\r\n"
             L"COMPATIBILITY LIMITED\r\nMultiCharts is running, but some version-dependent information is unavailable.\r\n\r\n"
-            L"COMPATIBILITY UPDATE REQUIRED\r\nThe current internal structure could not be validated safely. Install a newer MCST-Watchdog release when available.\r\n\r\n"
+            L"COMPATIBILITY UPDATE REQUIRED\r\nThe current structure could not be validated. For AutoTrading, open its row menu and choose Learn updated MultiCharts. Tracker needs a trusted getter witness or a verified profile; see the upgrade guide.\r\n\r\n"
             L"COMPATIBILITY CHECKING...\r\nVerification is still in progress. This is normal briefly after startup."
         },
         {
@@ -104,7 +104,7 @@ const std::vector<DeveloperHelpTopic>& GetUserHelpTopics()
             L"2. Confirm that MultiCharts and Order and Position Tracker are open and responsive.\r\n"
             L"3. Restart MultiCharts if the Tracker Bridge was replaced.\r\n"
             L"4. Check the compatibility indicator.\r\n"
-            L"5. Install the latest release if UPDATE REQUIRED is displayed."
+            L"5. If UPDATE REQUIRED is displayed, use AutoTrading learning or collect Tracker compatibility evidence as described in the upgrade guide."
         },
         {
             L"Safety & Privacy",
@@ -169,13 +169,13 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
                 L"AT FINISH",
                 L"Turn the captured changes into a ranked compatibility report.",
                 L"Ends the active AutoTrading research session, analyzes the baseline and captures, and ranks candidates that followed the controlled changes.",
-                L"Use after AT Start and successful AT Captures in both directions. At least three clean transitions are recommended.",
+                L"Use after AT Start and successful AT Captures in both directions. Start ON and capture OFF, ON, OFF, ON on the same idle chart. Four clean transitions are required for automatic profile saving.",
                 L"Stop making changes. Confirm that the latest AT Capture succeeded and that the MultiCharts instances used throughout the session are still running.",
                 L"Click AT Finish once and wait for analysis to complete.",
-                L"A summary message appears and C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt opens with the automatic ranking.",
+                L"A summary message appears. A unique field passing four controlled transitions is saved for this exact DLL build. The research file records the ranking.",
                 L"Send the complete report to the developer. Do not copy a candidate into the compatibility database unless it has been independently verified.",
                 L"If no session is active, begin again with AT Start. If the report has no useful transitions, repeat the investigation using exactly one AutoTrading ON/OFF change before every capture.",
-                L"Analysis is read-only and does not control strategies or trading.")
+                L"Analysis never modifies MultiCharts or trading. It can save a uniquely verified compatibility profile to disk.")
         },
         {
             L"Tracker Capture",

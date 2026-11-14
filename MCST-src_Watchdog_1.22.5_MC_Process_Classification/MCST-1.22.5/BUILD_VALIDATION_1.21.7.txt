@@ -1,13 +1,8 @@
-MCST-Watchdog 1.21.8 - source validation, 1 October 2026
+MCST-Watchdog 1.21.7 - source validation, 1 October 2026
 ================================================================
 
 Change scope
 ------------
-- Replaced the five-pixel painted history marker with a native Windows vertical
-  scrollbar for Latest Activity and Latest Emails.
-- Added thumb dragging, line arrows, page-area navigation and thumb tracking.
-- Expanded mouse-wheel handling to the history tabs as well as their content.
-- Automatically hides the scrollbar when every current-session item fits.
 - Moved compatibility information into its own narrow top strip.
 - Added a full-width separator below that strip.
 - Kept the logo, application name and overall-health headline together in the
@@ -16,8 +11,6 @@ Change scope
   and the larger overall-health dot.
 - Shifted the update row, System Status rows, history panel and matching row
   menu controls down by 28 pixels to preserve alignment.
-- Updated release validation to recognize the current tabbed, scrollable
-  Activity/Email history implementation instead of obsolete pre-tab tokens.
 - Retained the wider compatibility row, refined tab boundary and taller
   dashboard introduced in 1.21.6.
 - Corrected the Visual Studio C2672/C2737 error in the history visible-row

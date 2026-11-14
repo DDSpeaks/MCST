@@ -1,4 +1,58 @@
-﻿# Changelog
+﻿# 1.22.6 — 2026-11-13
+
+Makes no-main-window MC processes informational rather than warnings. Shows the
+learning button only for confirmed Update required compatibility, preventing
+startup UNKNOWN from briefly exposing it. Retains all process monitoring.
+
+# 1.22.5 — 2026-11-13
+
+Separates MC main-window instances from other detected executable processes.
+Lists classified PIDs and distinguishes untested no-window processes from actual
+unresponsive main windows. Keeps all-process monitoring and AutoTrading logic.
+
+# 1.22.4 — 2026-11-13
+
+Repairs three malformed ProjectReference GUID metadata elements causing MSB3107
+in 1.22.3. Header registration remains a root-level project item. Adds structure,
+GUID syntax and target GUID regression checks. No runtime logic changes.
+
+# 1.22.3 — 2026-11-13
+
+Raises learning object-data budget 8 -> 256 MiB per snapshot and retained
+candidate cap 4096 -> 65536. Adds limit-specific counters to failure diagnostics.
+Retains scan/profile verification and all 1.22.2 UI features.
+
+# 1.22.2 — 2026-11-13
+
+Adds the normal-build Learn MC version… button for Update required or an
+UNKNOWN enabled AutoTrading monitor. Reuses the existing guided learning
+workflow, with a re-entry guard. No reader or trading behavior changes.
+
+# Changelog
+
+## 1.22.1
+
+- Moved PrepareDynamicTrackerProfile from the currency research routine to the
+  normal Tracker snapshot reader, after its definition and before object discovery.
+- Corrected the version diagnostic member to atonpTrackerImageSize.
+- Removed MSVC constant-condition UI warnings and the OBJID_CLIENT signed-conversion warning.
+- Advanced Tracker Bridge to V183; Protocol V2 unchanged.
+
+
+## 1.22.0
+
+- Added controlled dynamic AutoTrading learning and exact-build profile caching
+  to the normal user build; reject ambiguous fields and changed process/module identities.
+- Added bounded RTTI Tracker page/grid discovery with exact trusted getter-code
+  evidence and two complete matching snapshots before persistent promotion.
+- Kept unchanged-ABI restrictions explicit; unknown getter code is never invoked
+  by the new discovery path. Bridge build V182, Protocol V2.
+- Replaced recurring disk traces with bounded memory histories and limited fatal
+  startup logging to one 256 KiB file.
+- Removed redundant INI writes, fixed competing compatibility metadata writers,
+  bounded alert suppression memory, and cleaned temporary email files on failures.
+- Made scheduled local report copies opt-in; explicit exports remain available.
+- Added portable discovery/retention regression tests and source validation.
 
 ## 1.21.8
 

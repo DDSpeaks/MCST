@@ -35,6 +35,7 @@ struct AppConfig
     int autoTradingExpectedActiveForDiagnostics = 18;
 
     bool statusReportsEnabled = false;
+    bool statusReportArchiveLocally = false;
     int statusReportIntervalMinutes = 60;
     bool statusReportSendOnStartup = false;
     std::wstring statusReportWeekdays = L"mon-fri";

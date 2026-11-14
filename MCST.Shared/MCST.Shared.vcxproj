@@ -13,6 +13,10 @@
     <ClCompile><RuntimeLibrary>MultiThreaded</RuntimeLibrary><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization><FunctionLevelLinking>true</FunctionLevelLinking><IntrinsicFunctions>true</IntrinsicFunctions></ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="BoundedDiagnostics.h" />
+    <ClInclude Include="ControlledLearning.h" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="Shared.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -22,4 +26,7 @@
     <ClInclude Include="WatchdogSystemStatus.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" /><ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="MultiChartsProcessPolicy.h" />
+  </ItemGroup>
 </Project>

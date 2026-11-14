@@ -1,5 +1,20 @@
 # MultiCharts Internal Compatibility Framework
 
+## Changes in 1.22.6
+
+See [UPGRADE_1.22.6.md](UPGRADE_1.22.6.md) for the authoritative learning and
+validation rules. Normal-build guided AutoTrading learning may persist a
+`mode=controlled_learned` exact-build profile after unique controlled evidence.
+Tracker V182 can discover current RTTI page/grid layouts, using complete trusted
+getter-function byte witnesses and two consistent core-table snapshots before
+persisting an `auto_tracker` exact-build profile. Candidate sections remain
+disabled. Existing ABI/row-counter restrictions still apply. New profile values
+are revalidated, and unchanged files are not rewritten on each refresh.
+
+The following reference material describes retained exact profiles and research
+formats; manual promotion remains applicable when automatic evidence is absent.
+
+
 ## Purpose
 
 MCST reads selected MultiCharts internal structures that are not public stable APIs. Those structures can move when MultiCharts is updated. The compatibility framework prevents a previously valid address, offset, vtable RVA, or layout assumption from being silently reused for a different module build.
@@ -105,7 +120,7 @@ autotrading_offset=0x18
 verification=Controlled dynamic research: 4/4 exact responses with both toggle directions
 ```
 
-Version 1.21.8 retains the MC16 profile unchanged and adds the independently
+Version 1.22.6 retains the MC16 profile unchanged and adds the independently
 fingerprinted MC17 profile beside it. The MC17 field was the only candidate to
 match every one of four controlled transitions, with two `1 -> 0` and two
 `0 -> 1` responses and no unchanged or ambiguous transition. For any later

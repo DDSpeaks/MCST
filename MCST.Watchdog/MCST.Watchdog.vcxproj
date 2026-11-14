@@ -23,6 +23,10 @@
     <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="../MCST.Shared/BoundedDiagnostics.h" />
+    <ClInclude Include="../MCST.Shared/ControlledLearning.h" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="AppConfig.cpp" />
     <ClCompile Include="AutoTradingReader.cpp" />
@@ -42,6 +46,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AppConfig.h" />
+    <ClInclude Include="..\MCST.Shared\CompatibilityLearningPolicy.h" />
     <ClInclude Include="AutoTradingReader.h" />
     <ClInclude Include="CompatibilityManager.h" />
     <ClInclude Include="StatusReport.h" />
@@ -72,4 +77,10 @@
     <ProjectReference Include="../MCST.TrackerBridge/MCST.TrackerBridge.vcxproj"><Project>{FE0CE0D0-F3CD-49E7-A57A-844048EB5C40}</Project></ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" /><ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\LearningResourceBudget.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />
+  </ItemGroup>
 </Project>

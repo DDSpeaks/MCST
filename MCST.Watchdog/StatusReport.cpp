@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include "StatusReport.h"
+#include "../MCST.Shared/MultiChartsProcessPolicy.h"
 #include "../MCST.Shared/ReportReadPolicy.h"
 #include "TrackerDateParser.h"
 
@@ -234,6 +235,14 @@ namespace
 
         if (status.multiChartsProcesses.recentlyDisappearedProcessId != 0)
             out << L"Recently terminated PID: " << status.multiChartsProcesses.recentlyDisappearedProcessId << L'\n';
+        out << L"Detected MC processes: " << status.multiChartsProcesses.processCount
+            << L"; instances with main window: " << status.multiChartsProcesses.mainWindowProcessCount
+            << L"; other MC processes: " << status.multiChartsProcesses.otherProcessCount << L'\n';
+        out << L"\nMAIN WINDOW CLASSIFICATION\n";
+        for (const auto& process : status.multiChartsProcesses.processes)
+            out << L"PID " << process.processId << L": " << mcst::MainWindowStatusText(process)
+                << L"; missing-window samples: " << process.mainWindowMissingSamples
+                << L"; unresponsive-window samples: " << process.unresponsiveSamples << L'\n';
         out << L"CPU/core uses 100% to mean one fully occupied logical processor.\n";
         out << L"\nVISIBLE QUEUE WARNINGS (field 4; bounded covered-window trial; no numeric values)\n";
         for (const auto& process : status.multiChartsProcesses.processes)
@@ -812,7 +821,7 @@ std::wstring BuildStatusReport(const mcst::WatchdogSystemStatus& status, const T
     out << L"MCST-Watchdog Status Report\n"
         << L"===========================\n";
     std::vector<std::pair<std::wstring, std::wstring>> identityRows = {
-        { L"Watchdog version", L"1.21.8" },
+        { L"Watchdog version", L"1.22.6" },
         { L"Tracker Bridge", L"MCST Tracker Bridge 1.0 (internal V" +
             std::to_wstring(snapshot.bridgeVersion) + L", protocol V" +
             std::to_wstring(snapshot.protocolVersion) + L")" },

@@ -33,6 +33,8 @@ public:
 
 private:
     bool initialized_ = false;
+    std::size_t seenCharacters_ = 0;
+    std::size_t fingerprintCharacters_ = 0;
     std::unordered_set<std::wstring> seenEvents_;
     std::deque<std::wstring> seenOrder_;
     std::unordered_map<std::wstring, std::chrono::system_clock::time_point> lastSentByFingerprint_;

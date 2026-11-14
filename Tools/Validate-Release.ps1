@@ -1,8 +1,8 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$currentVersion = '1.21.8'
-$currentBridgeBuild = 181
+$currentVersion = '1.22.6'
+$currentBridgeBuild = 183
 $minimumProductionBridgeBuild = 156
 $positionCurrencyResearchBridgeBuild = 171
 $currentProtocolVersion = 2
@@ -30,6 +30,8 @@ $required = @(
     '.gitattributes',
     'MCST.Shared\MCST.Shared.vcxproj',
     'MCST.Shared\MCBridgeProtocol.h',
+    'MCST.Shared\BoundedDiagnostics.h',
+    'MCST.Shared\ControlledLearning.h',
     'MCST.Shared\TrackerRecoveryPolicy.h',
     'MCST.TrackerBridge\MCST.TrackerBridge.vcxproj',
     'MCST.TrackerBridge\TrackerBridgeReader.h',
@@ -65,7 +67,7 @@ $required = @(
     'CODING_STANDARD.md',
     'RELEASE_NOTES.md',
     'BUILD_INFO.txt',
-    'BUILD_VALIDATION_1.21.8.txt',
+    'BUILD_VALIDATION_1.22.6.txt',
     'COVERED_QUEUE_PROBE_TRIAL.txt',
     'CHANGELOG.md',
     '.github\workflows\release.yml',
@@ -168,6 +170,28 @@ Get-ChildItem -Path $root -Recurse -Filter *.vcxproj | ForEach-Object {
     }
     if ($text -notmatch '<RuntimeLibrary>MultiThreaded</RuntimeLibrary>') {
         throw "Static /MT runtime is not explicitly configured in $($_.FullName)"
+    }
+
+    $projectPath = $_.FullName
+    $namespace = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+    $namespace.AddNamespace('m', 'http://schemas.microsoft.com/developer/msbuild/2003')
+    foreach ($reference in $xml.SelectNodes('//m:ProjectReference', $namespace)) {
+        $metadata = $reference.SelectNodes('m:Project', $namespace)
+        if ($metadata.Count -ne 1 -or $metadata[0].SelectNodes('*').Count -ne 0) {
+            throw "Invalid Project GUID metadata structure in $projectPath"
+        }
+        $guid = $metadata[0].InnerText.Trim()
+        if ($guid -notmatch '^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$') {
+            throw "Invalid Project GUID metadata in $projectPath"
+        }
+        $referencePath = Join-Path (Split-Path -Parent $projectPath) $reference.GetAttribute('Include')
+        [xml]$referencedXml = Get-Content -Encoding UTF8 -LiteralPath $referencePath
+        $targetNamespace = New-Object System.Xml.XmlNamespaceManager($referencedXml.NameTable)
+        $targetNamespace.AddNamespace('m', 'http://schemas.microsoft.com/developer/msbuild/2003')
+        $targetGuid = $referencedXml.SelectSingleNode('//m:ProjectGuid', $targetNamespace)
+        if ($null -eq $targetGuid -or $targetGuid.InnerText.Trim() -ine $guid) {
+            throw "Project reference GUID mismatch in $projectPath"
+        }
     }
 
     $items = @{}
@@ -538,7 +562,7 @@ if (-not $watchdogRc.Contains($expectedProductVersion)) {
 $expectedNumericVersion = $currentVersion.Replace('.', ',') + ',0'
 if ($watchdogRc -notmatch [regex]::Escape("FILEVERSION $expectedNumericVersion") -or
     $watchdogRc -notmatch [regex]::Escape("PRODUCTVERSION $expectedNumericVersion")) {
-    throw 'Watchdog numeric Windows version resource is not aligned with 1.21.8.'
+    throw 'Watchdog numeric Windows version resource is not aligned with 1.22.6.'
 }
 if ($watchdogRc -notmatch 'IDR_WATCHDOG_HEADER_LOGO' -or
     $watchdogRc -notmatch 'Assets\\\\WatchdogHeaderLogo\.png') {
@@ -582,9 +606,9 @@ foreach ($helpButtonToken in @('BS_OWNERDRAW', 'DrawDeveloperHelpButton', 'L"?  
         throw "Highlighted Developer Help button token is missing: $helpButtonToken"
     }
 }
-if ($bridgeRc -notmatch 'FILEVERSION 1,0,181,0' -or
-    $bridgeRc -notmatch [regex]::Escape('VALUE "FileVersion", "1.0.181.0\0"')) {
-    throw 'Tracker Bridge Windows file version is not aligned with internal V181.'
+if ($bridgeRc -notmatch 'FILEVERSION 1,0,183,0' -or
+    $bridgeRc -notmatch [regex]::Escape('VALUE "FileVersion", "1.0.183.0\0"')) {
+    throw 'Tracker Bridge Windows file version is not aligned with internal V183.'
 }
 foreach ($recoveryToken in @(
     'InvalidateTabViewCaches',
@@ -888,7 +912,7 @@ $publisher = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Publish-G
 foreach ($publisherToken in @(
     'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe',
     'Tools\Validate-Release.ps1',
-    'v1.21.8',
+    'v1.22.6',
     'git.exe',
     'push',
     'tag'
@@ -904,7 +928,7 @@ foreach ($workflowToken in @(
     'actions/checkout@v5',
     'microsoft/setup-msbuild@v3',
     'actions/upload-artifact@v4',
-    'MCST-Watchdog-1.21.8-Windows-x64',
+    'MCST-Watchdog-1.22.6-Windows-x64',
     'contents: write',
     'Validate-Release.ps1',
     'MCST-LogicTests.exe',
@@ -920,7 +944,7 @@ foreach ($workflowToken in @(
 
 $portableBuilder = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Tools\Build-PortableRelease.ps1') -Raw
 foreach ($packageToken in @(
-    '1.21.8',
+    '1.22.6',
     'MCST-Watchdog.exe',
     'MCST-TrackerBridge.dll',
     'MCST_Tracker_Bridge_Host.txt',
@@ -958,3 +982,15 @@ if ($watchdogMain -notmatch 'TryWorkerMode') {
 }
 
 Write-Host "MCST $currentVersion source validation passed; Windows live trial still required." -ForegroundColor Green
+
+# 1.22.6 controlled learning / quiet operation contracts.
+foreach ($token in @('Learn updated MultiCharts...', 'statusReportArchiveLocally', 'maximumBytes = 256 * 1024')) {
+    if ($watchdogMain -notmatch [regex]::Escape($token)) {
+        throw "Missing 1.22.6 Watchdog contract: $token"
+    }
+}
+foreach ($token in @('HasTrackerGetterWitness', 'codeHex == stored.data()', 'CacheDynamicTrackerProfile')) {
+    if ($bridgeSource -notmatch [regex]::Escape($token)) {
+        throw "Missing verified dynamic Tracker contract: $token"
+    }
+}

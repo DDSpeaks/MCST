@@ -1,8 +1,22 @@
 ﻿# MCST
 
-## Package: 1.21.8 — MultiCharts 16 + 17 AutoTrading
+## Package: 1.22.6 — Dynamic compatibility and bounded diagnostics
 
-Version 1.21.8 replaces the narrow painted Activity/Email history marker with
+This release adds controlled AutoTrading learning to the ordinary user build,
+RTTI-based Tracker discovery backed by trusted complete getter-code evidence,
+and bounded memory diagnostics instead of recurring disk traces.
+
+Start with [the upgrade guide](Docs/UPGRADE_1.22.6.md). The source package has
+not been built or live-tested on Windows here. Existing settings and compatibility
+profiles should be preserved when installing the new binaries.
+
+Unknown Tracker builds need an exact getter witness previously captured on a
+trusted build, or an externally verified compatibility profile. The new code
+never calls an arbitrary virtual method to guess its ABI. Layout or getter-code
+changes can still require further compatibility work. AutoTrading has a guided
+OFF/ON learning fallback available without recompilation.
+
+The retained 1.21.8 UI replaces the narrow painted Activity/Email history marker with
 a native draggable Windows scrollbar. It supports arrow, page, thumb-drag and
 mouse-wheel navigation and hides itself when all session entries fit. It also
 retains the dedicated top compatibility strip, the full-width separator and
@@ -14,10 +28,10 @@ valid boolean states and no field-read failures. Successful results are cached
 under the exact new DLL fingerprint and revalidated on every read. Uncertain
 layouts remain unavailable and show `UPDATE REQUIRED` instead of guessed data.
 
-The ordinary `Release|x64` build contains no accessible research controls and
+The ordinary `Release|x64` build includes guided learning, hides Developer research controls, and
 provides user-focused Help. The separate `ReleaseDeveloper|x64` configuration
 produces `MCST-Watchdog-Developer.exe` with the retained passive investigation
-tools. The verified MC16 and MC17 profiles, Tracker Bridge V181, Protocol V2,
+tools. The verified MC16 and MC17 profiles, Tracker Bridge V183, Protocol V2,
 embedded logo and bounded queue-warning expiry remain included.
 
 The logo is compiled into the executable and requires no separate installed file.
@@ -25,7 +39,7 @@ This source package has not been built or run on Windows during preparation.
 
 ### Retained features
 
-MCST-Watchdog includes Tracker Bridge V181. When a Tracker object can no
+MCST-Watchdog includes Tracker Bridge V183. When a Tracker object can no
 longer be read through its cached route, it first revalidates the most recent
 object address, then scans its allocator neighborhood, and finally performs a
 bounded process-wide RTTI fallback. Long failure streaks use progressively
@@ -58,9 +72,9 @@ MCST is a Windows monitoring suite for MultiCharts. Its production application, 
 
 ## Current production versions
 
-- MCST-Watchdog: **1.21.8**
+- MCST-Watchdog: **1.22.6**
 - MCST Tracker Bridge: **1.0**
-- Tracker Bridge internal build: **V181**
+- Tracker Bridge internal build: **V183**
 - Bridge protocol: **V2**
 - Build target: **Release x64**
 - C/C++ runtime linkage: **static `/MT`**
@@ -76,7 +90,7 @@ and bounded process-wide stages. Protocol V2 is unchanged. The retained R16
 
 ## Prebuilt GitHub Release
 
-Pushing tag `v1.21.8` runs the Windows Release x64 build, executes
+Pushing tag `v1.22.6` runs the Windows Release x64 build, executes
 `MCST-LogicTests.exe`, and publishes a portable ZIP plus its SHA-256 checksum.
 The ZIP contains only the Watchdog EXE, Tracker Bridge DLL, PowerLanguage host
 files, inert `.ini.example` templates, installation instructions, release

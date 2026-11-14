@@ -27,6 +27,8 @@
 #include "../MCST.Shared/ReportReadPolicy.h"
 #include "../MCST.Shared/OverallHeadlinePolicy.h"
 #include "../MCST.Shared/ActivityHistory.h"
+#include "../MCST.Shared/BoundedDiagnostics.h"
+#include "../MCST.Shared/CompatibilityLearningPolicy.h"
 #include "../MCST.Shared/WatchdogSystemStatus.h"
 #include "../MCST.TrackerBridge/TrackerBridgeReader.h"
 
@@ -84,6 +86,7 @@ namespace
     constexpr int kButtonDeveloperHelp = 1019;
     constexpr int kCheckDeveloperMode = 1020;
     constexpr int kHistoryScrollbar = 1021;
+    constexpr int kButtonLearnMcVersion = 1022;
     constexpr std::size_t kMaximumSessionHistoryItems = 1000;
     constexpr int kMenuConfigure = 3001;
     constexpr int kMenuAction1 = 3002;
@@ -112,6 +115,12 @@ namespace
     constexpr int kStatusSettingsWeekdays = 2007;
     constexpr int kStatusSettingsStart = 2008;
     constexpr int kStatusSettingsEnd = 2009;
+
+    // A runtime predicate avoids MSVC C4127 at combined UI conditions.
+    bool IsDeveloperBuild()
+    {
+        return kDeveloperBuild;
+    }
 
     struct RefreshResult
     {
@@ -195,6 +204,8 @@ namespace
     HWND g_emailMenuButton = nullptr;
     HWND g_heartbeatMenuButton = nullptr;
     HWND g_historyScrollbar = nullptr;
+    HWND g_learnMcVersionButton = nullptr;
+    bool g_compatibilityLearningInProgress = false;
     ULONG_PTR g_gdiplusToken = 0;
     std::unique_ptr<Gdiplus::Image> g_headerLogo;
 
@@ -302,11 +313,21 @@ namespace
 
     void AppendUtf8LineToFileSafe(const std::wstring& path, const std::wstring& line) noexcept
     {
-        HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
             nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE)
             return;
 
+        LARGE_INTEGER size{};
+        constexpr LONGLONG maximumBytes = 256 * 1024;
+        if (!GetFileSizeEx(file, &size)) { CloseHandle(file); return; }
+        if (size.QuadPart + static_cast<LONGLONG>(line.size() * 4) > maximumBytes)
+        {
+            CloseHandle(file);
+            file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return;
+        }
         const int bytesNeeded = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()),
             nullptr, 0, nullptr, nullptr);
         if (bytesNeeded > 0)
@@ -331,12 +352,9 @@ namespace
                 st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
             const std::wstring line = std::wstring(prefix) + text + L"\r\n";
 
-            // Primary log: next to the executable.
-            AppendUtf8LineToFileSafe(StartupLogPathSafe(), line);
-
-            // Diagnostic fallback: intentionally independent of the executable directory.
-            CreateDirectoryW(L"C:\\Temp", nullptr);
-            AppendUtf8LineToFileSafe(L"C:\\Temp\\MCST-Watchdog-Startup.log", line);
+            mcst::SessionDiagnostics().Add(line);
+            if (text.rfind(L"FATAL", 0) == 0)
+                AppendUtf8LineToFileSafe(StartupLogPathSafe(), mcst::BoundedDiagnosticText(line));
 
             OutputDebugStringW((L"MCST STARTUP: " + text + L"\r\n").c_str());
         }
@@ -417,6 +435,15 @@ namespace
         return std::to_wstring(hours) + L" h " + std::to_wstring(remainingMinutes) + L" min ago";
     }
 
+    // UI-thread only. Keep this independent of Developer build/mode and history tab.
+    void UpdateCompatibilityLearningButton()
+    {
+        if (!g_learnMcVersionButton) return;
+        const bool offer = mcst::ShouldOfferCompatibilityLearning(g_app.status.compatibility.value);
+        ShowWindow(g_learnMcVersionButton, offer ? SW_SHOW : SW_HIDE);
+        EnableWindow(g_learnMcVersionButton, !g_compatibilityLearningInProgress);
+    }
+
     void LayoutButtons(HWND hwnd)
     {
         RECT client{};
@@ -430,7 +457,7 @@ namespace
         if (g_developerModeCheckbox)
             ShowWindow(g_developerModeCheckbox, SW_HIDE);
         const DeveloperToolbarLayout developerLayout = CalculateDeveloperToolbarLayout(y);
-        if (kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools)
+        if (IsDeveloperBuild() && g_historyTab == HistoryTab::DeveloperTools)
         {
             const RECT startRect = CalculateDeveloperToolbarButtonRect(developerLayout, 0);
             const RECT captureRect = CalculateDeveloperToolbarButtonRect(developerLayout, 1);
@@ -457,6 +484,10 @@ namespace
         }
         const DashboardRowLayout rowLayout = CalculateDashboardRowLayout(static_cast<int>(client.right));
         const int menuX = rowLayout.overflowButtonX;
+        // The top strip's left side is free; the compatibility indicator/text
+        // starts at clientWidth - 426. At minimum width these never overlap.
+        if (g_learnMcVersionButton) MoveWindow(g_learnMcVersionButton, 28, 1, 180, 24, TRUE);
+        UpdateCompatibilityLearningButton();
         if (g_autoMenuButton) MoveWindow(g_autoMenuButton, menuX, 278, 30, 24, TRUE);
         if (g_statusMenuButton) MoveWindow(g_statusMenuButton, menuX, 368, 30, 24, TRUE);
         if (g_emailMenuButton) MoveWindow(g_emailMenuButton, menuX, 398, 30, 24, TRUE);
@@ -465,7 +496,7 @@ namespace
 
     void UpdateDeveloperControlVisibility(HWND hwnd)
     {
-        const int showResearch = kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools ? SW_SHOW : SW_HIDE;
+        const int showResearch = IsDeveloperBuild() && g_historyTab == HistoryTab::DeveloperTools ? SW_SHOW : SW_HIDE;
         if (g_settingsButton) ShowWindow(g_settingsButton, SW_HIDE);
         if (g_testEmailButton) ShowWindow(g_testEmailButton, SW_HIDE);
         for (HWND control : { g_autoTradingDiagnosticsButton, g_autoTradingCaptureButton, g_autoTradingFinishButton,
@@ -770,9 +801,10 @@ namespace
 
     void AddActivity(mcst::WatchdogSystemStatus& status, mcst::HealthState state, const std::wstring& text)
     {
-        status.activity.insert(status.activity.begin(), { std::chrono::system_clock::now(), state, text });
-        if (status.activity.size() > kMaximumSessionHistoryItems)
-            status.activity.resize(kMaximumSessionHistoryItems);
+        status.activity.insert(status.activity.begin(), { std::chrono::system_clock::now(), state, mcst::BoundedDiagnosticText(text) });
+        mcst::BoundHistory(status.activity,
+            [](mcst::ActivityItem& item) -> std::wstring& { return item.text; },
+            kMaximumSessionHistoryItems);
     }
 
     unsigned long long FileTimeToUInt64(const FILETIME& value)
@@ -1361,15 +1393,60 @@ namespace
         InvalidateRect(hwnd, nullptr, FALSE);
     }
 
+    void LearnMcVersion(HWND hwnd)
+    {
+        if (g_compatibilityLearningInProgress) return;
+        g_compatibilityLearningInProgress = true;
+        UpdateCompatibilityLearningButton();
+        std::wstring diagnostic;
+        const int proceed = MessageBoxW(hwnd,
+            L"This learns the updated MultiCharts AutoTrading field.\n\n"
+            L"Use one idle chart with AutoTrading initially ON. You will switch that same chart OFF, ON, OFF, ON. "
+            L"Changing AutoTrading can affect live strategy execution. Use a suitable test chart. "
+            L"Keep all workspaces and strategy settings unchanged. Watchdog never toggles trading for you.\n\n"
+            L"Start learning now?", L"Learn MultiCharts compatibility", MB_OKCANCEL | MB_ICONINFORMATION);
+        if (proceed != IDOK)
+        {
+            g_compatibilityLearningInProgress = false;
+            UpdateCompatibilityLearningButton();
+            return;
+        }
+        bool ok = StartAutoTradingResearchSession(L"", diagnostic);
+        const wchar_t* steps[] = {
+            L"Switch the selected chart AutoTrading OFF, then press OK.",
+            L"Switch the same chart AutoTrading ON, then press OK.",
+            L"Switch the same chart AutoTrading OFF, then press OK.",
+            L"Switch the same chart AutoTrading ON, then press OK."
+        };
+        for (const auto* step : steps)
+        {
+            if (!ok) break;
+            if (MessageBoxW(hwnd, step, L"Learn MultiCharts compatibility", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
+            {
+                CancelAutoTradingResearchSession();
+                diagnostic = L"Learning cancelled. No profile was changed. Check the test chart's final AutoTrading state.";
+                ok = false;
+                break;
+            }
+            ok = CaptureAutoTradingResearchSnapshot(L"", diagnostic);
+        }
+        if (ok) ok = FinishAutoTradingResearchSession(L"", diagnostic);
+        if (!ok) CancelAutoTradingResearchSession();
+        MessageBoxW(hwnd, diagnostic.c_str(), L"MultiCharts compatibility learning",
+            MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONWARNING));
+        if (ok) StartRefresh(hwnd, true);
+        g_compatibilityLearningInProgress = false;
+        UpdateCompatibilityLearningButton();
+    }
+
     void ShowRowMenu(HWND hwnd, HWND button, int rowId)
     {
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kMenuConfigure, L"Configure...");
-        if (rowId == kButtonAutoMenu && kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools)
+        if (rowId == kButtonAutoMenu)
         {
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-            AppendMenuW(menu, MF_STRING, kMenuAction1, L"Start AutoTrading research");
-            AppendMenuW(menu, MF_STRING, kMenuAction2, L"Open research file");
+            AppendMenuW(menu, MF_STRING, kMenuAction1, L"Learn updated MultiCharts...");
         }
         else if (rowId == kButtonStatusMenu)
         {
@@ -1420,14 +1497,14 @@ namespace
             SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog HEARTBEAT (manual)", BuildStatusReportHtml(body), false, L"Heartbeat email", true, g_app.config.reportEmailTo);
         }
         else if (rowId == kButtonAutoMenu && command == kMenuAction1)
-            SendMessageW(hwnd, WM_COMMAND, kButtonAutoTradingDiagnostics, 0);
+            LearnMcVersion(hwnd);
         else if (rowId == kButtonAutoMenu && command == kMenuAction2)
             ShellExecuteW(hwnd, L"open", L"C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt", nullptr, nullptr, SW_SHOWNORMAL);
     }
 
     const std::vector<DeveloperHelpTopic>& ActiveHelpTopics()
     {
-        return kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools
+        return IsDeveloperBuild() && g_historyTab == HistoryTab::DeveloperTools
             ? GetDeveloperHelpTopics() : GetUserHelpTopics();
     }
 
@@ -1450,7 +1527,7 @@ namespace
         {
         case WM_CREATE:
         {
-            const bool developerHelp = kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools;
+            const bool developerHelp = IsDeveloperBuild() && g_historyTab == HistoryTab::DeveloperTools;
             HWND heading = CreateWindowW(L"STATIC", developerHelp
                     ? L"Developer Mode Help - choose a research control"
                     : L"MCST-Watchdog Help - choose a topic",
@@ -1544,7 +1621,7 @@ namespace
         }
 
         HWND window = CreateWindowExW(WS_EX_DLGMODALFRAME, className,
-            kDeveloperBuild && g_historyTab == HistoryTab::DeveloperTools
+            IsDeveloperBuild() && g_historyTab == HistoryTab::DeveloperTools
                 ? L"MCST-Watchdog Developer Mode Help" : L"MCST-Watchdog Help",
             WS_CAPTION | WS_SYSMENU | WS_SIZEBOX | WS_POPUP,
             CW_USEDEFAULT, CW_USEDEFAULT, 1000, 660,
@@ -2139,7 +2216,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.21.8", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.6", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2272,6 +2349,10 @@ namespace
             g_developerHelpButton = CreateWindowW(L"BUTTON", L"?  Help", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 934, 648, 86, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonDeveloperHelp)), nullptr, nullptr);
             g_reloadSettingsButton = CreateWindowW(L"BUTTON", L"Reload Settings", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 628, 648, 150, 34, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonReloadSettings)), nullptr, nullptr);
             g_testEmailButton = CreateWindowW(L"BUTTON", L"Send Test Email", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 788, 648, 150, 34, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonTestEmail)), nullptr, nullptr);
+            // Created in every build, outside the Developer-only control block.
+            g_learnMcVersionButton = CreateWindowW(L"BUTTON", L"Learn MC version\u2026",
+                WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 28, 1, 180, 24, hwnd,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonLearnMcVersion)), nullptr, nullptr);
             g_autoMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 278, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoMenu)), nullptr, nullptr);
             g_statusMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 368, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonStatusMenu)), nullptr, nullptr);
             g_emailMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 398, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonEmailMenu)), nullptr, nullptr);
@@ -2280,7 +2361,7 @@ namespace
                 WS_CHILD | SBS_VERT,
                 0, 0, 18, 100, hwnd,
                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(kHistoryScrollbar)), nullptr, nullptr);
-            for (HWND button : { g_refreshButton, g_reportButton, g_settingsButton, g_openFolderButton, g_openSettingsButton, g_autoTradingDiagnosticsButton, g_autoTradingCaptureButton, g_autoTradingFinishButton, g_trackerResearchButton, g_positionCurrencyResearchButton, g_openCompatibilityButton, g_reloadCompatibilityButton, g_developerHelpButton, g_developerModeCheckbox, g_reloadSettingsButton, g_testEmailButton, g_autoMenuButton, g_statusMenuButton, g_emailMenuButton, g_heartbeatMenuButton })
+            for (HWND button : { g_learnMcVersionButton, g_refreshButton, g_reportButton, g_settingsButton, g_openFolderButton, g_openSettingsButton, g_autoTradingDiagnosticsButton, g_autoTradingCaptureButton, g_autoTradingFinishButton, g_trackerResearchButton, g_positionCurrencyResearchButton, g_openCompatibilityButton, g_reloadCompatibilityButton, g_developerHelpButton, g_developerModeCheckbox, g_reloadSettingsButton, g_testEmailButton, g_autoMenuButton, g_statusMenuButton, g_emailMenuButton, g_heartbeatMenuButton })
                 if (button) SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(g_bodyFont), TRUE);
             for (HWND button : { g_autoTradingDiagnosticsButton, g_autoTradingCaptureButton, g_autoTradingFinishButton, g_trackerResearchButton, g_positionCurrencyResearchButton, g_openCompatibilityButton, g_reloadCompatibilityButton, g_developerHelpButton })
                 if (button) SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(g_developerButtonFont), TRUE);
@@ -2348,7 +2429,7 @@ namespace
                 requestedTab = HistoryTab::Activity;
             else if (PointInside(g_emailTabRect, point))
                 requestedTab = HistoryTab::Emails;
-            else if (kDeveloperBuild && PointInside(g_developerTabRect, point))
+            else if (IsDeveloperBuild() && PointInside(g_developerTabRect, point))
                 requestedTab = HistoryTab::DeveloperTools;
             if (requestedTab != g_historyTab)
             {
@@ -2446,6 +2527,9 @@ namespace
             }
             switch (LOWORD(wParam))
             {
+            case kButtonLearnMcVersion:
+                if (HIWORD(wParam) == BN_CLICKED) LearnMcVersion(hwnd);
+                return 0;
             case kButtonAutoMenu: ShowRowMenu(hwnd, g_autoMenuButton, kButtonAutoMenu); return 0;
             case kButtonStatusMenu: ShowRowMenu(hwnd, g_statusMenuButton, kButtonStatusMenu); return 0;
             case kButtonEmailMenu: ShowRowMenu(hwnd, g_emailMenuButton, kButtonEmailMenu); return 0;
@@ -2484,7 +2568,9 @@ namespace
                 }
                 std::wstring diagnostic;
                 const std::wstring report = BuildStatusReport(status, snapshot);
-                const bool reportWritten = WriteUtf8TextFile(g_app.config.reportPath, report, diagnostic);
+                std::wstring exportedReport = report + L"\r\nSESSION DIAGNOSTICS (bounded)\r\n";
+                for (const auto& entry : mcst::SessionDiagnostics().Snapshot()) exportedReport += entry + L"\r\n";
+                const bool reportWritten = WriteUtf8TextFile(g_app.config.reportPath, exportedReport, diagnostic);
                 {
                     std::lock_guard<std::mutex> lock(g_app.mutex);
                     g_app.lastReport = FormatLocalTime(std::chrono::system_clock::now());
@@ -2581,7 +2667,7 @@ namespace
                 StartRefresh(hwnd, true);
                 const std::wstring reloadMessage = g_app.config.normalizationMessages.empty()
                     ? L"Settings were reloaded from MCST-Watchdog.ini. No corrections were needed."
-                    : L"Settings were reloaded and missing or invalid values were normalized in MCST-Watchdog.ini. Details were written to MCST-Watchdog-ConfigNormalization.log.";
+                    : L"Settings were reloaded and missing or invalid values were normalized in MCST-Watchdog.ini. Details are available in the current session diagnostics.";
                 MessageBoxW(hwnd, reloadMessage.c_str(), L"Settings", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -2594,7 +2680,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.21.8", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.6", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -2814,6 +2900,7 @@ namespace
                 const bool liveTrackerSnapshotComplete = IsCompleteTrackerSnapshot(liveSnapshot);
 
                 g_app.status = std::move(result->status);
+                UpdateCompatibilityLearningButton();
                 const auto monitorNow = std::chrono::system_clock::now();
                 if (liveTrackerSnapshotComplete)
                 {
@@ -3069,20 +3156,15 @@ namespace
                 if (scheduleDecision.sendStatusReport && !g_app.scheduledStatusReportEmailInFlight)
                 {
                     const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
-                    std::wstring fileDiagnostic;
-                    const bool reportWritten = WriteUtf8TextFile(g_app.config.reportPath, report, fileDiagnostic);
                     g_app.lastReport = FormatLocalTime(scheduleNow);
                     g_app.status.lastReport = g_app.lastReport;
-
-                    if (reportWritten)
+                    if (g_app.config.statusReportArchiveLocally)
                     {
-                        AddActivity(g_app.status, mcst::HealthState::Healthy,
-                            L"Scheduled status report archived locally");
-                    }
-                    else
-                    {
-                        AddActivity(g_app.status, mcst::HealthState::Attention,
-                            L"Local scheduled report archive failed: " + fileDiagnostic);
+                        std::wstring fileDiagnostic;
+                        const bool reportWritten = WriteUtf8TextFile(g_app.config.reportPath, report, fileDiagnostic);
+                        AddActivity(g_app.status, reportWritten ? mcst::HealthState::Healthy : mcst::HealthState::Attention,
+                            reportWritten ? L"Scheduled status report saved locally"
+                                : L"Local scheduled report archive failed: " + fileDiagnostic);
                     }
 
                     // Local archiving and email delivery are intentionally independent.
@@ -3150,8 +3232,9 @@ namespace
                     std::chrono::system_clock::now(), result->ok,
                     result->eventText + (result->ok ? L" sent" : L" failed: " + result->message)
                 });
-                if (g_app.emailHistory.size() > kMaximumSessionHistoryItems)
-                    g_app.emailHistory.resize(kMaximumSessionHistoryItems);
+                mcst::BoundHistory(g_app.emailHistory,
+                    [](auto& item) -> std::wstring& { return item.text; },
+                    kMaximumSessionHistoryItems);
                 if (!result->ok) g_app.status.lastError = result->message;
             }
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -3210,7 +3293,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.21.8 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.6 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3294,7 +3377,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.21.8 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.6 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

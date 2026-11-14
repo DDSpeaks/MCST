@@ -14,6 +14,7 @@
 #include "../MCST.Shared/VisibleWarningPolicy.h"
 #include "../MCST.Shared/OverallHeadlinePolicy.h"
 #include "../MCST.Shared/ReportReadPolicy.h"
+#include "../MCST.Shared/MultiChartsProcessPolicy.h"
 #include "../MCST.Shared/TrackerRecoveryPolicy.h"
 #include "../MCST.TrackerBridge/TrackerBridgeReader.h"
 #include "../MCST.Watchdog/BrokerMonitor.h"
@@ -243,6 +244,28 @@ int RunLogicTests()
         { L"Saxo", L"A", L"DEMOC:xnys", L"Long", L"2", L"236,00", L"$ 3,00", L"now" },
         { L"Saxo", L"A", L"DEMOD:xnys", L"Long", L"1", L"333,84", L"USD \u20ac 4,00", L"now" }
     };
+
+    auto windowClassificationStatus = status;
+    for (unsigned long pid : {10176ul, 10396ul, 10584ul, 12244ul, 17148ul})
+    {
+        mcst::MultiChartsProcessStatus process;
+        process.processId = pid;
+        process.mainWindowFound = pid != 10396;
+        process.responsive = process.mainWindowFound;
+        windowClassificationStatus.multiChartsProcesses.processes.push_back(process);
+    }
+    mcst::ClassifyMultiChartsProcesses(windowClassificationStatus.multiChartsProcesses);
+    const auto windowClassificationReport = BuildStatusReport(windowClassificationStatus, snapshot);
+    RequireContains(windowClassificationReport,
+        L"Detected MC processes: 5; instances with main window: 4; other MC processes: 1",
+        "Report window/process counts incorrect");
+    RequireContains(windowClassificationReport, L"PID 10396: No main window; UI response not tested",
+        "No-window PID missing from report");
+    RequireContains(windowClassificationReport, L"PID 10176: Main window responsive",
+        "Main-window PID missing from report");
+    RequireContains(mcst::WithoutQueueDiagnostics(windowClassificationReport),
+        L"PID 10396: No main window; UI response not tested",
+        "Email report filter removed main-window classification");
 
     const std::wstring report = BuildStatusReport(status, snapshot);
     RequireContains(
@@ -730,10 +753,13 @@ int RunLogicTests()
     return 0;
 }
 
+void RunPortablePolicyTests();
+
 int wmain()
 {
     try
     {
+        RunPortablePolicyTests();
         return RunLogicTests();
     }
     catch (const std::exception& error)

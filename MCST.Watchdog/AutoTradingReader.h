@@ -47,7 +47,11 @@ bool WriteAutoTradingCandidateMonitor(const std::wstring& reportPath, std::wstri
 // Automated multi-snapshot research session for an unknown MultiCharts build.
 // AT Start dynamically maps the active Charting.dll candidate objects; the user
 // toggles one chart between captures, and AT Finish ranks exact 0/1 field changes.
-// All reads are passive. Verified production compatibility profiles are not changed.
+// All reads are passive. A unique field verified by at least four controlled
+// transitions is stored under the exact DLL fingerprint. Empty historyPath keeps
+// the session entirely in memory. Ambiguous sessions never change profiles.
 bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
 bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic);
 bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
+
+void CancelAutoTradingResearchSession();

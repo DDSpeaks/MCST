@@ -1,4 +1,5 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#include "../MCST.Shared/BoundedDiagnostics.h"
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include "AppConfig.h"
@@ -77,7 +78,11 @@ namespace
 
     void WriteValue(const std::wstring& path, const wchar_t* section, const wchar_t* key, const std::wstring& value)
     {
-        WritePrivateProfileStringW(section, key, value.c_str(), path.c_str());
+        std::vector<wchar_t> current(value.size() + 2, L'\0');
+        GetPrivateProfileStringW(section, key, L"\x01", current.data(),
+            static_cast<DWORD>(current.size()), path.c_str());
+        if (value != current.data())
+            WritePrivateProfileStringW(section, key, value.c_str(), path.c_str());
     }
 
     std::wstring SettingName(const wchar_t* section, const wchar_t* key)
@@ -176,25 +181,10 @@ namespace
         }
     }
 
-    void AppendNormalizationLog(const std::wstring& configPath, const std::vector<std::wstring>& changes)
+    void AppendNormalizationLog(const std::wstring&, const std::vector<std::wstring>& changes)
     {
-        if (changes.empty())
-            return;
-
-        const std::filesystem::path logPath = std::filesystem::path(configPath).parent_path() / L"MCST-Watchdog-ConfigNormalization.log";
-        std::wofstream out(logPath, std::ios::app);
-        if (!out)
-            return;
-
-        SYSTEMTIME local{};
-        GetLocalTime(&local);
-        out << L"\n[" << local.wYear << L"-";
-        out << (local.wMonth < 10 ? L"0" : L"") << local.wMonth << L"-";
-        out << (local.wDay < 10 ? L"0" : L"") << local.wDay << L" ";
-        out << (local.wHour < 10 ? L"0" : L"") << local.wHour << L":";
-        out << (local.wMinute < 10 ? L"0" : L"") << local.wMinute << L"]\n";
         for (const auto& change : changes)
-            out << L"- " << change << L"\n";
+            mcst::SessionDiagnostics().Add(L"Configuration: " + change);
     }
 
     int ReadInt(const std::wstring& path, const wchar_t* section, const wchar_t* key, int fallback, int minValue, int maxValue)
@@ -326,7 +316,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     // Version is owned by the program and is always updated to the current build.
-    WriteValue(path, L"General", L"version", L"1.21.8");
+    WriteValue(path, L"General", L"version", L"1.22.6");
 
     EnsureIntKey(path, L"Dashboard", L"refresh_seconds", 10, 2, 3600, changes);
     EnsureBoolKey(path, L"Developer", L"enabled", false, changes);
@@ -349,6 +339,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     EnsureBoolKey(path, L"StatusReport", L"enabled", true, changes);
+    EnsureBoolKey(path, L"StatusReport", L"archive_locally", false, changes);
     EnsureIntKey(path, L"StatusReport", L"interval_minutes", 60, 1, 10080, changes);
     EnsureBoolKey(path, L"StatusReport", L"send_on_startup", false, changes);
     EnsureStringKey(path, L"StatusReport", L"weekdays", L"mon-fri", changes);
@@ -454,6 +445,7 @@ AppConfig LoadAppConfig()
     config.autoTradingCheckMinutes = ReadInt(path, L"AutoTrading", L"check_interval_minutes", 5, 1, 1440);
     config.autoTradingExpectedActiveForDiagnostics = ReadInt(path, L"AutoTradingDiagnostics", L"expected_active_strategies", 18, 0, 10000);
     config.statusReportsEnabled = ReadBool(path, L"StatusReport", L"enabled", true);
+    config.statusReportArchiveLocally = ReadBool(path, L"StatusReport", L"archive_locally", false);
     config.statusReportIntervalMinutes = ReadInt(path, L"StatusReport", L"interval_minutes", 60, 1, 10080);
     config.statusReportSendOnStartup = ReadBool(path, L"StatusReport", L"send_on_startup", false) || ReadBool(path, L"StatusReport", L"send_immediately_on_start", false);
     config.statusReportWeekdays = ReadString(path, L"StatusReport", L"weekdays", L"mon-fri");

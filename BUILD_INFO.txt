@@ -1,44 +1,11 @@
 MCST Build Information
 ======================
-
-MCST-Watchdog version: 1.21.8
-Base production:       1.114
-Build:                 Release x64, static /MT
-Tracker Bridge:        Product 1.0, internal V181, Protocol V2
-Current change:        Native draggable Activity/Email history scrollbar
-Windows validation:    NOT run; source validation performed in this workspace
-Research command:      R16 CapturePositionCurrencyDirectResearch (50), retained
-
-Retained Tracker recovery method (unchanged in 1.21.8)
-------------------------
-1. Revalidate the most recently accepted CATPTTabView address first.
-2. Scan the remembered allocator neighborhood first and in 256 KiB blocks.
-3. Fall back to a bounded process-wide RTTI scan after a targeted miss.
-4. Apply the same strict profile and structural acceptance checks to every stage.
-5. Back off retries from 30 seconds to 60 seconds and then five minutes.
-6. Keep all recovery operations read-only and Protocol V2 unchanged.
-7. Validate the source and build MCST.sln as Release x64 on windows-2022.
-8. Run MCST-LogicTests.exe before packaging or publishing anything.
-
-Retained production behavior
-----------------------------
-- adaptive 30-second, 60-second, and five-minute Tracker recovery cooldowns;
-- configurable stale-data Attention-to-Critical escalation;
-- separate Tracker-attempt and last-complete-snapshot timestamps;
-- up to 200 live monitoring_logs rows for BrokerMonitor and LogAlertEngine;
-- ten display/report Recent Logs rows;
-- locale-aware DMY/MDY/YMD Position History dates;
-- read-only Tracker recovery and compatibility gates.
-
-Production Tracker minimum Bridge: V156
-Retained Position Currency R16 research minimum Bridge: V171
-R20 initial self-recovery Bridge: V172
-R21 extended monitoring history Bridge: V173
-R22/R23/R24 non-sticky recovery Bridge: V174
-R25 optional Position History Bridge: V175
-R26 targeted structural recovery Bridge: V176
-R31 progressive diagnostic recovery Bridge: V177
-R32 shared recovery-policy Bridge: V178
-1.20.9 hint-first/full-fallback recovery Bridge: V179
-1.20.15 passive MC17 Tracker research Bridge: V180
-1.20.16 exact MC17 Tracker profile Bridge: V181
+MCST-Watchdog version: 1.22.6
+Build target: Release x64, Visual Studio 2022, C++17, static /MT
+Tracker Bridge: Product 1.0, internal V183, Protocol V2
+Change: no warning for missing main window; learning button requires confirmed Update required
+Portable C++ tests: passed
+Windows/MSVC build: NOT RUN in this environment
+Windows MCST-LogicTests/runtime/UI: NOT RUN in this environment
+Production deployment: requires Windows build and live acceptance checks
+See Docs/UPGRADE_1.22.6.md and BUILD_VALIDATION_1.22.6.txt.

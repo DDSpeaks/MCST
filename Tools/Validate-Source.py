@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Portable source/package checks; does not replace Windows/MSVC validation."""
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+
+root = Path(__file__).resolve().parents[1]
+checks = 0
+
+def require(condition, message):
+    global checks
+    if not condition:
+        raise SystemExit('FAILED: ' + message)
+    checks += 1
+
+
+def read(path):
+    return (root / path).read_text(encoding='utf-8-sig')
+
+for project in root.rglob('*.vcxproj'):
+    document = ET.parse(project)
+    ns = {'m': 'http://schemas.microsoft.com/developer/msbuild/2003'}
+    guid_pattern = r'\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}'
+    for group in document.getroot().findall('m:ItemGroup', ns):
+        require(not group.findall('.//m:ItemGroup', ns), f'{project.name}: nested ItemGroup')
+    for reference in document.findall('.//m:ProjectReference', ns):
+        metadata = reference.findall('m:Project', ns)
+        require(len(metadata) == 1, f'{project.name}: missing/duplicate Project GUID metadata')
+        guid = metadata[0]
+        require(len(guid) == 0, f'{project.name}: Project GUID metadata contains XML elements')
+        require(re.fullmatch(guid_pattern, (guid.text or '').strip()) is not None,
+                f'{project.name}: invalid Project GUID metadata')
+        referenced_path = project.parent / reference.get('Include', '').replace('\\', '/')
+        require(referenced_path.is_file(), f'{project.name}: reference target missing')
+        target_guid = ET.parse(referenced_path).find('.//m:ProjectGuid', ns)
+        require(target_guid is not None and (target_guid.text or '').strip().lower() == guid.text.strip().lower(),
+                f'{project.name}: reference GUID differs from target ProjectGuid')
+    for node in document.iter():
+        name = node.tag.split('}')[-1]
+        target = node.get('Include')
+        if name in ('ClCompile', 'ClInclude', 'ResourceCompile', 'ProjectReference') and target:
+            require((project.parent / target.replace('\\', '/')).is_file(), f'{project.name}: missing {target}')
+    require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
+
+rc = read('MCST.Watchdog/MCST.Watchdog.rc')
+require('FILEVERSION 1,22,6,0' in rc and 'PRODUCTVERSION 1,22,6,0' in rc, 'Watchdog version resource')
+bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
+require('FILEVERSION 1,0,183,0' in bridge_rc, 'Bridge version resource')
+source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
+require('kBridgeVersion = 183' in source, 'Bridge runtime version')
+trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
+require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
+require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
+        'Bridge must not compete for shared schema metadata')
+require('Witness.TrackerGetter-' in source and 'codeHex == stored.data()' in source,
+        'Tracker getter must compare full code bytes')
+require('HasTrackerGetterWitness(snapshot, possibleMethod)' in source,
+        'Dynamic Tracker method is not backed by a trusted witness')
+require('state.firstComplete < 1000' in source, 'Tracker needs two separated complete snapshots')
+require('profile.mode != L"dynamic_rtti"' in source, 'Only newly discovered Tracker profiles should be cached')
+startup = read('MCST.Watchdog/main.cpp')
+require('maximumBytes = 256 * 1024' in startup, 'Missing fatal file cap')
+require('text.rfind(L"FATAL", 0) == 0' in startup, 'Successful startups must stay in memory')
+require('L"C:\\\\Temp\\\\MCST-Watchdog-Startup.log"' not in startup, 'Duplicate startup log remains')
+require('Learn updated MultiCharts...' in startup, 'Normal-build compatibility learning unavailable')
+require('g_app.config.statusReportArchiveLocally' in startup, 'Scheduled local archive must be optional')
+config = read('MCST.Watchdog/AppConfig.cpp')
+require('L"archive_locally", false, changes' in config, 'Missing archive setting normalization')
+require('MCST-Watchdog-ConfigNormalization.log' not in config, 'Unbounded normalization disk log remains')
+learner = read('MCST.Watchdog/AutoTradingReader.cpp')
+require('IsLearnableControlledField(g_dynamicResearchSnapshots' in learner, 'Live code does not use tested learning gate')
+budget = read('MCST.Shared/LearningResourceBudget.h')
+require('kMaximumResearchSnapshots = 9' in learner and
+        'kLearningSnapshotObjectBytes = 256u * 1024u * 1024u' in budget and
+        'kLearningSnapshotCandidates = 65536' in budget,
+        'Missing expanded bounded research budget')
+require('mcst::CheckLearningObjectBudget(totalObjects, totalCandidates)' in learner,
+        'Live discovery must use tested research budget')
+require('object-data limit (256 MiB per snapshot)' in learner and
+        'candidate limit (65,536 per snapshot)' in learner and
+        'detected MultiCharts processes:' in learner and 'current PID:' in learner,
+        'Research limit diagnostics must distinguish limit and population')
+require('scan found no readable candidate objects' not in learner,
+        'Misleading generic discovery failure remains')
+require('RefreshDynamicResearchObjects' in learner, 'Captures must reuse bounded baseline object set')
+require('mode", profile.controlledLearned ? L"controlled_learned"' in read('MCST.Watchdog/CompatibilityManager.cpp'),
+        'Controlled evidence missing from persisted profile')
+require('TemporaryMailFiles cleanup{ps, bp, sp}' in read('MCST.Watchdog/Email.cpp'), 'Missing RAII mail cleanup')
+require('fingerprintCharacters_' in read('MCST.Watchdog/LogAlertEngine.cpp'), 'Missing alert cache text budget')
+for resource in ['Assets/WatchdogHeaderLogo.png']:
+    require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
+require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
+require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
+require('BUILD_VALIDATION_1.22.6.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
+# Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
+production_start = source.index('    bool BuildV153StatusReportSnapshot(')
+prepare_definition = source.index('    bool PrepareDynamicTrackerProfile(')
+prepare_calls = list(re.finditer(r'if \(PrepareDynamicTrackerProfile\(snapshot, dynamic\)\)', source))
+require(len(prepare_calls) == 1, 'Dynamic preparation must have one production call')
+require(prepare_definition < production_start < prepare_calls[0].start(),
+        'Dynamic preparation must be defined before its production use')
+production_end = source.index('    void AppendV179RecoveryMetadata(', production_start)
+require(prepare_calls[0].start() < production_end, 'Dynamic preparation is outside the production reader')
+production = source[production_start:production_end]
+require(production.index('PrepareDynamicTrackerProfile(') < production.index('FindTabViewObject('),
+        'Tracker discovery must be prepared before object lookup')
+version_header = read('MCST.Watchdog/MultiChartsVersionDetector.h')
+version_source = read('MCST.Watchdog/MultiChartsVersionDetector.cpp').split('void WriteDetectedMultiChartsInfoToIni(', 1)[1]
+for member in sorted(set(re.findall(r'\binfo\.(\w+)', version_source))):
+    require(re.search(r'\b' + re.escape(member) + r'\s*(?:=|;)', version_header) is not None,
+            'Version metadata uses an undeclared member: ' + member)
+require('kDeveloperBuild &&' not in startup, 'Constant-expression UI warning regressed')
+require('AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT),' in
+        read('MCST.Watchdog/MultiChartsHealthMonitor.cpp'), 'Accessibility object-id conversion regressed')
+# Normal-build button: creation, production dispatch, refresh wiring and layout.
+visibility = startup.split('    void UpdateCompatibilityLearningButton()', 1)[1].split('    void LayoutButtons', 1)[0]
+require('ShouldOfferCompatibilityLearning(g_app.status.compatibility.value)' in visibility,
+        'Learning visibility must use the confirmed compatibility result')
+require('autoTradingMonitoringEnabled' not in visibility and 'autoTrading.state' not in visibility,
+        'Startup UNKNOWN AutoTrading state must not expose learning')
+learning_policy = read('MCST.Shared/CompatibilityLearningPolicy.h')
+require('return compatibilityValue == L"Update required";' in learning_policy,
+        'Learning offered for provisional or supported compatibility')
+require('Developer' not in visibility, 'Learning button visibility depends on Developer mode')
+create = startup.split('        case WM_CREATE:', 1)[1].split('        case WM_TIMER:', 1)[0]
+require(create.index('g_learnMcVersionButton = CreateWindowW') > create.index('g_testEmailButton = CreateWindowW'),
+        'Learning button must be created outside Developer block')
+require('WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 28, 1, 180, 24' in create,
+        'Learning button style/initial layout changed')
+require('MoveWindow(g_learnMcVersionButton, 28, 1, 180, 24, TRUE)' in startup,
+        'Learning button resize layout missing')
+# Bounds at minimum client width (conservative: 880) and larger widths.
+for width in (880, 904, 1024, 1920, 3840):
+    require(28 + 180 < width - 426 and 1 + 24 < 27,
+            'Learning button overlaps compatibility indicator/divider')
+commands = startup[startup.index('        case WM_COMMAND:', startup.index('    void PaintDashboard')):]
+normal_gate, handlers = commands.split('            switch (LOWORD(wParam))', 2)[1:]
+require('kButtonLearnMcVersion' not in normal_gate, 'Normal build blocks the learning command')
+require('case kButtonLearnMcVersion:' in handlers and
+        'if (HIWORD(wParam) == BN_CLICKED) LearnMcVersion(hwnd);' in handlers,
+        'Learning click is not dispatched in normal build')
+require('else if (rowId == kButtonAutoMenu && command == kMenuAction1)\n            LearnMcVersion(hwnd);' in startup,
+        'Existing learning menu must share guided workflow')
+require('g_app.status = std::move(result->status);\n                UpdateCompatibilityLearningButton();' in startup,
+        'Learning visibility is not refreshed after status changes')
+require('if (g_compatibilityLearningInProgress) return;' in startup,
+        'Learning re-entry guard missing')
+# Separate MC executable processes from identified main-window instances.
+health = read('MCST.Watchdog/MultiChartsHealthMonitor.cpp')
+policy = read('MCST.Shared/MultiChartsProcessPolicy.h')
+require('mcst::ClassifyMultiChartsProcesses(snapshot)' in health,
+        'Health display must use tested window/process classification')
+require('processStatus.mainWindowFound && QueryResponsive(mainWindow)' in health,
+        'Missing window must not be probed as unresponsive')
+require('mcst::UpdateMainWindowObservation(' in health and 'mcst::MainWindowHealth(' in health,
+        'Health reader bypasses tested observation histories/thresholds')
+require('history.mainWindowMissingSamples, history.unresponsiveSamples' in health,
+        'Missing and unresponsive histories must stay separate')
+require('++snapshot.unresponsiveProcessCount' not in health,
+        'Untested process must not be counted as unresponsive by the reader')
+require('mcst::DescribeMultiChartsProcessWindows(snapshot)' in health,
+        'Health detail must include classified PIDs')
+window_health = policy.split('inline HealthState MainWindowHealth(', 1)[1].split('inline const wchar_t*', 1)[0]
+require('HealthState::Attention' not in window_health and 'missingSamples' not in window_health,
+        'No-window process must not cause a health warning')
+require('found && !responsive && unresponsiveSamples >= 3' in window_health,
+        'Real unresponsive-window critical threshold changed')
+require('No main window;' in policy and 'UI response not tested' in policy and
+        'Main window not responding' in policy, 'Window states are not distinct')
+report = read('MCST.Watchdog/StatusReport.cpp')
+require('MAIN WINDOW CLASSIFICATION' in report and 'mcst::MainWindowStatusText(process)' in report,
+        'Report does not expose PID/window classification')
+print(f'Source/package checks passed ({checks} checks). Windows build/live validation still required.')

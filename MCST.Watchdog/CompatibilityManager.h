@@ -8,6 +8,7 @@ struct CompatibilityProfile
 {
     bool matched = false;
     bool autoAdapted = false;
+    bool controlledLearned = false;
     std::wstring name;
     DWORD chartingPeTimestamp = 0;
     unsigned long long chartingImageSize = 0;

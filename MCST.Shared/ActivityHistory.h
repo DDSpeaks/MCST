@@ -1,6 +1,7 @@
 #pragma once
 
 #include "WatchdogSystemStatus.h"
+#include "BoundedDiagnostics.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -46,6 +47,7 @@ namespace mcst
 
         if (merged.size() > maximumItems)
             merged.resize(maximumItems);
+        BoundHistory(merged, [](ActivityItem& item) -> std::wstring& { return item.text; }, maximumItems);
         current.swap(merged);
     }
 }

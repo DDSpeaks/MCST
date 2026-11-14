@@ -13,6 +13,17 @@ std::wstring EscapePS(const std::wstring& value) {
     for (wchar_t c: value) { out.push_back(c); if (c==L'\'') out.push_back(L'\''); }
     return out;
 }
+struct TemporaryMailFiles
+{
+    std::filesystem::path script, body, subject;
+    ~TemporaryMailFiles()
+    {
+        std::error_code ec;
+        std::filesystem::remove(script, ec);
+        std::filesystem::remove(body, ec);
+        std::filesystem::remove(subject, ec);
+    }
+};
 bool WriteUtf8(const std::filesystem::path& path, const std::wstring& text) {
     int n=WideCharToMultiByte(CP_UTF8,0,text.data(),(int)text.size(),nullptr,0,nullptr,nullptr);
     if(n<0) return false; std::string bytes((size_t)n,'\0');
@@ -36,6 +47,7 @@ bool EmailSender::Send(const std::wstring& subject, const std::wstring& body, bo
         auto temp=std::filesystem::temp_directory_path();
         auto stamp=std::to_wstring(GetCurrentProcessId())+L"_"+std::to_wstring(GetTickCount64());
         auto ps=temp/(L"mcst_mail_"+stamp+L".ps1"); auto bp=temp/(L"mcst_body_"+stamp+L".txt"); auto sp=temp/(L"mcst_subject_"+stamp+L".txt");
+        TemporaryMailFiles cleanup{ps, bp, sp};
         if(!WriteUtf8(bp,body)||!WriteUtf8(sp,subject)){ if(errorOut)*errorOut=L"Could not create temporary email files."; return false; }
         std::wofstream f(ps,std::ios::trunc); if(!f){ if(errorOut)*errorOut=L"Could not create PowerShell email script."; return false; }
         f<<L"$ErrorActionPreference='Stop'\n";

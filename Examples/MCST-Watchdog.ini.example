@@ -30,6 +30,8 @@ minimum_active_strategies=65
 check_interval_minutes=5
 
 [StatusReport]
+; Keep scheduled reports in memory/email unless a disk copy is explicitly wanted.
+archive_locally=false
 ; Enable only after Email settings and the recipient have been tested.
 enabled=false
 interval_minutes=60

@@ -1,0 +1,214 @@
+#include "../MCST.Shared/BoundedDiagnostics.h"
+#include "../MCST.Shared/CompatibilityLearningPolicy.h"
+#include "../MCST.Shared/ControlledLearning.h"
+#include "../MCST.Shared/LearningResourceBudget.h"
+#include "../MCST.Shared/MultiChartsProcessPolicy.h"
+#include <limits>
+#include "../MCST.Shared/ActivityHistory.h"
+#include <atomic>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+namespace
+{
+    void Require(bool passed, const char* description)
+    {
+        if (!passed) throw std::runtime_error(description);
+    }
+    struct Object { std::uintptr_t address; std::vector<unsigned char> bytes; };
+    struct Candidate { std::uintptr_t rva; std::vector<Object> objects; };
+    struct Process
+    {
+        std::uint32_t processId = 1, peTimestamp = 123;
+        std::uintptr_t chartingBase = 0x10000;
+        std::size_t chartingSize = 0x1000;
+        std::vector<Candidate> candidates;
+    };
+    struct Snapshot { std::vector<Process> processes; };
+    struct Key { std::uintptr_t rva = 0x100; std::size_t offset = 16; };
+    struct Score { Key key; int exact = 4, ambiguous = 0, unchanged = 0; };
+    std::vector<Snapshot> ValidLearning()
+    {
+        std::vector<Snapshot> result;
+        for (int i = 0; i < 5; ++i)
+        {
+            Object first{0x20000, std::vector<unsigned char>(32, 0)};
+            Object second{0x30000, std::vector<unsigned char>(32, 0)};
+            first.bytes[16] = static_cast<unsigned char>(i % 2 == 0 ? 1 : 0);
+            Process process;
+            process.candidates.push_back({0x100, {first, second}});
+            result.push_back({{process}});
+        }
+        return result;
+    }
+}
+
+void RunPortablePolicyTests()
+{
+    for (int update = 0; update < 2; ++update)
+        for (int enabled = 0; enabled < 2; ++enabled)
+            for (int unknown = 0; unknown < 2; ++unknown)
+            {
+                const bool expected = update != 0 || (enabled != 0 && unknown != 0);
+                Require(mcst::ShouldOfferCompatibilityLearning(update != 0, enabled != 0, unknown != 0)
+                    == expected, "Compatibility learning button visibility mismatch");
+            }
+    using Limit = mcst::LearningResourceLimit;
+    const auto objectCapacity = mcst::kLearningSnapshotObjectBytes / mcst::kLearningObjectPrefixBytes;
+    Require(mcst::CheckLearningObjectBudget(0, 0) == Limit::None, "Empty budget rejected");
+    Require(mcst::CheckLearningObjectBudget(20000, 5000) == Limit::None,
+        "Population larger than both former limits rejected");
+    Require(mcst::CheckLearningObjectBudget(objectCapacity - 1, 65535) == Limit::None,
+        "Last complete object within both limits rejected");
+    Require(mcst::CheckLearningObjectBudget(objectCapacity, 0) == Limit::ObjectBytes,
+        "Object-data limit not enforced");
+    Require(mcst::CheckLearningObjectBudget(0, 65536) == Limit::Candidates,
+        "Candidate limit not enforced");
+    Require(mcst::CheckLearningObjectBudget((std::numeric_limits<std::size_t>::max)(), 0)
+        == Limit::ObjectBytes, "Counter overflow bypassed budget");
+    Require(mcst::CheckLearningObjectBudget(0, (std::numeric_limits<std::size_t>::max)())
+        == Limit::Candidates, "Oversized candidate count bypassed budget");
+    mcst::MultiChartsHealthSnapshot processes;
+    const unsigned long examplePids[] = {10176, 10396, 10584, 12244, 17148};
+    for (auto pid : examplePids)
+    {
+        mcst::MultiChartsProcessStatus process;
+        process.processId = pid;
+        process.mainWindowFound = pid != 10396;
+        process.responsive = process.mainWindowFound;
+        processes.processes.push_back(process);
+    }
+    mcst::ClassifyMultiChartsProcesses(processes);
+    Require(processes.processCount == 5 && processes.mainWindowProcessCount == 4 &&
+        processes.otherProcessCount == 1 && processes.unresponsiveProcessCount == 0,
+        "Four MC windows plus one no-window process misclassified");
+    Require(processes.value == L"4 instances + 1 other MC process", "Mixed process summary incorrect");
+    Require(mcst::DescribeMultiChartsProcessWindows(processes) ==
+        L"Main-window PIDs: 10176, 10584, 12244, 17148; no-main-window PIDs: 10396",
+        "PID classification incorrect");
+    Require(std::wstring(mcst::MainWindowStatusText(processes.processes[1])) ==
+        L"No main window; UI response not tested", "Missing window reported as hung");
+    processes.processes[2].responsive = false;
+    mcst::ClassifyMultiChartsProcesses(processes);
+    Require(processes.unresponsiveProcessCount == 1 && processes.processCount == 5,
+        "Real unresponsive main window lost or no-window process double counted");
+    Require(mcst::DescribeMultiChartsProcessWindows(processes).find(
+        L"unresponsive-window PIDs: 10584") != std::wstring::npos, "Unresponsive PID missing");
+    Require(std::wstring(mcst::MainWindowStatusText(processes.processes[2])) ==
+        L"Main window not responding", "Real hung window mislabeled");
+    processes.processes.clear();
+    mcst::ClassifyMultiChartsProcesses(processes);
+    Require(processes.processCount == 0 && processes.mainWindowProcessCount == 0 &&
+        processes.otherProcessCount == 0 && processes.unresponsiveProcessCount == 0 &&
+        processes.value == L"0 instances", "Empty process set retained previous counts");
+    mcst::MultiChartsProcessStatus one;
+    one.processId = 42;
+    processes.processes.push_back(one);
+    mcst::ClassifyMultiChartsProcesses(processes);
+    Require(processes.value == L"0 instances + 1 other MC process" &&
+        processes.unresponsiveProcessCount == 0, "No-window-only set incorrectly responsive/hung");
+    processes.processes[0].mainWindowFound = true;
+    processes.processes[0].responsive = true;
+    mcst::ClassifyMultiChartsProcesses(processes);
+    Require(processes.value == L"1 instance" && processes.otherProcessCount == 0,
+        "Main-window appearance not reflected");
+    Require(std::wstring(mcst::MainWindowStatusText(processes.processes[0])) ==
+        L"Main window responsive", "Responsive window label incorrect");
+    int missing = 0, unresponsive = 0;
+    for (int sample = 1; sample <= 3; ++sample)
+    {
+        mcst::UpdateMainWindowObservation(false, false, missing, unresponsive);
+        Require(missing == sample && unresponsive == 0, "Missing window advanced unresponsive history");
+        Require(mcst::MainWindowHealth(false, false, missing, unresponsive) ==
+            (sample < 3 ? mcst::HealthState::Healthy : mcst::HealthState::Attention),
+            "Missing-window warning threshold changed");
+    }
+    mcst::UpdateMainWindowObservation(true, false, missing, unresponsive);
+    Require(missing == 0 && unresponsive == 1 && mcst::MainWindowHealth(true, false,
+        missing, unresponsive) == mcst::HealthState::Healthy,
+        "New unresponsive window inherited missing-window samples");
+    mcst::UpdateMainWindowObservation(true, false, missing, unresponsive);
+    mcst::UpdateMainWindowObservation(true, false, missing, unresponsive);
+    Require(mcst::MainWindowHealth(true, false, missing, unresponsive) == mcst::HealthState::Critical,
+        "Three unresponsive-window observations no longer critical");
+    mcst::UpdateMainWindowObservation(false, false, missing, unresponsive);
+    Require(missing == 1 && unresponsive == 0, "Disappearing window retained hung history");
+    mcst::UpdateMainWindowObservation(true, true, missing, unresponsive);
+    Require(missing == 0 && unresponsive == 0, "Responsive recovery did not reset histories");
+    for (int sample = 0; sample < 100; ++sample)
+        mcst::UpdateMainWindowObservation(false, false, missing, unresponsive);
+    Require(missing == 3 && unresponsive == 0, "Missing-window threshold counter not bounded");
+    const Score score;
+    const auto valid = ValidLearning();
+    Require(mcst::IsLearnableControlledField(valid, score, 4), "Valid ON/OFF learning rejected");
+    auto altered = valid;
+    altered.back().processes[0].peTimestamp++;
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Changed DLL fingerprint accepted");
+    altered = valid;
+    altered[2].processes[0].candidates[0].objects[0].address++;
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Changed object identity accepted");
+    altered = valid;
+    altered[2].processes[0].candidates[0].objects.pop_back();
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Changed population accepted");
+    altered = valid;
+    for (auto& snap : altered)
+        snap.processes[0].candidates[0].objects[0].bytes[16] ^= 1;
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Inverse boolean accepted");
+    altered = valid;
+    altered[3].processes[0].candidates[0].objects[1].bytes[16] = 2;
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Non-boolean field accepted");
+    altered = valid;
+    altered[1].processes[0].candidates[0].objects[1].bytes[16] = 1;
+    Require(!mcst::IsLearnableControlledField(altered, score, 4), "Two changed objects accepted");
+    Require(!mcst::IsLearnableControlledField(valid, score, 3), "Too few transitions accepted");
+    Require(!mcst::UniqueControlledField(valid, std::vector<Score>{score, score}, 4), "Ambiguous fields accepted");
+    const std::vector<Score> scores{score};
+    Require(mcst::UniqueControlledField(valid, scores, 4) == &scores[0], "Unique field not selected");
+
+    mcst::BoundedDiagnostics diagnostics;
+    for (int i = 0; i < 3000; ++i) diagnostics.Add(std::to_wstring(i));
+    auto entries = diagnostics.Snapshot();
+    Require(entries.size() == 1000 && entries.front() == L"2000" && entries.back() == L"2999",
+        "Diagnostic eviction order/limit failed");
+    diagnostics.Add(L"2999");
+    Require(diagnostics.Snapshot().size() == 1000, "Consecutive diagnostic duplicate retained");
+    for (int i = 0; i < 2000; ++i) diagnostics.Add(std::to_wstring(i) + std::wstring(10000, L'x'));
+    entries = diagnostics.Snapshot();
+    std::size_t characters = 0;
+    for (const auto& entry : entries)
+    {
+        Require(entry.size() <= mcst::kMaximumDiagnosticEntryCharacters, "Oversized diagnostic entry retained");
+        characters += entry.size();
+    }
+    Require(characters <= mcst::kMaximumDiagnosticCharacters && entries.size() < 1000,
+        "Diagnostic character budget exceeded");
+
+    mcst::BoundedDiagnostics concurrent;
+    std::vector<std::thread> writers;
+    for (int i = 0; i < 4; ++i)
+        writers.emplace_back([&concurrent, i]() {
+            for (int j = 0; j < 5000; ++j) concurrent.Add(std::to_wstring(i) + L":" + std::to_wstring(j));
+        });
+    for (auto& writer : writers) writer.join();
+    Require(concurrent.Snapshot().size() <= 1000, "Concurrent diagnostic budget exceeded");
+
+    std::vector<mcst::ActivityItem> history;
+    const auto now = std::chrono::system_clock::now();
+    for (int i = 0; i < 1500; ++i)
+        history.push_back({now - std::chrono::seconds(i), mcst::HealthState::Healthy, std::wstring(4096, L'x')});
+    mcst::MergeActivityHistory(history, {}, 1000);
+    characters = 0;
+    for (const auto& entry : history) characters += entry.text.size();
+    Require(history.size() <= 1000 && characters <= mcst::kMaximumDiagnosticCharacters,
+        "Merged activity history exceeded budget");
+}
+
+#ifdef MCST_PORTABLE_TEST_MAIN
+int main()
+{
+    try { RunPortablePolicyTests(); std::cout << "Portable discovery and retention tests passed.\n"; }
+    catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+}
+#endif

@@ -9,6 +9,7 @@
 namespace
 {
     constexpr std::size_t kMaximumRememberedEvents = 2000;
+    constexpr std::size_t kMaximumRememberedCharacters = 512 * 1024;
 
     enum class Severity
     {
@@ -143,6 +144,18 @@ LogAlertEngine::Decision LogAlertEngine::Evaluate(
     if (!config.logAlertsEnabled || !recentLogs.ok)
         return decision;
 
+    // Retain only the active duplicate-suppression window, with a hard cap.
+    for (auto it = lastSentByFingerprint_.begin(); it != lastSentByFingerprint_.end(); )
+    {
+        if (config.logAlertDeduplicationMinutes <= 0 ||
+            now - it->second >= std::chrono::minutes(config.logAlertDeduplicationMinutes))
+        {
+            fingerprintCharacters_ -= it->first.size();
+            it = lastSentByFingerprint_.erase(it);
+        }
+        else
+            ++it;
+    }
     std::vector<ClassifiedEvent> alerts;
 
     // Bridge rows are newest first. Process oldest first so alert ordering follows time.
@@ -158,8 +171,10 @@ LogAlertEngine::Decision LogAlertEngine::Evaluate(
         {
             seenEvents_.insert(eventKey);
             seenOrder_.push_back(eventKey);
-            while (seenOrder_.size() > kMaximumRememberedEvents)
+            seenCharacters_ += eventKey.size();
+            while (seenOrder_.size() > kMaximumRememberedEvents || seenCharacters_ > kMaximumRememberedCharacters)
             {
+                seenCharacters_ -= seenOrder_.front().size();
                 seenEvents_.erase(seenOrder_.front());
                 seenOrder_.pop_front();
             }
@@ -203,7 +218,21 @@ LogAlertEngine::Decision LogAlertEngine::Evaluate(
     {
         if (SeverityRank(event.severity) > SeverityRank(highest))
             highest = event.severity;
-        lastSentByFingerprint_[event.fingerprint] = now;
+        const bool newFingerprint = lastSentByFingerprint_.find(event.fingerprint) == lastSentByFingerprint_.end();
+        while (newFingerprint && !lastSentByFingerprint_.empty() &&
+            (lastSentByFingerprint_.size() >= kMaximumRememberedEvents ||
+             fingerprintCharacters_ + event.fingerprint.size() > kMaximumRememberedCharacters))
+        {
+            const auto oldest = std::min_element(lastSentByFingerprint_.begin(), lastSentByFingerprint_.end(),
+                [](const auto& left, const auto& right) { return left.second < right.second; });
+            fingerprintCharacters_ -= oldest->first.size();
+            lastSentByFingerprint_.erase(oldest);
+        }
+        if (event.fingerprint.size() <= kMaximumRememberedCharacters)
+        {
+            if (newFingerprint) fingerprintCharacters_ += event.fingerprint.size();
+            lastSentByFingerprint_[event.fingerprint] = now;
+        }
     }
 
     decision.eventCount = alerts.size();
@@ -248,4 +277,6 @@ void LogAlertEngine::Reset()
     seenEvents_.clear();
     seenOrder_.clear();
     lastSentByFingerprint_.clear();
+    seenCharacters_ = 0;
+    fingerprintCharacters_ = 0;
 }

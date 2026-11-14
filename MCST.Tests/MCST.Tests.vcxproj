@@ -15,6 +15,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="PortablePolicyTests.cpp" />
     <ClCompile Include="../MCST.Watchdog/StatusReport.cpp" />
     <ClCompile Include="../MCST.Watchdog/TrackerDateParser.cpp" />
     <ClCompile Include="../MCST.Watchdog/BrokerMonitor.cpp" />
@@ -32,4 +33,10 @@
     <ProjectReference Include="../MCST.TrackerBridge/MCST.TrackerBridge.vcxproj"><Project>{FE0CE0D0-F3CD-49E7-A57A-844048EB5C40}</Project></ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" /><ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\LearningResourceBudget.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />
+  </ItemGroup>
 </Project>

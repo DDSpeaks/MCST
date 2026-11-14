@@ -1,4 +1,124 @@
-# MCST 1.21.8 GitHub Publication-Ready Package
+# MCST 1.22.6 GitHub Publication-Ready Package
+
+MultiCharts 16 + 17 AutoTrading support
+Tracker Bridge internal build: V183; Bridge protocol: Protocol V2.
+
+## 1.22.6 quiet startup and informational extra MC processes
+
+- A no-main-window MC process is informational and does not generate a warning,
+  even after repeated observations. It remains counted, listed by PID and monitored.
+- Real queue, CPU/resource, memory and disappearance alerts remain active.
+  Three actual unresponsive-main-window observations still become CRITICAL.
+- Learn MC version… is hidden until compatibility explicitly says Update required.
+  Waiting/Checking/UNKNOWN and Verified/Auto-adapted/Limited do not show the button.
+  Initial AutoTrading UNKNOWN no longer causes a startup flash.
+- Retains the existing learning menu, session workflow, counters, process details,
+  working AutoTrading count/profile and 256 MiB/65,536 learning limits.
+
+## Historical 1.22.5 MC process/window classification (missing-window warning superseded)
+
+- Counts identified MC main windows as instances; displays other MC processes
+  separately, e.g. 4 instances + 1 other MC process. Retains all five PIDs.
+- Health detail groups main-window, no-main-window and unresponsive-window PIDs.
+- A process without a recognized main window is not counted as unresponsive.
+  Its UI response is untested; a real window timeout remains a distinct condition.
+- Separates histories: three missing-window samples retain the existing WARNING;
+  three actual unresponsive-window samples retain the existing CRITICAL threshold.
+  Recovery/window appearance resets the appropriate counters.
+- Save Report and email report content list per-PID window classification and counts.
+- No changes to executable discovery, AutoTrading reads/learning or Bridge V183.
+- Retains 256 MiB learning snapshot budget, 65,536 candidates and 1.22.4 project fixes.
+
+## Retained 1.22.4 project-reference repair
+
+- Fixes three ProjectReference GUID metadata elements corrupted when adding
+  LearningResourceBudget.h to Watchdog and Tests in 1.22.3 (MSB3107).
+- Registers the header once per project in a root-level ItemGroup.
+- Portable validation now checks metadata structure, GUID syntax and matching
+  target ProjectGuid. Windows release validation checks the same GUID properties.
+- Retains the 256 MiB/65,536 learning budgets, diagnostics and 1.22.2 UI.
+- No runtime logic changes.
+
+## Retained 1.22.3 learning capacity
+
+- Raises retained object-prefix data from 8 MiB to 256 MiB per snapshot (32x).
+- Raises retained candidates from 4,096 to 65,536 across all processes (16x).
+- Distinguishes the object-data limit from the candidate limit and includes
+  retained objects, bytes, candidates, detected process count and current PID.
+- Replaces the misleading generic no-readable-objects prefix on scan failure.
+- Retains all scan coverage, population filtering and profile acceptance rules.
+  Incomplete scans still discard discovery; snapshot count remains at most nine.
+- Normal five-snapshot learning may retain up to 1.25 GiB raw object data;
+  nine snapshots up to 2.25 GiB, plus containers, scans and analysis overhead.
+- Ordinary monitoring, Bridge V183 and 1.22.2 learning button are retained.
+
+## Retained 1.22.2 visible compatibility learning
+
+- Adds `Learn MC version…` in the left side of the top compatibility strip.
+- Visible when compatibility is `Update required`, or when AutoTrading
+  monitoring is enabled and its health state is UNKNOWN (including waiting).
+- A disabled AutoTrading monitor alone does not show the button.
+- Available in normal Release without Developer mode, on every history tab.
+- Shares the existing guided ON/OFF learning flow with the AutoTrading menu.
+  Repeated invocation is blocked while learning; Cancel preserves existing profiles.
+- Visibility updates after status refresh, settings reload and window layout.
+- The 180 × 24 button occupies x=28..208, y=1..25, above the y=27 divider.
+  It is separate from the right-hand compatibility banner and all status rows.
+- Retains the 1.22.1 readers, bounded diagnostics and Developer tools.
+  Tracker Bridge remains V183.
+
+## Retained 1.22.1 compilation corrections
+
+- Moves the dynamic Tracker preparation call into the production snapshot reader;
+  it is no longer called from the earlier currency-research routine.
+- Uses the declared MultiChartsVersionInfo::atonpTrackerImageSize member.
+- Avoids constant-expression warnings at combined developer UI conditions and
+  explicitly converts OBJID_CLIENT to the DWORD expected by the accessibility API.
+- Adds source regressions for declaration order, production wiring and version members.
+- Includes the retained 1.22.0 dynamic compatibility and bounded-log work.
+
+## Dynamic compatibility and bounded diagnostics
+
+- Adds `AutoTrading ... > Learn updated MultiCharts...` to the normal user build.
+  A single chart starts ON, then the user changes it OFF, ON, OFF, ON. The
+  scanner identifies a unique field with stable object and module identity,
+  saves its exact-build profile, and refreshes the reader. It never toggles
+  AutoTrading or writes to MultiCharts memory. Ambiguous sessions write no profile.
+- Learning keeps snapshots in memory, rereads only baseline objects after the
+  initial scan, and limits snapshots to nine. Initial discovery is bounded by
+  time, scanned bytes, candidate count and retained object bytes.
+- Tracker discovers CATPTTabView, Accounts, Open Positions, Logs and FlexGrid
+  identities through current-module RTTI, finds page/grid pointer offsets, and
+  locates a previously trusted getter by its complete exact function bytes.
+  Two complete live snapshots with the same layout are required before caching.
+- Tracker learning requires a getter witness previously captured from a trusted
+  build by this release, or a verified external profile. It does not infer a
+  changed getter ABI or changed mirrored row-counter offsets. Missing witnesses
+  and unsupported structural changes remain unavailable. There is no promise
+  of universal compatibility with future MultiCharts updates.
+- Removes ordinary Bridge execution trace files and automatic startup snapshot
+  exports. Keeps bounded per-process diagnostics in memory.
+- Removes successful startup step files and configuration-normalization log
+  files. Fatal startup failures keep one file capped at 256 KiB.
+- Activity, Email and diagnostic histories retain at most 1,000 entries,
+  at most 4,096 characters per displayed entry, and 512 Ki characters per
+  history. Alert duplicate caches also have item, age and text-size limits.
+- Writes version information and compatibility values only when changed.
+  Bridge no longer downgrades shared compatibility metadata to schema 2/reject.
+- Scheduled local report copies are opt-in using `[StatusReport] archive_locally`;
+  the default is false. Explicit Save Report remains available and includes
+  bounded Watchdog diagnostics. Email scheduling and channels are preserved.
+- Cleans temporary email files on early returns and C++ exception paths.
+
+## Validation and deployment
+
+Portable C++ policy/retention tests and source/package checks are included.
+Windows/MSVC build, MCST-LogicTests, live MC17 discovery and visual UI checks
+must still be performed on Windows before publishing production binaries.
+No EXE/DLL binaries are included in this source delivery.
+
+## Retained 1.21.8 release history
+
 
 MultiCharts 16 + 17 AutoTrading support
 

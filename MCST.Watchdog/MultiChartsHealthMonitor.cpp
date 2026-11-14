@@ -11,6 +11,7 @@
 #pragma comment(lib, "oleacc.lib")
 
 #include "MultiChartsHealthMonitor.h"
+#include "../MCST.Shared/MultiChartsProcessPolicy.h"
 #include "CoveredQueueProbe.h"
 #include "../MCST.Shared/VisibleWarningPolicy.h"
 
@@ -37,6 +38,7 @@ namespace
         Clock::time_point cpuSampleTime{};
         Clock::time_point lastSeen{};
         int unresponsiveSamples = 0;
+        int mainWindowMissingSamples = 0;
         int queueGrowthSamples = 0;
         int highCpuSamples = 0;
         unsigned long queueCount = 0;
@@ -292,7 +294,7 @@ namespace
     {
         IAccessible* accessible = nullptr;
         std::wstring text;
-        if (FAILED(AccessibleObjectFromWindow(window, OBJID_CLIENT,
+        if (FAILED(AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT),
                 IID_IAccessible, reinterpret_cast<void**>(&accessible))) || !accessible)
             return text;
         long count = 0;
@@ -448,9 +450,12 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
 
         const HWND mainWindow = FindMainWindow(processId);
         processStatus.mainWindowFound = mainWindow != nullptr;
-        processStatus.responsive = QueryResponsive(mainWindow);
-        history.unresponsiveSamples = processStatus.responsive ? 0 : history.unresponsiveSamples + 1;
+        // A missing window is untested, not a failed responsiveness probe.
+        processStatus.responsive = processStatus.mainWindowFound && QueryResponsive(mainWindow);
+        mcst::UpdateMainWindowObservation(processStatus.mainWindowFound, processStatus.responsive,
+            history.mainWindowMissingSamples, history.unresponsiveSamples);
         processStatus.unresponsiveSamples = history.unresponsiveSamples;
+        processStatus.mainWindowMissingSamples = history.mainWindowMissingSamples;
 
         HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, processId);
         if (process)
@@ -543,11 +548,8 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
         processStatus.state = mcst::HealthState::Healthy;
         if (processStatus.visibleQueueWarningConfirmed)
             processStatus.state = mcst::HealthState::Attention;
-        if (!processStatus.mainWindowFound && history.unresponsiveSamples >= 3)
-            processStatus.state = mcst::HealthState::Attention;
-        if (processStatus.mainWindowFound && !processStatus.responsive &&
-            history.unresponsiveSamples >= 3)
-            processStatus.state = mcst::HealthState::Critical;
+        processStatus.state = Worse(processStatus.state, mcst::MainWindowHealth(
+            processStatus.mainWindowFound, processStatus.responsive, history.unresponsiveSamples));
         if (processStatus.queueIndicatorFound)
         {
             if (processStatus.queueAgeSeconds >= 10 || processStatus.queueCount >= 1000 ||
@@ -574,8 +576,6 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
         snapshot.totalPrivateMemoryBytes += processStatus.privateMemoryBytes;
         snapshot.maximumQueueCount = (std::max)(snapshot.maximumQueueCount, processStatus.queueCount);
         snapshot.maximumQueueAgeSeconds = (std::max)(snapshot.maximumQueueAgeSeconds, processStatus.queueAgeSeconds);
-        if (!processStatus.responsive)
-            ++snapshot.unresponsiveProcessCount;
         if (processStatus.highCpuSamples >= 3)
             ++snapshot.sustainedHighCpuProcessCount;
         snapshot.state = Worse(snapshot.state, processStatus.state);
@@ -600,8 +600,7 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
             snapshot.state = Worse(snapshot.state, mcst::HealthState::Attention);
     }
 
-    snapshot.value = std::to_wstring(snapshot.processCount) +
-        (snapshot.processCount == 1 ? L" instance" : L" instances");
+    mcst::ClassifyMultiChartsProcesses(snapshot);
 
     if (processIds.empty())
     {
@@ -612,7 +611,7 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
         snapshot.detail = L"Red MultiCharts queue warning detected - queue values unavailable";
         if (snapshot.visibleQueueUncheckedCount > 0)
             snapshot.detail += L"; " + std::to_wstring(snapshot.visibleQueueUncheckedCount) +
-                L" instance(s) not visually checked; confirmed warnings retained briefly pending recheck";
+                L" MC process(es) not visually checked; confirmed warnings retained briefly pending recheck";
     }
     else if (snapshot.maximumQueueAgeSeconds >= 3)
     {
@@ -622,17 +621,22 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
     }
     else if (snapshot.unresponsiveProcessCount > 0)
     {
-        snapshot.detail = std::to_wstring(snapshot.unresponsiveProcessCount) + L" not responding yet";
+        snapshot.detail = std::to_wstring(snapshot.unresponsiveProcessCount) + L" main window(s) not responding yet";
     }
     else if (snapshot.sustainedHighCpuProcessCount > 0)
     {
         snapshot.detail = std::to_wstring(snapshot.sustainedHighCpuProcessCount) +
-            L" instance(s) above 90% of one logical core for 3 samples";
+            L" MC process(es) above 90% of one logical core for 3 samples";
     }
     else if (snapshot.recentlyDisappearedProcessId != 0)
     {
         snapshot.detail = L"PID " + std::to_wstring(snapshot.recentlyDisappearedProcessId) +
-            L" terminated; remaining instances responsive";
+            L" terminated; remaining MC processes still monitored";
+    }
+    else if (snapshot.otherProcessCount > 0)
+    {
+        snapshot.detail = L"No main window for " + std::to_wstring(snapshot.otherProcessCount)
+            + L" MC process(es); UI response not tested for these processes";
     }
     else
     {
@@ -641,10 +645,12 @@ mcst::MultiChartsHealthSnapshot ReadMultiChartsHealth()
             [](const mcst::MultiChartsProcessStatus& process) { return process.cpuAvailable; });
         snapshot.detail = cpuSampleAvailable
             ? L"Responsive - queue warning check (covered rendering experimental); " +
-                std::to_wstring(snapshot.visibleQueueUncheckedCount) + L" instance(s) not checked - MC CPU " +
+                std::to_wstring(snapshot.visibleQueueUncheckedCount) + L" MC process(es) not checked - MC CPU " +
                 FormatCorePercent(snapshot.totalCpuCorePercent) + L" of one logical core"
             : L"Responsive - queue warning check (covered rendering experimental); " +
-                std::to_wstring(snapshot.visibleQueueUncheckedCount) + L" instance(s) not checked - CPU sampling starts on next refresh";
+                std::to_wstring(snapshot.visibleQueueUncheckedCount) + L" MC process(es) not checked - CPU sampling starts on next refresh";
     }
+    if (!snapshot.processes.empty())
+        snapshot.detail += L"; " + mcst::DescribeMultiChartsProcessWindows(snapshot);
     return snapshot;
 }
