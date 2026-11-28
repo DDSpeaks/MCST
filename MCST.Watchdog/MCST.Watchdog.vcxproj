@@ -79,6 +79,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" /><ImportGroup Label="ExtensionTargets" />
   <ItemGroup>
     <ClInclude Include="..\MCST.Shared\LearningResourceBudget.h" />
+    <ClInclude Include="..\MCST.Shared\LearningSessionPolicy.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />

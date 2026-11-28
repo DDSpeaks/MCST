@@ -1,4 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
+﻿#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -7,6 +7,7 @@
 #include "../MCST.Shared/CompatibilityPolicy.h"
 #include "../MCST.Shared/ControlledLearning.h"
 #include "../MCST.Shared/LearningResourceBudget.h"
+#include "../MCST.Shared/LearningSessionPolicy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2430,6 +2431,63 @@ namespace
             score.objects += candidate->objects.size();
         }
     }
+
+    struct DynamicResearchObjectIdentity
+    {
+        DWORD processId = 0;
+        ULONG_PTR address = 0;
+        bool valid = false;
+    };
+
+    // The existing learning gate proves that exactly one stable object changes
+    // on every controlled transition. Expose that identity in the report so
+    // multiple byte offsets on the same object are not mistaken for distinct
+    // AutoTrading controls.
+    DynamicResearchObjectIdentity FindDynamicResearchObjectIdentity(
+        const std::vector<DynamicResearchSnapshot>& snapshots,
+        const DynamicResearchScore& score)
+    {
+        DynamicResearchObjectIdentity result;
+        for (SIZE_T i = 1; i < snapshots.size(); ++i)
+        {
+            for (const auto& beforeProcess : snapshots[i - 1].processes)
+            {
+                const auto* afterProcess = FindDynamicProcess(snapshots[i].processes, beforeProcess.processId);
+                if (!afterProcess) continue;
+                const auto* beforeCandidate = FindDynamicCandidate(beforeProcess, score.key.rva);
+                const auto* afterCandidate = FindDynamicCandidate(*afterProcess, score.key.rva);
+                if (!beforeCandidate || !afterCandidate) continue;
+                for (const auto& beforeObject : beforeCandidate->objects)
+                {
+                    const auto* afterObject = FindDynamicObject(*afterCandidate, beforeObject.address);
+                    if (!afterObject || score.key.offset >= beforeObject.bytes.size() ||
+                        score.key.offset >= afterObject->bytes.size()) continue;
+                    const auto oldValue = beforeObject.bytes[score.key.offset];
+                    const auto newValue = afterObject->bytes[score.key.offset];
+                    if (oldValue == newValue || oldValue > 1 || newValue > 1) continue;
+                    if (result.valid && (result.processId != beforeProcess.processId ||
+                        result.address != beforeObject.address)) return {};
+                    result.processId = beforeProcess.processId;
+                    result.address = beforeObject.address;
+                    result.valid = true;
+                }
+            }
+        }
+        return result;
+    }
+
+    int ReadDynamicResearchCandidateValue(const DynamicResearchSnapshot& snapshot,
+        DWORD processId, ULONG_PTR rva, ULONG_PTR address, SIZE_T offset)
+    {
+        const auto* process = FindDynamicProcess(snapshot.processes, processId);
+        if (!process) return -1;
+        const auto* candidate = FindDynamicCandidate(*process, rva);
+        if (!candidate) return -1;
+        const auto* object = FindDynamicObject(*candidate, address);
+        if (!object || offset >= object->bytes.size()) return -1;
+        const auto value = object->bytes[offset];
+        return value <= 1 ? static_cast<int>(value) : -1;
+    }
 }
 
 bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic)
@@ -2467,13 +2525,16 @@ bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstri
         diagnostic = L"Could not create research history file: " + historyPath;
         return false;
     }
-    out << L"MCST-Watchdog AutoTrading Dynamic Research Session 0.578\n"
+    out << L"MCST-Watchdog AutoTrading Dynamic Research Session 0.579\n"
         << L"=========================================================\n\n"
         << L"Passive research only: no clicks, no input and no writes to MultiCharts memory.\n"
         << L"This scanner discovers the current Charting.dll layout instead of relying on MC16 addresses.\n"
         << L"Existing verified MC16 production compatibility remains unchanged.\n"
         << L"After each single chart AutoTrading ON/OFF change, press AT Capture.\n"
         << L"For best confidence, toggle the same chart OFF, ON, OFF and ON without changing workspaces.\n"
+        << L"If multiple fields pass, this report identifies the exact process and object address for each field.\n"
+        << L"For a second chart, save this report, start a NEW session, and repeat on that chart only.\n"
+        << L"Do not use a research candidate as a production profile until a unique field is confirmed.\n"
         << L"AT Finish ranks RVA/offset pairs that followed every controlled change.\n";
     AppendDynamicResearchSnapshot(out, first, 1);
     out.close();
@@ -2519,6 +2580,13 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         }
     }
 
+    const auto changes = CompareDynamicResearchSnapshots(g_dynamicResearchSnapshots.back(), snapshot);
+    if (changes.empty())
+    {
+        diagnostic = L"No candidate boolean state change detected. Automatic discovery remains active and is waiting for a real AutoTrading transition.";
+        return true;
+    }
+
     std::wofstream out;
     if (!historyPath.empty()) out.open(historyPath, std::ios::out | std::ios::app);
     if (!historyPath.empty() && !out.is_open())
@@ -2532,8 +2600,8 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
     out.close();
     g_dynamicResearchSnapshots.push_back(std::move(snapshot));
 
-    diagnostic = L"Snapshot " + std::to_wstring(number) + L" captured.\n\n"
-        + L"Make another single ON/OFF change and capture again, or press AT Finish after both directions have been tested.";
+    diagnostic = L"Meaningful AutoTrading state transition captured automatically. Snapshot " + std::to_wstring(number)
+        + L" of " + std::to_wstring(kMaximumResearchSnapshots) + L". The observer continues without manual capture.";
     return true;
 }
 
@@ -2665,8 +2733,64 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
     std::vector<const DynamicResearchScore*> verified;
     for (const auto& score : scores)
         if (mcst::IsLearnableControlledField(g_dynamicResearchSnapshots, score, transitions)) verified.push_back(&score);
+    if (!historyPath.empty())
+    {
+        std::wofstream candidateReport(historyPath, std::ios::out | std::ios::app);
+        if (candidateReport.is_open())
+        {
+            candidateReport << L"\nSTRICTLY VERIFIED CANDIDATE FIELDS\n"
+                << L"Count: " << verified.size() << L"\n";
+            const SIZE_T candidateLimit = (std::min)(verified.size(), static_cast<SIZE_T>(50));
+            for (SIZE_T i = 0; i < candidateLimit; ++i)
+            {
+                const auto& candidate = *verified[i];
+                candidateReport << L"Candidate #" << (i + 1)
+                    << L" RVA=" << HexValue(candidate.key.rva)
+                    << L" offset=" << HexValue(candidate.key.offset)
+                    << L" exact=" << candidate.exact << L"/" << transitions
+                    << L" 1->0=" << candidate.exactOneToZero
+                    << L" 0->1=" << candidate.exactZeroToOne
+                    << L" objects=" << candidate.objects
+                    << L" processes=" << candidate.processes << L"\n";
+            }
+            if (verified.size() > candidateLimit)
+                candidateReport << L"Additional candidates omitted: " << (verified.size() - candidateLimit) << L"\n";
+
+            candidateReport << L"\nVERIFIED CANDIDATE OBJECT IDENTITY AND STATE HISTORY\n"
+                << L"This section distinguishes byte offsets from the object/process that owns them.\n";
+            for (SIZE_T i = 0; i < candidateLimit; ++i)
+            {
+                const auto& candidate = *verified[i];
+                const auto identity = FindDynamicResearchObjectIdentity(g_dynamicResearchSnapshots, candidate);
+                candidateReport << L"Candidate #" << (i + 1)
+                    << L" RVA=" << HexValue(candidate.key.rva)
+                    << L" offset=" << HexValue(candidate.key.offset);
+                if (!identity.valid)
+                {
+                    candidateReport << L" identity=NOT_UNIQUE_OR_NOT_FOUND\n";
+                    continue;
+                }
+                candidateReport << L" PID=" << identity.processId
+                    << L" object=" << HexValue(identity.address);
+                const auto titles = WindowTitlesForProcess(identity.processId);
+                if (!titles.empty()) candidateReport << L" window=\"" << titles.front() << L"\"";
+                candidateReport << L" values=";
+                for (SIZE_T snapshotIndex = 0; snapshotIndex < g_dynamicResearchSnapshots.size(); ++snapshotIndex)
+                {
+                    if (snapshotIndex) candidateReport << L",";
+                    const int value = ReadDynamicResearchCandidateValue(g_dynamicResearchSnapshots[snapshotIndex],
+                        identity.processId, candidate.key.rva, identity.address, candidate.key.offset);
+                    if (value < 0) candidateReport << L"?";
+                    else candidateReport << value;
+                }
+                candidateReport << L"\n";
+            }
+            candidateReport << L"\nInterpretation: candidates sharing the same PID and object address are multiple flags on one object, not independent chart objects. Compare separate reports from separate single-chart sessions to identify chart-specific behavior.\n";
+        }
+    }
     bool saved = false;
     std::wstring saveDiagnostic;
+    const SIZE_T snapshots = g_dynamicResearchSnapshots.size();
     if (verified.size() == 1)
     {
         const auto& build = g_dynamicResearchSnapshots.front().processes.front();
@@ -2674,23 +2798,52 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
         profile.matched = true;
         profile.autoAdapted = true;
         profile.controlledLearned = true;
-        profile.name = L"MC AutoTrading learned from four controlled transitions";
+        profile.name = L"MC AutoTrading learned from controlled transitions";
         profile.chartingPeTimestamp = build.peTimestamp;
         profile.chartingImageSize = build.chartingSize;
         profile.strategyVtableRva = verified.front()->key.rva;
         profile.autoTradingOffset = verified.front()->key.offset;
         saved = PersistAutoAdaptedCompatibilityProfile(profile, saveDiagnostic);
     }
+    else if (verified.empty())
+    {
+        saveDiagnostic = L"No fully verified field. No profile was changed. Check the research report for failed candidates and repeat the controlled ON/OFF sequence if needed.";
+    }
+    else if (mcst::ShouldContinueAmbiguousLearning(verified.size(), snapshots, kMaximumResearchSnapshots))
+    {
+        // Keep the session alive when multiple candidates satisfy the strict
+        // evidence policy. Additional controlled transitions can disambiguate
+        // candidates without losing the original baseline and prior captures.
+        saveDiagnostic = L"Multiple fields passed verification. No profile was changed. MORE_TRANSITIONS_REQUIRED: the research session is still active; capture another controlled toggle and finish again.";
+    }
     else
-        saveDiagnostic = verified.empty() ? L"No fully verified field. No profile was changed."
-            : L"Multiple fields passed verification. No profile was changed; capture more transitions.";
-    g_dynamicResearchActive = false;
-    const SIZE_T snapshots = g_dynamicResearchSnapshots.size();
-    g_dynamicResearchSnapshots.clear();
+    {
+        saveDiagnostic = L"Multiple fields still passed verification after the maximum of nine snapshots. No profile was changed; the result remains ambiguous.";
+    }
+
+    if (!saved && !(mcst::ShouldContinueAmbiguousLearning(verified.size(), snapshots, kMaximumResearchSnapshots)))
+    {
+        g_dynamicResearchActive = false;
+        g_dynamicResearchSnapshots.clear();
+    }
     diagnostic = L"Dynamic AutoTrading research finished.\n\nSnapshots analyzed: " + std::to_wstring(snapshots)
+        + L"\nTransitions analyzed: " + std::to_wstring(transitions)
+        + L"\nVerified candidate fields: " + std::to_wstring(verified.size())
         + L"\n" + saveDiagnostic
         + (historyPath.empty() ? L"" : L"\nResearch report: " + historyPath);
     return saved;
+}
+
+std::size_t GetAutoTradingResearchSnapshotCount()
+{
+    std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
+    return g_dynamicResearchSnapshots.size();
+}
+
+bool IsAutoTradingResearchSessionActive()
+{
+    std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
+    return g_dynamicResearchActive;
 }
 
 void CancelAutoTradingResearchSession()

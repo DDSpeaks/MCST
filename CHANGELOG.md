@@ -1,4 +1,28 @@
-﻿# 1.22.6 — 2026-11-13
+﻿# 1.22.9 — 2026-11-28
+
+- Added bounded passive background AutoTrading discovery to the normal compatibility-learning flow.
+- Automatically samples controlled ON/OFF transitions; idle samples are ignored and analysis runs once per new evidence set.
+- Retains strict unique-candidate acceptance; ambiguous or inconclusive results never replace the active profile.
+- No AutoTrading toggles, UI input, order actions, or process-memory writes are performed by Watchdog.
+
+# 1.22.8 — 2026-11-28
+
+- Added verified AutoTrading candidate object identity, PID/window and state-history diagnostics.
+- Clarified separate single-chart research sessions.
+- No production reader/profile behavior changes.
+# 1.22.8 — 2026-11-28
+
+Keeps ambiguous controlled AutoTrading learning sessions alive and guides the user
+through additional ON/OFF transitions (up to the existing nine-snapshot limit).
+The research report now lists every strictly verified candidate field and the
+finish dialog reports snapshot, transition and candidate counts. A profile is
+still saved only when exactly one candidate passes the existing strict checks.
+Tracker Snapshot status details now include per-section success, row counts,
+call success/attempt counts, section diagnostics and page/SEH counters. This is
+diagnostic visibility only; it does not weaken compatibility checks or guess a
+Tracker profile. Windows/MSVC and live MC17 acceptance remain required.
+
+# 1.22.6 — 2026-11-13
 
 Makes no-main-window MC processes informational rather than warnings. Shows the
 learning button only for confirmed Update required compatibility, preventing

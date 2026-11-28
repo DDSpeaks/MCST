@@ -2,6 +2,7 @@
 #include "../MCST.Shared/CompatibilityLearningPolicy.h"
 #include "../MCST.Shared/ControlledLearning.h"
 #include "../MCST.Shared/LearningResourceBudget.h"
+#include "../MCST.Shared/LearningSessionPolicy.h"
 #include "../MCST.Shared/MultiChartsProcessPolicy.h"
 #include <limits>
 #include "../MCST.Shared/ActivityHistory.h"
@@ -170,6 +171,10 @@ void RunPortablePolicyTests()
     Require(!mcst::IsLearnableControlledField(altered, score, 4), "Two changed objects accepted");
     Require(!mcst::IsLearnableControlledField(valid, score, 3), "Too few transitions accepted");
     Require(!mcst::UniqueControlledField(valid, std::vector<Score>{score, score}, 4), "Ambiguous fields accepted");
+    Require(mcst::ShouldContinueAmbiguousLearning(2, 5, 9), "Ambiguous learning did not allow remaining captures");
+    Require(!mcst::ShouldContinueAmbiguousLearning(2, 9, 9), "Ambiguous learning exceeded snapshot limit");
+    Require(!mcst::ShouldContinueAmbiguousLearning(1, 5, 9), "Unique candidate incorrectly requested more captures");
+    Require(!mcst::ShouldContinueAmbiguousLearning(0, 5, 9), "No-candidate result incorrectly requested more captures");
     const std::vector<Score> scores{score};
     Require(mcst::UniqueControlledField(valid, scores, 4) == &scores[0], "Unique field not selected");
 

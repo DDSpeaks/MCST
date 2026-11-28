@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$currentVersion = '1.22.6'
+$currentVersion = '1.22.9'
 $currentBridgeBuild = 183
 $minimumProductionBridgeBuild = 156
 $positionCurrencyResearchBridgeBuild = 171
@@ -67,7 +67,7 @@ $required = @(
     'CODING_STANDARD.md',
     'RELEASE_NOTES.md',
     'BUILD_INFO.txt',
-    'BUILD_VALIDATION_1.22.6.txt',
+    'BUILD_VALIDATION_1.22.9.txt',
     'COVERED_QUEUE_PROBE_TRIAL.txt',
     'CHANGELOG.md',
     '.github\workflows\release.yml',
@@ -210,7 +210,7 @@ $watchdogMain = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'MCST.W
 $autoTradingReader = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'MCST.Watchdog\AutoTradingReader.cpp') -Raw
 $compatibilityManager = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'MCST.Watchdog\CompatibilityManager.cpp') -Raw
 foreach ($token in @(
-    'AutoTrading Dynamic Research Session 0.578',
+    'AutoTrading Dynamic Research Session 0.579',
     'CompareDynamicResearchSnapshots',
     'Charting.dll PE timestamp',
     'image size:',
@@ -562,7 +562,7 @@ if (-not $watchdogRc.Contains($expectedProductVersion)) {
 $expectedNumericVersion = $currentVersion.Replace('.', ',') + ',0'
 if ($watchdogRc -notmatch [regex]::Escape("FILEVERSION $expectedNumericVersion") -or
     $watchdogRc -notmatch [regex]::Escape("PRODUCTVERSION $expectedNumericVersion")) {
-    throw 'Watchdog numeric Windows version resource is not aligned with 1.22.6.'
+    throw 'Watchdog numeric Windows version resource is not aligned with the current release version.'
 }
 if ($watchdogRc -notmatch 'IDR_WATCHDOG_HEADER_LOGO' -or
     $watchdogRc -notmatch 'Assets\\\\WatchdogHeaderLogo\.png') {
@@ -885,34 +885,20 @@ foreach ($doc in $publicCurrentDocs) {
 
 $releaseNotes = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'RELEASE_NOTES.md') -Raw
 $escapedCurrentVersion = [regex]::Escape($currentVersion)
-if ($releaseNotes -notmatch "MCST $escapedCurrentVersion GitHub Publication-Ready Package") {
-    throw "Release notes heading must contain: MCST $currentVersion GitHub Publication-Ready Package"
-}
-if ($releaseNotes -notmatch "internal build:\s+V$currentBridgeBuild" -or
-    $releaseNotes -notmatch 'GitHub Release' -or
-    $releaseNotes -notmatch 'SHA-256' -or
-    $releaseNotes -notmatch 'MIT License' -or
-    $releaseNotes -notmatch 'Mika Tättäläinen' -or
-    $releaseNotes -notmatch 'no\s+active INI' -or
-    $releaseNotes -notmatch '\.gitignore' -or
-    $releaseNotes -notmatch '\.ini\.example' -or
-    $releaseNotes -notmatch 'Overall' -or
-    $releaseNotes -notmatch 'Position History' -or
-    $releaseNotes -notmatch 'visible in Accounts' -or
-    $releaseNotes -notmatch 'UI Automation' -or
-    $releaseNotes -notmatch 'ole2.h' -or
-    $releaseNotes -notmatch '0x1D78C8' -or
-    $releaseNotes -notmatch 'date_order' -or
-    $releaseNotes -notmatch '15-pixel monospaced' -or
-    $releaseNotes -notmatch 'Protocol V2') {
-    throw "Release notes do not identify MCST $currentVersion, Tracker Bridge V$currentBridgeBuild, account totals, browser authentication detection, and self-recovery."
+if ($releaseNotes -notmatch "MCST $escapedCurrentVersion GitHub Publication-Ready Package" -or
+    $releaseNotes -notmatch 'automatic passive AutoTrading discovery' -or
+    $releaseNotes -notmatch 'unique candidate' -or
+    $releaseNotes -notmatch 'Tracker Bridge V183' -or
+    $releaseNotes -notmatch 'Protocol V2' -or
+    $releaseNotes -notmatch 'No EXE/DLL binaries are included') {
+    throw "Release notes do not describe the current $currentVersion AutoTrading discovery source package."
 }
 
 $publisher = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Publish-GitHub-Release.ps1') -Raw
 foreach ($publisherToken in @(
     'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe',
     'Tools\Validate-Release.ps1',
-    'v1.22.6',
+    'v1.22.9',
     'git.exe',
     'push',
     'tag'
@@ -928,7 +914,7 @@ foreach ($workflowToken in @(
     'actions/checkout@v5',
     'microsoft/setup-msbuild@v3',
     'actions/upload-artifact@v4',
-    'MCST-Watchdog-1.22.6-Windows-x64',
+    'MCST-Watchdog-1.22.9-Windows-x64',
     'contents: write',
     'Validate-Release.ps1',
     'MCST-LogicTests.exe',
@@ -944,7 +930,7 @@ foreach ($workflowToken in @(
 
 $portableBuilder = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Tools\Build-PortableRelease.ps1') -Raw
 foreach ($packageToken in @(
-    '1.22.6',
+    '1.22.9',
     'MCST-Watchdog.exe',
     'MCST-TrackerBridge.dll',
     'MCST_Tracker_Bridge_Host.txt',

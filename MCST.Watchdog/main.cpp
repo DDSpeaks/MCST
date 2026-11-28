@@ -33,6 +33,7 @@
 #include "../MCST.TrackerBridge/TrackerBridgeReader.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <deque>
@@ -62,6 +63,7 @@ namespace
     constexpr wchar_t kSingleInstanceMutexName[] = L"Local\\MCST-Watchdog-SingleInstance";
     constexpr UINT WM_APP_REFRESH_COMPLETE = WM_APP + 1;
     constexpr UINT WM_APP_EMAIL_COMPLETE = WM_APP + 2;
+    constexpr UINT WM_APP_AUTO_LEARN_COMPLETE = WM_APP + 3;
     constexpr UINT_PTR kRefreshTimer = 1;
     constexpr UINT_PTR kClockTimer = 2;
     constexpr UINT_PTR kAnimationTimer = 3;
@@ -206,6 +208,7 @@ namespace
     HWND g_historyScrollbar = nullptr;
     HWND g_learnMcVersionButton = nullptr;
     bool g_compatibilityLearningInProgress = false;
+    std::atomic<bool> g_autoLearningCancel{ false };
     ULONG_PTR g_gdiplusToken = 0;
     std::unique_ptr<Gdiplus::Image> g_headerLogo;
 
@@ -996,6 +999,25 @@ namespace
                 trackerDetail += L" - Profile: " + result.snapshot.trackerCompatibilityProfile;
             if (!result.snapshot.tabViewDiagnostic.empty())
                 trackerDetail += L" - CATPTTabView: " + result.snapshot.tabViewDiagnostic;
+            // Surface the individual section outcomes. A syntactically valid
+            // Bridge payload can still contain failed Accounts/Positions/Logs
+            // reads; aggregate row counts alone do not explain that failure.
+            auto appendSectionEvidence = [&trackerDetail](const wchar_t* name, const TrackerBridgeSection& section)
+            {
+                trackerDetail += L" - " + std::wstring(name) + L": " +
+                    (section.ok ? L"OK" : L"FAILED") +
+                    L", rows=" + std::to_wstring(section.rows.size()) +
+                    L", calls=" + std::to_wstring(section.callsSucceeded) + L"/" +
+                    std::to_wstring(section.callsAttempted);
+                if (!section.diagnostic.empty())
+                    trackerDetail += L", reason=" + section.diagnostic;
+            };
+            appendSectionEvidence(L"Accounts", result.snapshot.accounts);
+            appendSectionEvidence(L"Open Positions", result.snapshot.openPositions);
+            appendSectionEvidence(L"Recent Logs", result.snapshot.recentLogs);
+            trackerDetail += L" - pages_ok=" + std::to_wstring(result.snapshot.pagesOk) +
+                L", pages_failed=" + std::to_wstring(result.snapshot.pagesFailed) +
+                L", seh_failures=" + std::to_wstring(result.snapshot.sehFailures);
             if (result.snapshot.recoveryAttempted ||
                 (!result.snapshot.recoveryResult.empty() && result.snapshot.recoveryResult != L"not_needed"))
                 trackerDetail += L" - Bridge recovery: " +
@@ -1393,50 +1415,128 @@ namespace
         InvalidateRect(hwnd, nullptr, FALSE);
     }
 
+    struct AutoLearningCompletion
+    {
+        bool succeeded = false;
+        std::wstring diagnostic;
+    };
+
     void LearnMcVersion(HWND hwnd)
     {
         if (g_compatibilityLearningInProgress) return;
         g_compatibilityLearningInProgress = true;
+        g_autoLearningCancel.store(false);
         UpdateCompatibilityLearningButton();
-        std::wstring diagnostic;
+
         const int proceed = MessageBoxW(hwnd,
-            L"This learns the updated MultiCharts AutoTrading field.\n\n"
-            L"Use one idle chart with AutoTrading initially ON. You will switch that same chart OFF, ON, OFF, ON. "
-            L"Changing AutoTrading can affect live strategy execution. Use a suitable test chart. "
-            L"Keep all workspaces and strategy settings unchanged. Watchdog never toggles trading for you.\n\n"
-            L"Start learning now?", L"Learn MultiCharts compatibility", MB_OKCANCEL | MB_ICONINFORMATION);
+            L"Watchdog will now discover the MultiCharts AutoTrading field automatically.\n\n"
+            L"Before starting, select ONE idle test chart whose AutoTrading state is ON. After starting, switch only that same chart OFF, ON, OFF and ON, waiting at least six seconds after each change. If more than one field remains valid, continue alternating that same chart until Watchdog finishes.\n\n"
+            L"Watchdog captures and analyzes changes in the background. You do not need to press AT Capture or AT Finish. It never clicks MultiCharts, sends input, or changes AutoTrading itself.\n\n"
+            L"Do not use a chart with an open position or pending live order. The chart's AutoTrading setting is changed by you and can affect strategy execution.\n\n"
+            L"Start automatic discovery now?", L"Automatic MultiCharts compatibility discovery", MB_OKCANCEL | MB_ICONINFORMATION);
         if (proceed != IDOK)
         {
             g_compatibilityLearningInProgress = false;
             UpdateCompatibilityLearningButton();
             return;
         }
-        bool ok = StartAutoTradingResearchSession(L"", diagnostic);
-        const wchar_t* steps[] = {
-            L"Switch the selected chart AutoTrading OFF, then press OK.",
-            L"Switch the same chart AutoTrading ON, then press OK.",
-            L"Switch the same chart AutoTrading OFF, then press OK.",
-            L"Switch the same chart AutoTrading ON, then press OK."
-        };
-        for (const auto* step : steps)
+
+        CreateDirectoryW(L"C:\\Temp", nullptr);
+        CreateDirectoryW(L"C:\\Temp\\MCST-Watchdog", nullptr);
+        const std::wstring reportPath = L"C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt";
+        std::wstring diagnostic;
+        if (!StartAutoTradingResearchSession(reportPath, diagnostic))
         {
-            if (!ok) break;
-            if (MessageBoxW(hwnd, step, L"Learn MultiCharts compatibility", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
-            {
-                CancelAutoTradingResearchSession();
-                diagnostic = L"Learning cancelled. No profile was changed. Check the test chart's final AutoTrading state.";
-                ok = false;
-                break;
-            }
-            ok = CaptureAutoTradingResearchSnapshot(L"", diagnostic);
+            MessageBoxW(hwnd, diagnostic.c_str(), L"Automatic AutoTrading discovery could not start", MB_OK | MB_ICONWARNING);
+            SetWindowTextW(g_learnMcVersionButton, L"Auto Learn MC\u2026");
+            g_compatibilityLearningInProgress = false;
+            UpdateCompatibilityLearningButton();
+            return;
         }
-        if (ok) ok = FinishAutoTradingResearchSession(L"", diagnostic);
-        if (!ok) CancelAutoTradingResearchSession();
-        MessageBoxW(hwnd, diagnostic.c_str(), L"MultiCharts compatibility learning",
-            MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONWARNING));
-        if (ok) StartRefresh(hwnd, true);
-        g_compatibilityLearningInProgress = false;
-        UpdateCompatibilityLearningButton();
+
+        SetWindowTextW(g_learnMcVersionButton, L"Learning...");
+        MessageBoxW(hwnd,
+            L"Automatic discovery is running.\n\n"
+            L"Now switch the SAME test chart AutoTrading OFF, ON, OFF and ON, waiting at least six seconds after each change. Watchdog will detect each real state change automatically. Leave the chart and MultiCharts instances otherwise unchanged.\n\n"
+            L"You can continue working in other applications. Do not close Watchdog until it reports completion.",
+            L"AutoTrading discovery started", MB_OK | MB_ICONINFORMATION);
+
+        try
+        {
+            std::thread([hwnd, reportPath]() {
+                bool finished = false;
+                bool succeeded = false;
+                std::wstring resultText = L"Automatic discovery did not complete.";
+                constexpr int kPollSeconds = 5;
+                constexpr int kMaximumPolls = 180; // 15 minutes, bounded passive observation.
+                std::size_t lastAnalyzedSnapshotCount = 0;
+
+                for (int poll = 0; poll < kMaximumPolls && !g_autoLearningCancel.load(); ++poll)
+                {
+                    std::this_thread::sleep_for(std::chrono::seconds(kPollSeconds));
+                    if (g_autoLearningCancel.load()) break;
+
+                    std::wstring captureDiagnostic;
+                    if (!CaptureAutoTradingResearchSnapshot(reportPath, captureDiagnostic))
+                    {
+                        if (captureDiagnostic.find(L"process set changed") != std::wstring::npos ||
+                            captureDiagnostic.find(L"Charting.dll changed") != std::wstring::npos ||
+                            captureDiagnostic.find(L"nine-snapshot limit") != std::wstring::npos)
+                        {
+                            resultText = captureDiagnostic;
+                            finished = true;
+                            break;
+                        }
+                        continue; // transient read failures are retried; no profile is changed.
+                    }
+
+                    const std::size_t snapshots = GetAutoTradingResearchSnapshotCount();
+                    if (snapshots < 5 || snapshots == lastAnalyzedSnapshotCount)
+                        continue; // baseline + four transitions; analyze each evidence set once.
+                    lastAnalyzedSnapshotCount = snapshots;
+
+                    std::wstring finishDiagnostic;
+                    succeeded = FinishAutoTradingResearchSession(reportPath, finishDiagnostic);
+                    resultText = finishDiagnostic;
+                    if (succeeded)
+                    {
+                        finished = true;
+                        break;
+                    }
+                    if (finishDiagnostic.find(L"MORE_TRANSITIONS_REQUIRED") != std::wstring::npos)
+                        continue; // ambiguity: retain the session and collect more evidence.
+
+                    finished = true; // inconclusive, invalid or maximum-snapshot result.
+                    break;
+                }
+
+                if (!finished)
+                {
+                    if (IsAutoTradingResearchSessionActive())
+                        CancelAutoTradingResearchSession();
+                    resultText = g_autoLearningCancel.load()
+                        ? L"Automatic discovery was cancelled because Watchdog is closing. No new profile was activated."
+                        : L"Automatic discovery timed out after 15 minutes. No new profile was activated. You can retry when a suitable idle test chart is available.";
+                }
+                else if (IsAutoTradingResearchSessionActive())
+                {
+                    CancelAutoTradingResearchSession();
+                }
+
+                auto* completion = new AutoLearningCompletion{ succeeded, resultText };
+                if (!IsWindow(hwnd) || !PostMessageW(hwnd, WM_APP_AUTO_LEARN_COMPLETE, 0, reinterpret_cast<LPARAM>(completion)))
+                    delete completion;
+            }).detach();
+        }
+        catch (...)
+        {
+            CancelAutoTradingResearchSession();
+            MessageBoxW(hwnd, L"Could not start the automatic discovery worker. No profile was changed.",
+                L"Automatic AutoTrading discovery", MB_OK | MB_ICONERROR);
+            SetWindowTextW(g_learnMcVersionButton, L"Auto Learn MC\u2026");
+            g_compatibilityLearningInProgress = false;
+            UpdateCompatibilityLearningButton();
+        }
     }
 
     void ShowRowMenu(HWND hwnd, HWND button, int rowId)
@@ -1499,7 +1599,7 @@ namespace
         else if (rowId == kButtonAutoMenu && command == kMenuAction1)
             LearnMcVersion(hwnd);
         else if (rowId == kButtonAutoMenu && command == kMenuAction2)
-            ShellExecuteW(hwnd, L"open", L"C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt", nullptr, nullptr, SW_SHOWNORMAL);
+                ShellExecuteW(hwnd, L"open", L"C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt", nullptr, nullptr, SW_SHOWNORMAL);
     }
 
     const std::vector<DeveloperHelpTopic>& ActiveHelpTopics()
@@ -2216,7 +2316,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.6", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.9", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2350,7 +2450,7 @@ namespace
             g_reloadSettingsButton = CreateWindowW(L"BUTTON", L"Reload Settings", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 628, 648, 150, 34, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonReloadSettings)), nullptr, nullptr);
             g_testEmailButton = CreateWindowW(L"BUTTON", L"Send Test Email", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 788, 648, 150, 34, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonTestEmail)), nullptr, nullptr);
             // Created in every build, outside the Developer-only control block.
-            g_learnMcVersionButton = CreateWindowW(L"BUTTON", L"Learn MC version\u2026",
+            g_learnMcVersionButton = CreateWindowW(L"BUTTON", L"Auto Learn MC\u2026",
                 WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 28, 1, 180, 24, hwnd,
                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonLearnMcVersion)), nullptr, nullptr);
             g_autoMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 278, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoMenu)), nullptr, nullptr);
@@ -2680,7 +2780,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.6", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.9", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -2862,6 +2962,24 @@ namespace
             }
             }
             break;
+
+        case WM_APP_AUTO_LEARN_COMPLETE:
+        {
+            std::unique_ptr<AutoLearningCompletion> completion(reinterpret_cast<AutoLearningCompletion*>(lParam));
+            g_compatibilityLearningInProgress = false;
+            SetWindowTextW(g_learnMcVersionButton, L"Auto Learn MC\u2026");
+            UpdateCompatibilityLearningButton();
+            if (completion)
+            {
+                MessageBoxW(hwnd, completion->diagnostic.c_str(),
+                    completion->succeeded ? L"AutoTrading profile learned and activated" : L"Automatic AutoTrading discovery result",
+                    MB_OK | (completion->succeeded ? MB_ICONINFORMATION : MB_ICONWARNING));
+                ShellExecuteW(hwnd, L"open", L"C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt", nullptr, nullptr, SW_SHOWNORMAL);
+                if (completion->succeeded)
+                    StartRefresh(hwnd, true);
+            }
+            return 0;
+        }
 
         case WM_APP_REFRESH_COMPLETE:
         {
@@ -3264,6 +3382,7 @@ namespace
 
         case WM_DESTROY:
         {
+            g_autoLearningCancel.store(true);
             WINDOWPLACEMENT placement{};
             placement.length = sizeof(placement);
             if (GetWindowPlacement(hwnd, &placement))
@@ -3293,7 +3412,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.6 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.9 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3377,7 +3496,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.6 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.9 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

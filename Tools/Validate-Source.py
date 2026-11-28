@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Portable source/package checks; does not replace Windows/MSVC validation."""
 from pathlib import Path
 import re
@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,6,0' in rc and 'PRODUCTVERSION 1,22,6,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,9,0' in rc and 'PRODUCTVERSION 1,22,9,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,183,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -69,11 +69,19 @@ require('L"archive_locally", false, changes' in config, 'Missing archive setting
 require('MCST-Watchdog-ConfigNormalization.log' not in config, 'Unbounded normalization disk log remains')
 learner = read('MCST.Watchdog/AutoTradingReader.cpp')
 require('IsLearnableControlledField(g_dynamicResearchSnapshots' in learner, 'Live code does not use tested learning gate')
+require('ShouldContinueAmbiguousLearning(verified.size(), snapshots, kMaximumResearchSnapshots)' in learner, 'Ambiguous learning continuation policy is not used')
+require('STRICTLY VERIFIED CANDIDATE FIELDS' in learner and 'MORE_TRANSITIONS_REQUIRED' in learner, 'Ambiguous learning diagnostics/continuation marker missing')
+require('kMaximumPolls = 180' in startup and 'CaptureAutoTradingResearchSnapshot(reportPath, captureDiagnostic)' in startup and 'MORE_TRANSITIONS_REQUIRED' in startup, 'Automatic discovery polling/ambiguity continuation missing')
+require('No candidate boolean state change detected' in learner and 'GetAutoTradingResearchSnapshotCount' in learner, 'Automatic observer must ignore idle polls and expose bounded evidence count')
+require('appendSectionEvidence(L"Accounts"' in startup and 'pages_failed=' in startup and 'seh_failures=' in startup, 'Tracker per-section diagnostics missing')
 budget = read('MCST.Shared/LearningResourceBudget.h')
 require('kMaximumResearchSnapshots = 9' in learner and
         'kLearningSnapshotObjectBytes = 256u * 1024u * 1024u' in budget and
         'kLearningSnapshotCandidates = 65536' in budget,
         'Missing expanded bounded research budget')
+require('LearningSessionPolicy.h' in read('MCST.Watchdog/MCST.Watchdog.vcxproj') and
+        'LearningSessionPolicy.h' in read('MCST.Tests/MCST.Tests.vcxproj'),
+        'Learning session policy header missing from project files')
 require('mcst::CheckLearningObjectBudget(totalObjects, totalCandidates)' in learner,
         'Live discovery must use tested research budget')
 require('object-data limit (256 MiB per snapshot)' in learner and
@@ -91,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.6.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.9.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')

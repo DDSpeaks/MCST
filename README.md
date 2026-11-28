@@ -1,12 +1,18 @@
 ﻿# MCST
 
-## Package: 1.22.6 — Dynamic compatibility and bounded diagnostics
+## Package: 1.22.9 — automatic passive AutoTrading discovery
 
-This release adds controlled AutoTrading learning to the ordinary user build,
-RTTI-based Tracker discovery backed by trusted complete getter-code evidence,
-and bounded memory diagnostics instead of recurring disk traces.
+This source release adds background AutoTrading compatibility discovery. After the user starts learning and performs controlled ON/OFF changes on one idle test chart, Watchdog polls candidate state automatically, ignores unchanged polling samples, analyzes each meaningful transition once, and activates a profile only when exactly one candidate passes the existing strict controlled-evidence gate. Ambiguous candidates keep the session open for further transitions up to the existing nine-snapshot limit.
 
-Start with [the upgrade guide](Docs/UPGRADE_1.22.6.md). The source package has
+Watchdog never changes AutoTrading, clicks MultiCharts, sends keyboard input, or writes to MultiCharts process memory. A user must perform the controlled ON/OFF transitions because automatically changing a trading setting would be unsafe.
+
+The package is source-only and has not been built with Windows Visual Studio 2022 or tested against a live MC17 installation in this environment. See `Docs/UPGRADE_1.22.9.md`.
+
+## Package: 1.22.9 — AutoTrading candidate object identity diagnostics
+
+This release adds exact object identity, process/window attribution and per-snapshot state history to the passive AutoTrading research report. It does not change production AutoTrading compatibility or Tracker behavior.
+
+Start with [the upgrade guide](Docs/UPGRADE_1.22.9.md). The source package has
 not been built or live-tested on Windows here. Existing settings and compatibility
 profiles should be preserved when installing the new binaries.
 
@@ -72,7 +78,7 @@ MCST is a Windows monitoring suite for MultiCharts. Its production application, 
 
 ## Current production versions
 
-- MCST-Watchdog: **1.22.6**
+- MCST-Watchdog: **1.22.9**
 - MCST Tracker Bridge: **1.0**
 - Tracker Bridge internal build: **V183**
 - Bridge protocol: **V2**
@@ -90,7 +96,7 @@ and bounded process-wide stages. Protocol V2 is unchanged. The retained R16
 
 ## Prebuilt GitHub Release
 
-Pushing tag `v1.22.6` runs the Windows Release x64 build, executes
+Pushing tag `v1.22.9` runs the Windows Release x64 build, executes
 `MCST-LogicTests.exe`, and publishes a portable ZIP plus its SHA-256 checksum.
 The ZIP contains only the Watchdog EXE, Tracker Bridge DLL, PowerLanguage host
 files, inert `.ini.example` templates, installation instructions, release

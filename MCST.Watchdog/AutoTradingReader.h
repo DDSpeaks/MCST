@@ -1,5 +1,6 @@
-#pragma once
+﻿#pragma once
 
+#include <cstddef>
 #include <chrono>
 #include <string>
 
@@ -53,5 +54,8 @@ bool WriteAutoTradingCandidateMonitor(const std::wstring& reportPath, std::wstri
 bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
 bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic);
 bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
+// Number of meaningful snapshots currently retained by the active research session.
+std::size_t GetAutoTradingResearchSnapshotCount();
+bool IsAutoTradingResearchSessionActive();
 
 void CancelAutoTradingResearchSession();
