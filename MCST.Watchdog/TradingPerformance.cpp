@@ -15,6 +15,7 @@
 #include <tuple>
 #include <commdlg.h>
 #include "../MCST.Shared/TradingPerformancePolicy.h"
+#include "../MCST.Shared/MonthlyChartPolicy.h"
 namespace {
 std::mutex guard;
 std::wstring status=L"Waiting for first fresh Tracker snapshot";
@@ -34,21 +35,25 @@ struct DB {
  load(open,"sqlite3_open16");load(close,"sqlite3_close");load(exec,"sqlite3_exec");load(prepare,"sqlite3_prepare_v2");load(bind,"sqlite3_bind_text16");load(step,"sqlite3_step");load(finalize,"sqlite3_finalize");load(column,"sqlite3_column_text16");
  auto dir=std::filesystem::path(GetApplicationDirectory())/L"TradingData";std::filesystem::create_directories(dir);if(open((dir/L"TradingPerformance.db").c_str(),&db))throw std::runtime_error("Database open failed");
  sql("CREATE TABLE IF NOT EXISTS monthly(profile TEXT, account TEXT, month TEXT, captured TEXT, balance TEXT, equity TEXT, raw TEXT, PRIMARY KEY(profile,account,month)); CREATE TABLE IF NOT EXISTS history(profile TEXT,account TEXT,day TEXT,stamp TEXT,instrument TEXT,position TEXT,quantity TEXT,price TEXT,pl TEXT,occurrence TEXT,PRIMARY KEY(profile,account,stamp,instrument,position,quantity,price,pl,occurrence));");
+ sql("CREATE INDEX IF NOT EXISTS history_day_stamp ON history(day,stamp);");
  sql("CREATE TABLE IF NOT EXISTS monthly_latest(profile TEXT,account TEXT,month TEXT,captured TEXT,balance TEXT,equity TEXT,raw TEXT,PRIMARY KEY(profile,account,month)); INSERT OR IGNORE INTO monthly_latest SELECT * FROM monthly;");
  }catch(...){cleanup();throw;}}
  void cleanup(){if(db&&close)close(db);if(dll)FreeLibrary(dll);}
  ~DB(){cleanup();}
  void sql(const char* s){if(exec(db,s,nullptr,nullptr,nullptr))throw std::runtime_error("SQLite statement failed");}
  void insert(const char* s,const std::vector<std::wstring>& vals){sqlite3_stmt* q=nullptr;if(prepare(db,s,-1,&q,nullptr))throw std::runtime_error("SQLite prepare failed");bool ok=true;for(size_t i=0;i<vals.size();++i)if(bind(q,int(i+1),vals[i].c_str(),-1,nullptr))ok=false;if(ok)ok=step(q)==101;finalize(q);if(!ok)throw std::runtime_error("SQLite insert failed");}
- std::vector<std::vector<std::wstring>> query(const char* s,int n){sqlite3_stmt* q=nullptr;if(prepare(db,s,-1,&q,nullptr))throw std::runtime_error("SQLite query failed");std::vector<std::vector<std::wstring>> rows;int rc;while((rc=step(q))==100){std::vector<std::wstring> r;for(int i=0;i<n;++i){auto p=static_cast<const wchar_t*>(column(q,i));r.emplace_back(p?p:L"");}rows.push_back(std::move(r));}finalize(q);if(rc!=101)throw std::runtime_error("SQLite read failed");return rows;}
+ std::vector<std::vector<std::wstring>> query(const char* s,int n,const std::vector<std::wstring>& values={}){sqlite3_stmt* q=nullptr;if(prepare(db,s,-1,&q,nullptr))throw std::runtime_error("SQLite query failed");for(std::size_t i=0;i<values.size();++i)if(bind(q,static_cast<int>(i+1),values[i].c_str(),-1,nullptr)){finalize(q);throw std::runtime_error("SQLite query parameter failed");}std::vector<std::vector<std::wstring>> rows;int rc;while((rc=step(q))==100){std::vector<std::wstring> r;for(int i=0;i<n;++i){auto p=static_cast<const wchar_t*>(column(q,i));r.emplace_back(p?p:L"");}rows.push_back(std::move(r));}finalize(q);if(rc!=101)throw std::runtime_error("SQLite read failed");return rows;}
 };
 std::wstring date(int y,int m,int d){wchar_t b[32];swprintf_s(b,L"%04d-%02d-%02d",y,m,d);return b;}
 std::wstring raw(const std::vector<std::wstring>& r){std::wstring s;for(auto& c:r)s+=std::to_wstring(c.size())+L":"+c;return s;}
 std::wstring now(){SYSTEMTIME t{};GetLocalTime(&t);wchar_t b[32];swprintf_s(b,L"%04d-%02d-%02d %02d:%02d:%02d",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);return b;}
 HWND window=nullptr;
 std::wstring text(HWND h,int id){wchar_t b[256]{};GetDlgItemTextW(h,id,b,256);return b;}
+#include "MonthlyChart.inl"
+
 void report(HWND h){
  std::lock_guard<std::mutex> l(guard);std::wostringstream o;
+ std::vector<std::vector<std::wstring>> chartRows;std::wstring chartFrom,chartTo,chartAccount,chartProfile;bool chartReady=false;
  o<<L"TRADING PERFORMANCE\r\n"<<status<<L"\r\n\r\n";
  o<<L"Reported Position History P/L is provisional, not verified net profit. No FX conversion. Costs and event semantics are unverified.\r\nOnly history exposed by MC and collected by Watchdog is included. Check the MC history date filter; complete monthly coverage is not certified.\r\n";
  try{
@@ -58,7 +63,9 @@ void report(HWND h){
   using Key=std::tuple<std::wstring,std::wstring,std::wstring,std::wstring>;
   std::map<Key,std::int64_t> totals;std::map<Key,bool> overflow;
   std::size_t skipped=0,selected=0;std::wostringstream details;
-  for(const auto& r:db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history ORDER BY day,stamp",9)){
+  chartRows=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND (?='' OR account=?) AND (?='' OR profile=?) ORDER BY day,stamp",9,{from,to,account,account,profile,profile});
+  chartFrom=from;chartTo=to;chartAccount=account;chartProfile=profile;chartReady=true;
+  for(const auto& r:chartRows){
    if(r[2]<from||r[2]>to||!matches(r[0],r[1]))continue;
    ++selected;std::int64_t cents=0;std::wstring currency;
    if(mcst::ParseReportedMoney(r[8],currency,cents)){
@@ -86,11 +93,12 @@ void report(HWND h){
   o<<L"\r\nPOSITION HISTORY DETAILS\r\n"<<details.str();
   o<<L"\r\nDatabase: "<<(std::filesystem::path(GetApplicationDirectory())/L"TradingData"/L"TradingPerformance.db").wstring()<<L"\r\n";
  }catch(const std::exception& e){o<<L"\r\nError: "<<e.what();}
- SetDlgItemTextW(h,5,o.str().c_str());
+ const auto rendered=o.str();SetDlgItemTextW(h,5,rendered.c_str());
+ if(chartReady)SetMonthlyChartData(h,chartRows,chartFrom,chartTo,chartAccount,chartProfile,rendered);
+ else ClearMonthlyChart(h,L"Chart unavailable. Correct the error in the report below and refresh.",rendered);
 }
 void saveReport(HWND h){
- report(h);
- std::wstring path(32768,L'\0');const std::wstring name=L"MCST-Monthly-Performance.txt";std::copy(name.begin(),name.end(),path.begin());
+ std::wstring path(32768,L'\0');const std::wstring name=chartView.selectedMonth.empty()?L"MCST-Monthly-Performance.txt":L"MCST-Monthly-Events-"+chartView.selectedMonth+L".txt";std::copy(name.begin(),name.end(),path.begin());
  OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=h;dialog.lpstrFile=path.data();dialog.nMaxFile=static_cast<DWORD>(path.size());dialog.lpstrDefExt=L"txt";dialog.lpstrFilter=L"Text files\0*.txt\0All files\0*.*\0\0";dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
  if(!GetSaveFileNameW(&dialog)){if(CommDlgExtendedError())MessageBoxW(h,L"Could not open the save dialog.",L"Trading Performance",MB_OK|MB_ICONERROR);return;}
  const int n=GetWindowTextLengthW(GetDlgItem(h,5));std::wstring value(static_cast<std::size_t>(n)+1,L'\0');GetWindowTextW(GetDlgItem(h,5),value.data(),n+1);value.resize(n);
@@ -101,7 +109,51 @@ void saveReport(HWND h){
  MessageBoxW(h,good&&!file.fail()?L"Monthly report saved.":L"Report write failed or was incomplete. Try another location.",L"Trading Performance",MB_OK);
 }
 
-LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){if(m==WM_CREATE){auto add=[&](const wchar_t* cls,const wchar_t* s,DWORD style,int x,int y,int width,int height,int id){return CreateWindowW(cls,s,WS_CHILD|WS_VISIBLE|style,x,y,width,height,h,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),nullptr,nullptr);};add(L"STATIC",L"From / To (YYYY-MM-DD)",0,10,12,190,24,0);add(L"EDIT",(now().substr(0,4)+L"-01-01").c_str(),WS_BORDER,205,10,105,24,1);add(L"EDIT",now().substr(0,10).c_str(),WS_BORDER,320,10,105,24,2);add(L"STATIC",L"Account (blank = all)",0,435,12,155,24,0);add(L"EDIT",L"",WS_BORDER,595,10,145,24,3);add(L"STATIC",L"Broker/profile (blank = all)",0,10,45,190,24,0);add(L"EDIT",L"",WS_BORDER,205,42,220,24,6);add(L"BUTTON",L"Refresh / Calculate",0,440,42,150,26,4);add(L"BUTTON",L"Save report...",0,605,42,135,26,7);auto output=add(L"EDIT",L"",WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOHSCROLL,10,80,840,465,5);SendMessageW(output,EM_SETLIMITTEXT,0x7ffffffe,0);report(h);return 0;}if(m==WM_COMMAND&&LOWORD(w)==4){report(h);return 0;}if(m==WM_COMMAND&&LOWORD(w)==7){saveReport(h);return 0;}if(m==WM_GETMINMAXINFO){auto* info=reinterpret_cast<MINMAXINFO*>(l);info->ptMinTrackSize.x=890;info->ptMinTrackSize.y=550;return 0;}if(m==WM_SIZE){MoveWindow(GetDlgItem(h,5),10,80,std::max(100,int(LOWORD(l))-20),std::max(100,int(HIWORD(l))-90),TRUE);return 0;}if(m==WM_DESTROY){window=nullptr;return 0;}return DefWindowProcW(h,m,w,l);}
+LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_CREATE){
+  chartView=MonthlyChartView{};
+  auto add=[&](const wchar_t* cls,const wchar_t* title,DWORD style,int x,int y,int width,int height,int id){return CreateWindowW(cls,title,WS_CHILD|WS_VISIBLE|style,x,y,width,height,h,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),nullptr,nullptr);};
+  add(L"STATIC",L"From / To (YYYY-MM-DD)",0,10,12,190,24,0);
+  add(L"EDIT",(now().substr(0,4)+L"-01-01").c_str(),WS_BORDER|WS_TABSTOP,205,10,105,24,1);
+  add(L"EDIT",now().substr(0,10).c_str(),WS_BORDER|WS_TABSTOP,320,10,105,24,2);
+  add(L"STATIC",L"Account (blank = all)",0,435,12,155,24,0);
+  add(L"EDIT",L"",WS_BORDER|WS_TABSTOP,595,10,145,24,3);
+  add(L"STATIC",L"Broker/profile (blank = all)",0,10,45,190,24,0);
+  add(L"EDIT",L"",WS_BORDER|WS_TABSTOP,205,42,220,24,6);
+  add(L"BUTTON",L"Refresh / Calculate",WS_TABSTOP,440,42,150,26,4);
+  add(L"BUTTON",L"Save current view...",WS_TABSTOP,605,42,145,26,7);
+  add(L"BUTTON",L"Full report",WS_TABSTOP,765,42,115,26,kMonthlyFull);
+  add(L"STATIC",L"Chart series:",0,10,81,150,24,0);
+  add(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,170,76,480,240,kMonthlySeries);
+  add(L"BUTTON",L"< Previous 12",WS_TABSTOP,665,76,110,26,kMonthlyPrevious);
+  add(L"BUTTON",L"Next 12 >",WS_TABSTOP,790,76,90,26,kMonthlyNext);
+  add(L"STATIC",L"",0,10,109,900,22,kMonthlyNote);
+  add(L"MCSTMonthlyPnlChart",L"",WS_BORDER,10,134,940,280,kMonthlyChart);
+  auto output=add(L"EDIT",L"",WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOHSCROLL|ES_AUTOVSCROLL,10,424,940,240,5);
+  SendMessageW(output,EM_SETLIMITTEXT,0x7ffffffe,0);LayoutMonthlyPerformance(h);report(h);return 0;
+ }
+ if(m==WM_COMMAND){
+  const auto id=LOWORD(w),notice=HIWORD(w);
+  if(id==4&&notice==BN_CLICKED){report(h);return 0;}
+  if(id==7&&notice==BN_CLICKED){saveReport(h);return 0;}
+  if((id==1||id==2||id==3||id==6)&&notice==EN_CHANGE&&!chartView.fullReport.empty()){chartView.dirty=true;ChartButtons(h);return 0;}
+  if(id==kMonthlySeries&&notice==CBN_SELCHANGE){
+   const auto selected=SendDlgItemMessageW(h,kMonthlySeries,CB_GETCURSEL,0,0);
+   if(selected>=0&&static_cast<std::size_t>(selected)<chartView.data.series.size()){chartView.series=static_cast<std::size_t>(selected);ResetMonthlySeries(h,false);SetDlgItemTextW(h,5,chartView.fullReport.c_str());}return 0;
+  }
+  if((id==kMonthlyPrevious||id==kMonthlyNext)&&notice==BN_CLICKED){
+   if(id==kMonthlyPrevious)chartView.start=chartView.start>kMonthlyPageSize?chartView.start-kMonthlyPageSize:0;
+   else {const auto last=chartView.buckets.size()>kMonthlyPageSize?chartView.buckets.size()-kMonthlyPageSize:0;chartView.start=(std::min)(last,chartView.start+kMonthlyPageSize);}
+   ResetMonthlySeries(h,true);SetDlgItemTextW(h,5,chartView.fullReport.c_str());return 0;
+  }
+  if(id==kMonthlyFull&&notice==BN_CLICKED){chartView.selectedMonth.clear();SetDlgItemTextW(h,5,chartView.fullReport.c_str());InvalidateRect(GetDlgItem(h,kMonthlyChart),nullptr,TRUE);return 0;}
+ }
+ if(m==WM_GETMINMAXINFO){auto* info=reinterpret_cast<MINMAXINFO*>(l);info->ptMinTrackSize.x=960;info->ptMinTrackSize.y=640;return 0;}
+ if(m==WM_SIZE){LayoutMonthlyPerformance(h);return 0;}
+ if(m==WM_DESTROY){chartView=MonthlyChartView{};window=nullptr;return 0;}
+ return DefWindowProcW(h,m,w,l);
+}
+
 }
 void CollectTradingPerformance(const TrackerStatusSnapshot& s,const std::wstring& configured) noexcept {
  try{
@@ -138,4 +190,12 @@ void CollectTradingPerformance(const TrackerStatusSnapshot& s,const std::wstring
  catch(...){std::lock_guard<std::mutex> l(guard);status=L"Trading database collection failed; existing monitoring unaffected";}
 }
 
-void OpenTradingPerformance(HWND owner){if(window){SetForegroundWindow(window);return;}WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"MCSTTradingPerformance";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);window=CreateWindowW(wc.lpszClassName,L"Trading Performance - monthly accounts and reported P/L",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,890,650,owner,nullptr,wc.hInstance,nullptr);}
+void OpenTradingPerformance(HWND owner){
+ if(window){SetForegroundWindow(window);return;}
+ WNDCLASSW chart{};chart.lpfnWndProc=MonthlyChartProc;chart.hInstance=GetModuleHandleW(nullptr);chart.lpszClassName=L"MCSTMonthlyPnlChart";chart.hCursor=LoadCursor(nullptr,IDC_HAND);chart.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&chart);
+ WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"MCSTTradingPerformance";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&wc);
+ RECT work{0,0,1044,764};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+ const int width=(std::max)(960,(std::min)(1120,static_cast<int>(work.right-work.left)-24));
+ const int height=(std::max)(640,(std::min)(860,static_cast<int>(work.bottom-work.top)-24));
+ window=CreateWindowW(wc.lpszClassName,L"Trading Performance - monthly chart and events",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,width,height,owner,nullptr,wc.hInstance,nullptr);
+}

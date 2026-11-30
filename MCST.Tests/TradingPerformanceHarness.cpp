@@ -50,6 +50,38 @@ int main(){
  auto output=GetDlgItem(&window,5)->text;
  check(output.find(L"Saxo | A1 | USD | 0.40")!=std::wstring::npos&&output.find(L"Saxo | A1 | EUR | -20.00")!=std::wstring::npos,"Monthly cents/currency totals incorrect");
  check(output.find(L"PARTIAL TOTALS")!=std::wstring::npos&&output.find(L"EUR 1000")!=std::wstring::npos&&output.find(L"EUR 1100")!=std::wstring::npos,"Partial or account snapshot status missing");
+ // Use the real series-change, paint, click and paging event paths with a cached chart snapshot.
+ std::size_t usdSeries=0;while(usdSeries<chartView.data.series.size()&&chartView.data.series[usdSeries].currency!=L"USD")++usdSeries;
+ check(usdSeries<chartView.data.series.size(),"USD chart series missing");
+ SendDlgItemMessageW(&window,kMonthlySeries,CB_SETCURSEL,usdSeries,0);
+ const auto command=[&](unsigned id,unsigned notice){proc(&window,WM_COMMAND,id|(static_cast<WPARAM>(notice)<<16),0);};
+ command(kMonthlySeries,CBN_SELCHANGE);
+ auto child=GetDlgItem(&window,kMonthlyChart);child->parent=&window;child->width=800;child->height=300;
+ MonthlyChartProc(child,WM_PAINT,0,0);
+ check(!chartView.layout.bars.empty()&&std::find(mockDrawTexts.begin(),mockDrawTexts.end(),L"0.40*")!=mockDrawTexts.end(),"Chart paint omitted the exact partial bar value");
+ const auto bar=chartView.layout.bars[0];const int x=(bar.hitLeft+bar.hitRight)/2,y=(bar.hitTop+bar.hitBottom)/2;
+ MonthlyChartProc(child,WM_LBUTTONDOWN,0,static_cast<LPARAM>(x|(y<<16)));
+ auto drillText=GetDlgItem(&window,5)->text;
+ check(chartView.selectedMonth==L"2026-11"&&drillText.find(L"USD 0.40")!=std::wstring::npos&&drillText.find(L"Included rows: 3")!=std::wstring::npos,"Bar click did not reconcile with month events");
+ check(drillText.find(L"EXCLUDED from this bar: other currency")!=std::wstring::npos&&drillText.find(L"EXCLUDED: unparsed")!=std::wstring::npos,"Month drill hid excluded event context");
+ const auto originalDirectory=std::filesystem::current_path();std::filesystem::current_path(GetApplicationDirectory());
+ command(7,BN_CLICKED);
+ std::ifstream savedMonth("MCST-Monthly-Events-2026-11.txt",std::ios::binary);std::string savedText((std::istreambuf_iterator<char>(savedMonth)),std::istreambuf_iterator<char>());
+ check(savedText.substr(0,3)=="\xEF\xBB\xBF"&&savedText.find("MONTH EVENTS: 2026-11")!=std::string::npos&&savedText.find("USD 0.40")!=std::string::npos,"Save current view exported a full report instead of the selected month");
+ savedMonth.close();std::filesystem::current_path(originalDirectory);
+ command(kMonthlyFull,BN_CLICKED);check(GetDlgItem(&window,5)->text==chartView.fullReport&&chartView.selectedMonth.empty(),"Full report did not return from drill");
+ SetDlgItemTextW(&window,1,L"2026-10-01");command(1,EN_CHANGE);check(chartView.dirty,"Edited filters left an unmarked stale chart");
+ ShowMonthlyDrill(&window,0);check(GetDlgItem(&window,5)->text.find(L"2026-11-01 through 2026-11-30")!=std::wstring::npos,"Drill mixed edited filters with old chart data");
+ SetDlgItemTextW(&window,1,L"2026-11-01");
+ Rows chartRows;for(const auto& row:historyRows)chartRows.emplace_back(row.begin(),row.begin()+9);
+ SetMonthlyChartData(&window,chartRows,L"2025-01-01",L"2026-11-30",L"A1",L"Saxo",L"cached report");
+ check(chartView.start==11&&GetDlgItem(&window,kMonthlyPrevious)->enabled,"Recent-page default/paging state wrong");
+ command(kMonthlyPrevious,BN_CLICKED);check(chartView.start==0,"Previous month page failed");
+ command(kMonthlyNext,BN_CLICKED);check(chartView.start==11&&!GetDlgItem(&window,kMonthlyNext)->enabled,"Next month page failed");
+ window.width=960;window.height=640;LayoutMonthlyPerformance(&window);
+ check(child->y+child->height<GetDlgItem(&window,5)->y&&GetDlgItem(&window,5)->y+GetDlgItem(&window,5)->height<=640,"Chart/report overlap at minimum size");
+ window.width=window.height=0;
+
  SetDlgItemTextW(&window,6,L"Other");report(&window);output=GetDlgItem(&window,5)->text;
  check(output.find(L"Other | A1 | USD | 5.00")!=std::wstring::npos&&output.find(L"USD | 0.40")==std::wstring::npos,"Profile filter mixed accounts");
  SetDlgItemTextW(&window,3,L"Missing");report(&window);output=GetDlgItem(&window,5)->text;

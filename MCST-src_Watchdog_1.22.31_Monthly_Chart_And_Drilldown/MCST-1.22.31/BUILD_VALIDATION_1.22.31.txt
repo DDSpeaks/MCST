@@ -1,0 +1,7 @@
+MCST-Watchdog 1.22.31 / existing Bridge V195
+
+PASSED: 307 source/package checks; monthly chart policy/model/geometry/drill tests; extended actual collection/report/native-window-handler component harness through Windows/GDI/SQLite dispatch mocks; Tracker UI component harness; production SQL against real SQLite, including bound date/account/profile filtering and quote/injection-shaped account input.
+
+Chart tests cover exact cents/currency/account separation; partial/zero/missing/negative values; omitted amounts; extreme/overflow values; partial-date range; maximum date; 240-month bound; stable paging scale; resizing/hit mapping; paint text; real selector/click/paging event routing; row-to-bar reconciliation; dirty-filter snapshot consistency; full-report return; current-month view export to a temporary real file. Chart model and monthly component passed ASan/UBSan (leak detection disabled).
+
+NOT RUN: Windows/MSVC build, actual Win32 GDI rendering, native display/DPI behavior. No prebuilt binaries. Test Win32ValidationMocks are never product include paths. Bridge/learning/collector semantics remain unchanged apart from Watchdog-version diagnostic text and parameterized history reads.

@@ -378,7 +378,7 @@ mcbridge::Status ProcessGuidedTrackerValidation(const Snapshot& snapshot, mcbrid
         if (rows != session.progress.rows[page])
             return fail(L"Page " + std::to_wstring(page) + L": row count mismatch; full read returned " + std::to_wstring(session.progress.rows[page]) + L" non-empty rows, observed count was " + std::to_wstring(rows) + L". Capacity is not the data count.");
         if (decoded != WideToUtf8(session.tables[page].sample))
-            return fail(L"Page " + std::to_wstring(page) + L": reference cell mismatch. The wizard reference must come from this session's complete table; no retyping is required in version 1.22.30.");
+            return fail(L"Page " + std::to_wstring(page) + L": reference cell mismatch. The wizard reference must come from this session's complete table; no retyping is required in version 1.22.31.");
         if (!session.progress.Confirm(page, rows, decoded == WideToUtf8(session.tables[page].sample), true))
             return fail(L"Comparison did not match. Enter MC's non-empty row count and the exact first non-empty cell text from the full-table result.");
         response = GuidedStatePayload(snapshot, L"Page " + std::to_wstring(page) + L" CONFIRMED: " + std::to_wstring(rows) + L" non-empty rows. All four pages must say CONFIRMED before saving.");

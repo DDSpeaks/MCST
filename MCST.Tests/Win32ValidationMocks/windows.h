@@ -11,7 +11,7 @@
 using DWORD=std::uint32_t;using UINT=unsigned;using BOOL=int;using ULONGLONG=std::uint64_t;
 using WPARAM=std::uintptr_t;using LPARAM=std::intptr_t;using LRESULT=std::intptr_t;using LONG_PTR=std::intptr_t;using INT_PTR=std::intptr_t;using UINT_PTR=std::uintptr_t;
 using HANDLE=void*;using HGLOBAL=void*;using HFONT=void*;using HBRUSH=void*;using HCURSOR=void*;using HINSTANCE=void*;using HMENU=void*;
-struct MockWindow {std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
+struct MockWindow {MockWindow* parent=nullptr;std::vector<std::wstring> items;std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
 using HWND=MockWindow*;
 inline std::map<int,MockWindow> mockControls;
 inline int mockClipboardBusy=0;inline bool mockClipboardSetFail=false,mockFilePartial=false,mockDialog=true;
@@ -94,9 +94,10 @@ inline int GetWindowTextLengthW(HWND w){return static_cast<int>(w->text.size());
 inline int GetWindowTextW(HWND w,wchar_t* out,int n){auto count=(std::min)(w->text.size(),static_cast<std::size_t>(n-1));std::copy_n(w->text.data(),count,out);out[count]=0;return static_cast<int>(count);}
 inline BOOL SetDlgItemTextW(HWND w,int id,const wchar_t* text){GetDlgItem(w,id)->text=text;return TRUE;}
 inline BOOL EnableWindow(HWND w,BOOL enabled){w->enabled=enabled;return TRUE;}
-inline LRESULT SendDlgItemMessageW(HWND w,int id,UINT m,WPARAM a,LPARAM){auto c=GetDlgItem(w,id);if(m==CB_GETCURSEL)return c->selection;if(m==CB_SETCURSEL)c->selection=static_cast<int>(a);if(m==BM_GETCHECK)return c->check;if(m==BM_SETCHECK)c->check=static_cast<int>(a);return 0;}
+constexpr UINT CB_RESETCONTENT=2104,CB_GETCOUNT=2105;
+inline LRESULT SendDlgItemMessageW(HWND w,int id,UINT m,WPARAM a,LPARAM l){auto c=GetDlgItem(w,id);if(m==CB_RESETCONTENT){c->items.clear();c->selection=-1;}if(m==CB_ADDSTRING){c->items.emplace_back(reinterpret_cast<const wchar_t*>(l));return static_cast<LRESULT>(c->items.size()-1);}if(m==CB_GETCOUNT)return static_cast<LRESULT>(c->items.size());if(m==CB_GETCURSEL)return c->selection;if(m==CB_SETCURSEL)c->selection=static_cast<int>(a);if(m==BM_GETCHECK)return c->check;if(m==BM_SETCHECK)c->check=static_cast<int>(a);return 0;}
 inline LRESULT SendMessageW(HWND,UINT,WPARAM,LPARAM){return 0;}
-inline BOOL GetClientRect(HWND,RECT*){return TRUE;}
+inline BOOL GetClientRect(HWND w,RECT* r){if(w&&w->width>0)r->right=w->width;if(w&&w->height>0)r->bottom=w->height;return TRUE;}
 inline BOOL MoveWindow(HWND w,int x,int y,int width,int height,BOOL){w->x=x;w->y=y;w->width=width;w->height=height;return TRUE;}
 inline BOOL OpenClipboard(HWND){if(mockClipboardBusy>0){--mockClipboardBusy;return FALSE;}return TRUE;}
 inline BOOL CloseClipboard(){return TRUE;}
@@ -120,7 +121,7 @@ inline BOOL PostMessageW(HWND,UINT,WPARAM,LPARAM){return FALSE;}
 inline LONG_PTR GetWindowLongPtrW(HWND w,int){return w->user;}
 inline LONG_PTR SetWindowLongPtrW(HWND w,int,LONG_PTR v){auto old=w->user;w->user=v;return old;}
 inline LRESULT DefWindowProcW(HWND,UINT,WPARAM,LPARAM){return 0;}
-inline HWND CreateWindowW(const wchar_t*,const wchar_t* text,DWORD,int,int,int,int,HWND parent,HMENU id,HINSTANCE,void*){auto w=GetDlgItem(parent,static_cast<int>(reinterpret_cast<INT_PTR>(id)));w->text=text;return w;}
+inline HWND CreateWindowW(const wchar_t*,const wchar_t* text,DWORD,int x,int y,int width,int height,HWND parent,HMENU id,HINSTANCE,void*){auto w=GetDlgItem(parent,static_cast<int>(reinterpret_cast<INT_PTR>(id)));w->text=text;w->parent=parent;w->x=x;w->y=y;w->width=width;w->height=height;return w;}
 inline UINT_PTR SetTimer(HWND,UINT_PTR,UINT,void*){return 1;}
 inline BOOL KillTimer(HWND,UINT_PTR){return TRUE;}
 inline UINT GetDlgItemInt(HWND w,int id,BOOL* valid,BOOL){*valid=TRUE;return static_cast<UINT>(std::wcstoul(GetDlgItem(w,id)->text.c_str(),nullptr,10));}
@@ -159,3 +160,33 @@ inline HCURSOR LoadCursor(HINSTANCE h,const wchar_t* name){return LoadCursorW(h,
 template<std::size_t N,class... Args>int swprintf_s(wchar_t (&buffer)[N],const wchar_t* format,Args... args){return std::swprintf(buffer,N,format,args...);}
 
 struct WINDOWPLACEMENT {};
+
+using HDC=void*;using HBITMAP=void*;using HGDIOBJ=void*;using HPEN=void*;using COLORREF=std::uint32_t;
+struct PAINTSTRUCT {};
+constexpr UINT WM_PAINT=2101,WM_LBUTTONDOWN=2102,WM_ERASEBKGND=2103,kUnusedComboMarker=2104;
+constexpr UINT DT_NOPREFIX=1,DT_LEFT=2,DT_RIGHT=4,DT_CENTER=8,DT_WORDBREAK=16,DT_SINGLELINE=32,DT_END_ELLIPSIS=64;
+constexpr int WHITE_BRUSH=0,DEFAULT_GUI_FONT=17,NULL_BRUSH=5,TRANSPARENT=1,PS_SOLID=0;
+constexpr DWORD SRCCOPY=1,SPI_GETWORKAREA=2200;
+inline const wchar_t* IDC_HAND=L"hand";
+inline std::vector<std::wstring> mockDrawTexts;
+inline COLORREF RGB(unsigned r,unsigned g,unsigned b){return r|(g<<8)|(b<<16);}
+inline BOOL InvalidateRect(HWND,const RECT*,BOOL){return TRUE;}
+inline HWND GetParent(HWND h){return h->parent;}
+inline HGDIOBJ GetStockObject(int n){return reinterpret_cast<HGDIOBJ>(static_cast<std::uintptr_t>(n+1));}
+inline HGDIOBJ SelectObject(HDC,HGDIOBJ){return nullptr;}
+inline int SetBkMode(HDC,int){return 0;}
+inline COLORREF SetTextColor(HDC,COLORREF c){return c;}
+inline int DrawTextW(HDC,const wchar_t* text,int n,RECT*,UINT){mockDrawTexts.emplace_back(text,static_cast<std::size_t>(n));return n;}
+inline int FillRect(HDC,const RECT*,HBRUSH){return 1;}
+inline HPEN CreatePen(int,int,COLORREF){return reinterpret_cast<HPEN>(1);}
+inline HBRUSH CreateSolidBrush(COLORREF color){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(color)+100);}
+inline BOOL MoveToEx(HDC,int,int,POINT*){return TRUE;}
+inline BOOL LineTo(HDC,int,int){return TRUE;}
+inline BOOL Rectangle(HDC,int,int,int,int){return TRUE;}
+inline HDC BeginPaint(HWND,PAINTSTRUCT*){return reinterpret_cast<HDC>(1);}
+inline BOOL EndPaint(HWND,PAINTSTRUCT*){return TRUE;}
+inline HDC CreateCompatibleDC(HDC){return reinterpret_cast<HDC>(2);}
+inline HBITMAP CreateCompatibleBitmap(HDC,int,int){return reinterpret_cast<HBITMAP>(3);}
+inline BOOL BitBlt(HDC,int,int,int,int,HDC,int,int,DWORD){return TRUE;}
+inline BOOL DeleteDC(HDC){return TRUE;}
+inline BOOL SystemParametersInfoW(UINT,UINT,void* p,UINT){*static_cast<RECT*>(p)=RECT{};return TRUE;}

@@ -136,7 +136,7 @@ void Layout(HWND w) {
 }
 std::wstring Report(HWND w,const State& s) {
     std::wostringstream out;
-    out<<L"MCST-Watchdog 1.22.30 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
+    out<<L"MCST-Watchdog 1.22.31 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
     out<<Wide(mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling))<<L"\r\n";
     for(std::size_t p=0;p<4;++p)
         out<<Wide(mcst::TrackerPageName(p))<<L": "<<Wide(mcst::TrackerPhaseName(s.phase[p]))
@@ -176,7 +176,7 @@ bool TryCopy(HWND w,State& s) {
 void SaveResults(HWND w,State& s) {
     const auto report=Utf8(Report(w,s));
     std::array<wchar_t,32768> path{};
-    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.30.txt";
+    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.31.txt";
     std::copy(std::begin(initial),std::end(initial),path.begin());
     OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=w;
     dialog.lpstrFilter=L"Text files (*.txt)\0*.txt\0All files\0*.*\0\0";
@@ -406,7 +406,7 @@ bool OpenTrackerValidation(HWND owner,unsigned long preferredProcessId) {
     State state;state.pid=preferredProcessId;
     state.font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     state.mono=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,FIXED_PITCH,L"Consolas");
-    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.30",WS_OVERLAPPEDWINDOW,
+    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.31",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,1060,860,owner,nullptr,GetModuleHandleW(nullptr),&state);
     if(!w){DeleteObject(state.font);DeleteObject(state.mono);return false;}
     EnableWindow(owner,FALSE);ShowWindow(w,SW_SHOW);UpdateWindow(w);

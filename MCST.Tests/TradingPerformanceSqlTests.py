@@ -5,6 +5,7 @@ source=(Path(__file__).parents[1]/'MCST.Watchdog/TradingPerformance.cpp').read_t
 schemas=re.findall(r' sql\("(CREATE TABLE[^"\n]+)"\);',source)
 statements=re.findall(r'db\.insert\("([^"\n]+)"',source)
 db=sqlite3.connect(':memory:');db.executescript(schemas[0])
+for index_sql in re.findall(r' sql\("(CREATE INDEX[^"\n]+)"\);',source):db.execute(index_sql)
 first=('Saxo','A1','2026-10','2026-10-01 12:00','EUR 1000','EUR 1001','old')
 db.execute('INSERT INTO monthly VALUES(?,?,?,?,?,?,?)',first)
 db.executescript(schemas[1])
@@ -31,4 +32,8 @@ db.commit();db.execute('BEGIN IMMEDIATE')
 draft=('Saxo','A1','2026-12','2026-12-01 12:00','EUR 0','EUR 0','draft')
 db.execute(monthly_insert,draft);db.rollback()
 assert db.execute("SELECT count(*) FROM monthly WHERE month='2026-12'").fetchone()[0]==0
+history_query=re.search(r'db\.query\("(SELECT profile,account,day,[^"\n]+)"',source).group(1)
+assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
+assert not db.execute(history_query,('2026-12-01','2026-12-31','','','','')).fetchall()
+assert not db.execute(history_query,('2026-11-01','2026-11-30',"' OR 1=1 --","' OR 1=1 --",'','')).fetchall()
 print('Production monthly SQL migration/deduplication tests passed (real SQLite).')

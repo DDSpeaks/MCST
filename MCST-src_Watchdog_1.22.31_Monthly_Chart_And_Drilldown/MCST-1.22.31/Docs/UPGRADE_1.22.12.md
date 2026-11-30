@@ -1,0 +1,1 @@
+MC17 exact fingerprint 0x6B033872 / 19095552: dual passive reader A AD2200+13A, B BE01B8+18. Compare counts per PID, not chart identity. Mismatch or read failure => UNKNOWN. Existing other profiles and guided research unchanged. Windows build and restart validation pending.

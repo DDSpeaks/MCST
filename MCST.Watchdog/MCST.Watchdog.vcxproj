@@ -91,4 +91,5 @@
     <ClInclude Include="TrackerValidation.h" />
     <ClInclude Include="../MCST.Shared/TrackerValidationPolicy.h" />
   </ItemGroup>
+  <ItemGroup><ClInclude Include="MonthlyChart.inl" /></ItemGroup>
 </Project>

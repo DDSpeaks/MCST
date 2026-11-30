@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,30,0' in rc and 'PRODUCTVERSION 1,22,30,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,31,0' in rc and 'PRODUCTVERSION 1,22,31,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.30.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.31.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.30'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.30-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.31'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.31-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -269,3 +269,15 @@ require('monthly_latest' in monthly and 'UPDATE monthly_latest' in monthly and '
 require('ParseReportedMoney' in monthly and 'AddReportedMoney' in monthly and 'PARTIAL TOTALS' in monthly, 'Currency-safe monthly results are incomplete')
 require('GetSaveFileNameW' in monthly and 'No account snapshots' in monthly and 'missing data, not a zero result' in monthly, 'Missing monthly report export/no-data feedback')
 print(f'History and monthly performance checks: {checks}')
+
+chart = read('MCST.Watchdog/MonthlyChart.inl')
+chart_policy = read('MCST.Shared/MonthlyChartPolicy.h')
+require('MonthlyChartProc' in monthly and 'MCSTMonthlyPnlChart' in monthly and 'WM_LBUTTONDOWN' in chart, 'Monthly chart is not wired to the native window/click path')
+require('MonthlyChartDrillRows' in chart and 'INCLUDED' in chart and 'other currency' in chart, 'Monthly drill is missing reconciliation/context')
+require('ChartSeriesLabel' in chart and 'CBN_SELCHANGE' in monthly and 'series.currency' in chart, 'Chart account/currency series selector missing')
+require('kMonthlyPageSize=12' in chart and 'kMonthlyPrevious' in monthly and 'kMonthlyNext' in monthly, 'Monthly chart paging missing')
+require('bucket.HasValue()' in chart and 'bucket.Partial()' in chart and 'unknown currency' in chart, 'Missing-data/partial chart states missing')
+require('HitMonthlyChart' in chart and 'LayoutMonthlyChart' in chart_policy and 'MonthlyChartBuckets' in chart_policy, 'Chart layout/hit-test model missing')
+require("WHERE day>=? AND day<=?" in monthly and 'SQLite query parameter failed' in monthly, 'History chart query must bind date/account/profile filters')
+require('Save current view...' in monthly and 'Full report' in monthly and 'Filters changed' in chart, 'Chart drill navigation/export/dirty-filter feedback missing')
+print(f'Monthly chart and drill checks: {checks}')

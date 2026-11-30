@@ -1,0 +1,33 @@
+MCST 1.22.7 source validation
+Date: 2026-11-28
+
+PASSED: 225 portable source/package checks.
+PASSED: portable C++17 policy tests with GCC -Wall -Wextra -Werror -pedantic -pthread.
+PASSED: same portable policy tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+New regression coverage:
+- Ambiguous AutoTrading learning continues only when more than one candidate
+  passes strict verification and fewer than nine snapshots have been captured.
+- Ambiguous learning stops at the nine-snapshot limit.
+- Unique and zero-candidate results do not request additional captures.
+- Both Watchdog and Tests projects register the new shared learning policy header.
+- Guided learning wires additional alternating captures and preserves the
+  strict no-profile-on-ambiguity behavior.
+- Tracker status exposes per-section read state, row counts, call counts,
+  section diagnostics, page counters and SEH failures.
+
+Retained safety constraints:
+- Exactly one strictly verified candidate is required before profile saving.
+- Candidate ranking is never used to choose a profile.
+- Existing nine-snapshot cap and bounded discovery budgets remain unchanged.
+- Tracker compatibility remains fail-closed; no guessed profile or unsafe
+  method invocation is introduced.
+- Tracker Bridge V183 and Protocol V2 are unchanged.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 build.
+NOT RUN: Windows MCST-LogicTests.exe and PowerShell release validation.
+NOT RUN: live MultiCharts 17 AutoTrading learning and Tracker Snapshot checks.
+
+This is a source package with portable/static validation, not a prebuilt Windows
+binary release. Complete the Windows acceptance steps in Docs/UPGRADE_1.22.7.md
+before production deployment.

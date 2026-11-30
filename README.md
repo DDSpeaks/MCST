@@ -1,3 +1,17 @@
+# MCST-Watchdog 1.22.31 — monthly account chart and event drill-down
+
+Add a native Win32/GDI monthly reported P/L bar chart inside Trading Performance. Choose a broker/profile-account-currency series; account numbers reused across brokers and different currencies remain separate. Positive bars are green, losses red, actual calculated zero blue; unavailable data grey, excluded amounts marked *, overflow withheld. Missing months are represented explicitly and never inferred as zero. Exact integer hundredths use the existing money policy.
+
+Click a month column to display its cached account events below, including timestamp, symbol, side, quantity, price, original P/L and INCLUDED/EXCLUDED treatment. Other currencies are shown for context but excluded from the selected bar; included rows reconcile exactly to the bar. Full report restores the existing report and account snapshots. Save current view... exports the displayed drill rather than refreshing away from it. Dirty filters are flagged; clicks remain bound to the chart's immutable query snapshot until Refresh / Calculate.
+
+Twelve-month paging defaults to the most recent page. A common Y-axis across the selected series/range supports comparison between pages. Chart ranges are bounded to 240 months with an explicit message; longer text reports remain available. Resizing recomputes geometry and hit testing. Adaptive initial window sizing uses the desktop work area. SQL History queries bind date/account/profile filters instead of loading all stored history.
+
+No Bridge change: retain V195 and the existing four-page profile. Update the Watchdog EXE in the same deployment directory and preserve INI/TradingData. No new MC learning required. Open Trading Performance, select dates/filters, Refresh / Calculate, choose Chart series, then click a column. The chart is stored reported P/L, not verified net profit or a reconstructed account balance; MC history coverage, costs and event semantics remain provisional.
+
+Validated: 307 source/package checks; pure chart/model/geometry/hit/drill tests; actual monthly/report/paint/click/selector/paging/export event code through Windows/GDI/SQLite dispatch mocks; real SQLite parameterized filter/injection tests; existing Tracker UI component harness. Chart model and extended monthly harness passed ASan/UBSan with leak detection disabled. No native Windows/MSVC build or real GDI rendering check. Source package only.
+
+## Earlier release notes (historical)
+
 # MCST-Watchdog 1.22.30 / Bridge V195 — Position History and monthly performance
 
 Append Position History as guided page 3 (existing page indices preserved). Require all four complete tables/manual confirmations and four repeat reads before enabling a separate Profile.Guided-Tracker-History-6B0349D7-3354624 section, minimum bridge build 195. Preserve the old enabled three-page profile and prefer the valid four-page section. The 0x78 History page candidate is supported by the existing layout and supplied current-build pointer capture; exact grid/getter/code checks precede any call, and the user must compare actual output with MC.
@@ -6,7 +20,7 @@ Approved normal History uses the complete row-aligned UI chunk scanner, includin
 
 Trading Performance now displays currency/account/profile-separated monthly reported P/L, first/latest saved account balances/equity with capture timestamps, filters, explicit no-data/partial-data states and UTF-8 report export. Exact integer hundredths replace floating-point aggregation in this window. Unknown currencies/ambiguous formats are excluded visibly; no FX or net-profit claim. Existing SQLite monthly/history tables and records remain intact; monthly_latest is added alongside, seeded from existing first snapshots. Latest snapshots update only when values or the local day changes. Raw History deduplication retains occurrence counts; later revised trade rows cannot be reliably reconciled without stable trade IDs, so results remain provisional.
 
-Build Release x64, stop MC before replacing EXE/DLL, restart and verify V195. Re-run Test Tracker for Accounts, Open Positions, Recent Logs AND Position History; compare/confirm all four and save. Then allow normal collection and open Trading Performance, choose dates/account/profile and Refresh / Calculate. Do not delete INIs or TradingData. Historical balance snapshots cannot be reconstructed retrospectively. Check MC's own History range; complete monthly trade coverage is not certified. See PAIVITYS_1.22.30_FI.md for detailed instructions and limits.
+Build Release x64, stop MC before replacing EXE/DLL, restart and verify V195. Re-run Test Tracker for Accounts, Open Positions, Recent Logs AND Position History; compare/confirm all four and save. Then allow normal collection and open Trading Performance, choose dates/account/profile and Refresh / Calculate. Do not delete INIs or TradingData. Historical balance snapshots cannot be reconstructed retrospectively. Check MC's own History range; complete monthly trade coverage is not certified. See PAIVITYS_1.22.31_FI.md for detailed instructions and limits.
 
 Validated: source/package checks; four-page guided and actual UI implementation harnesses with Windows/MC substitutes; normal full History late-row retention; old profile preservation; actual monthly collector/report harness with SQLite dispatch substitutes; money/date tests; real SQLite execution of production migration/update/dedup/rollback SQL. Component ASan/UBSan checks passed with leak detection disabled. No native Windows/MSVC build or actual MC History validation was run. Source package only.
 
@@ -20,11 +34,11 @@ Show named page stages, detailed Confirm rejection reasons, and an actionable li
 
 Copy results retries a busy clipboard asynchronously and reports success or failure. Save results... provides a user-selected UTF-8 text file with confirmation states, counts, cached page results and bounded history; creation, short write and flush failures are reported. No automatic research dumps. Export remains available after successful profile save. Confirm/Save occupy one button row, export/Close a second row, with separate status/error text.
 
-Build Release x64 with Visual Studio 2022; replace EXE and loaded Bridge DLL with MC stopped, then restart and verify V195. Follow PAIVITYS_1.22.30_FI.md. Normal monitor, AutoTrading, process classification, native offsets and 1.22.28 chunked capacity-aware scans are unchanged. Comdlg32.lib is linked explicitly for the new save dialog.
+Build Release x64 with Visual Studio 2022; replace EXE and loaded Bridge DLL with MC stopped, then restart and verify V195. Follow PAIVITYS_1.22.31_FI.md. Normal monitor, AutoTrading, process classification, native offsets and 1.22.28 chunked capacity-aware scans are unchanged. Comdlg32.lib is linked explicitly for the new save dialog.
 
 Validation: source/package checks, portable policy tests, actual UI implementation component harness with Win32/transport/clipboard/file-dialog substitutes, and the Bridge session harness. Tests cover correcting a rejected confirmation; per-page draft retention; exact reference request; two non-empty pages plus empty Positions through enablement/commit; all-empty rejection; clipboard busy/allocation/set failures; file create/short-write/cancel; export after save. Both component harnesses passed ASan/UBSan with leak detection disabled. No native Windows/MSVC or Windows UI test was run; source only.
 
-Test-only MCST.Tests/Win32ValidationMocks must never be added to a Windows product include path. Standalone Linux harness commands are documented in Docs/TESTING_1.22.30.md.
+Test-only MCST.Tests/Win32ValidationMocks must never be added to a Windows product include path. Standalone Linux harness commands are documented in Docs/TESTING_1.22.31.md.
 
 ## Earlier release notes (historical)
 
@@ -36,7 +50,7 @@ Full guided reads visit every slot, including rows after empty gaps, in row-alig
 
 Cell, row, full table, manual UI comparison and repeated complete reads still precede profile enablement. No guessed offsets or ABI changes. Existing profiles retain minimum_bridge_build=191. Normal monitoring scan policy, AutoTrading, process classification and Learn MC button conditions are unchanged.
 
-Build Release x64 in Visual Studio 2022. Stop MC before replacing the loaded DLL; update both EXE and Bridge, restart, verify V195, then use Test Tracker. Compare returned non-empty rows, not allocated capacity. Copy results copies to the clipboard. See PAIVITYS_1.22.30_FI.md for Finnish instructions.
+Build Release x64 in Visual Studio 2022. Stop MC before replacing the loaded DLL; update both EXE and Bridge, restart, verify V195, then use Test Tracker. Compare returned non-empty rows, not allocated capacity. Copy results copies to the clipboard. See PAIVITYS_1.22.31_FI.md for Finnish instructions.
 
 Validated with mocked Win32/MC: the entire three-page 10000-slot workflow through profile save; sparse late data; yielding; aggregate payload rejection; total deadline; disconnect; previous rejection and persistence tests. No native Windows/MSVC/MC validation or prebuilt binaries. This removes the observed capacity blocker; it does not assert that private ABI calls work on the actual host.
 
@@ -50,7 +64,7 @@ Guided preflight now reports the first failed anchor independently: page/grid po
 
 Build Release x64 with Visual Studio 2022. Replace both EXE and Bridge DLL with MC stopped, restart MC, verify V195, then run Test Tracker preflight and paste Copy results. Clipboard output is not a saved research file. This release diagnoses the reported Accounts rejection; it does not claim native compatibility is fixed.
 
-# MCST-Watchdog 1.22.30 / Tracker Bridge V195
+# MCST-Watchdog 1.22.31 / Tracker Bridge V195
 
 A working Test Tracker wizard for the user's current no-live-trading Windows test
 host: preflight, PID binding, UI-thread single-cell/row/full-table reads, explicit
@@ -58,8 +72,8 @@ manual screen comparison, repeated-read checks and persistent profile commit.
 No offline VM or trial environment variable is required by this wizard.
 
 Build Release/x64; replace BOTH Watchdog and Bridge, restarting MC to load V195.
-Start with [Finnish instructions](PAIVITYS_1.22.30_FI.md) or
-[upgrade/acceptance details](Docs/UPGRADE_1.22.30.md).
+Start with [Finnish instructions](PAIVITYS_1.22.31_FI.md) or
+[upgrade/acceptance details](Docs/UPGRADE_1.22.31.md).
 
 Only the supplied ATOnPTracker fingerprint 0x6B0349D7 / 3354624 is supported by the
 new test recipe. Windows/MSVC and actual MC runtime validation are still required.

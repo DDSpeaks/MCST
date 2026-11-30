@@ -1,0 +1,1 @@
+Offline source validation only. No Windows build or live getter invocation performed.
