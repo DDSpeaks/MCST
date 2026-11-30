@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.28
+Tracker Bridge V193; protocol V2
+Capacity-aware, chunked guided Tracker validation.
+No prebuilt binaries; Windows/MSVC/actual MC runtime tests NOT RUN.
+See PAIVITYS_1.22.28_FI.md.

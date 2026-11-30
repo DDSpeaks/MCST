@@ -17,6 +17,7 @@ public:
     MCBridgeClient& operator=(const MCBridgeClient&) = delete;
 
     bool Connect(DWORD timeoutMilliseconds, std::wstring& diagnostic);
+    bool ConnectToProcess(DWORD timeoutMilliseconds, DWORD processId, std::wstring& diagnostic);
     void Disconnect();
     bool IsConnected() const noexcept { return pipe_ != INVALID_HANDLE_VALUE; }
 

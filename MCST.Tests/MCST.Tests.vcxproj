@@ -40,4 +40,7 @@
   <ItemGroup>
     <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="../MCST.Shared/TrackerValidationPolicy.h" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.30
+Tracker Bridge V195; protocol V2
+Four-page guided Tracker profile, complete normal History scanner, monthly accounts/P&L/report export.
+No prebuilt binaries; Windows/MSVC/actual MC History validation NOT RUN.
+See PAIVITYS_1.22.30_FI.md.

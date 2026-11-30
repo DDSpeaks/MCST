@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.21
+Tracker Bridge V189
+# 1.22.21 / Bridge V189 — current getter evidence
+Exports the exact current getter function body as hexadecimal in the normal compatibility diagnostic after all three page structures agree. Includes RVA and layout offsets. No historical DLL required to collect evidence. No unknown calls, no trust enrollment, no production profile changes. Older connected bridge versions show Attention. UIA fallback unchanged. This is a targeted evidence release, not a restored native reader. Windows build and runtime not tested.
+

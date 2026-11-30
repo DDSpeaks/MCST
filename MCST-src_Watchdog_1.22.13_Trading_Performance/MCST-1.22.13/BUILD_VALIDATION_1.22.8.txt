@@ -1,0 +1,16 @@
+MCST-Watchdog 1.22.8 validation status
+Date: 2026-11-28
+
+Passed:
+- Validate-Source.py (225 source/package checks)
+- PortablePolicyTests.cpp (C++17 build and execution; see test command result)
+- ZIP package structure and required project files checked
+
+Not performed in this environment:
+- Windows Visual Studio 2022 Release|x64 build
+- MCST-LogicTests.exe on Windows
+- MC17 live AutoTrading research and report inspection
+- Visual UI regression and Tracker Bridge runtime test
+
+This is a source package, not a verified production binary release. Do not deploy
+as production until the Windows checks above pass.

@@ -33,4 +33,8 @@
   <ItemGroup><ResourceCompile Include="MCST.TrackerBridgeHost.rc" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="GuidedTrackerValidation.inl" />
+    <ClInclude Include="../MCST.Shared/TrackerValidationPolicy.h" />
+  </ItemGroup>
 </Project>

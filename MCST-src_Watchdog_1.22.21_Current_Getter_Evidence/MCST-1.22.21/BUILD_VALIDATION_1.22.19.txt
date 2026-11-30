@@ -1,0 +1,1 @@
+1.22.19: passive three-page validation when witness absent; no authorization change. Optional read-only UI Automation probe, not integrated into production. Windows build/runtime not tested.

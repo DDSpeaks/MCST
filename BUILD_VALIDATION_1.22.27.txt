@@ -1,0 +1,7 @@
+MCST-Watchdog 1.22.27 / Bridge V192
+
+PASSED: 273 source/package checks; portable discovery/retention policy tests; guided Tracker component harness (mocked Win32/MC) with new anchor rejection diagnostics; same component harness under AddressSanitizer/UndefinedBehaviorSanitizer, leak detection disabled.
+
+UI wizard and bridge client unchanged apart from version text compared with 1.22.26.
+
+NOT RUN: Windows/MSVC build, actual MultiCharts private getter/ABI/UI checks. Linux UI syntax-only attempt could not run because windows.h was unavailable. No Windows binaries included.

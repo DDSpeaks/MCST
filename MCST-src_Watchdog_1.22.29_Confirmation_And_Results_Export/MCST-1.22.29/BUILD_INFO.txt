@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.29
+Tracker Bridge V194; protocol V2
+Per-page confirmations, actionable profile-save status, clipboard feedback/retry and explicit results export.
+No prebuilt binaries. Windows/MSVC/native UI validation NOT RUN.
+See PAIVITYS_1.22.29_FI.md.

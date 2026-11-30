@@ -1,0 +1,4 @@
+MCST-Watchdog 1.22.14
+Visual Studio 2022 x64
+Static source/package checks: 226 passed.
+Windows/MSVC build and runtime: NOT RUN.

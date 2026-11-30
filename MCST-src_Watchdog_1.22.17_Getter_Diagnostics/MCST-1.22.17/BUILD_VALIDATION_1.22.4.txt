@@ -1,0 +1,26 @@
+MCST 1.22.4 project-reference repair validation
+Date: 2026-11-13
+
+PASSED: 200 portable source/package checks, including reference GUID structure,
+GUID syntax, existence of referenced projects and exact target ProjectGuid match.
+PASSED: original 1.22.3 Watchdog and Tests malformed project files are rejected
+by the new validator (both affected projects; three malformed reference elements).
+PASSED: syntactically valid but mismatched reference GUID rejected.
+PASSED: portable C++17 tests rebuilt from 1.22.4 with GCC,
+-Wall -Wextra -Werror -pedantic -pthread.
+PASSED: unchanged 1.22.3 test binary rerun under AddressSanitizer/UBSan.
+LeakSanitizer disabled because unsupported in this traced container.
+PASSED: all runtime C/C++/header/resource files identical to 1.22.3 except
+Watchdog version strings and resource numbers. The 256 MiB snapshot budget,
+65536 candidate cap and learning-button behavior remain unchanged.
+
+Repair: LearningResourceBudget.h was accidentally inserted inside three
+ProjectReference/Project GUID metadata elements. Restored the known-good
+1.22.2 project reference structures and registered the new header once at
+root ItemGroup level in Watchdog and Tests.
+PowerShell release validation also checks metadata structure and matching GUIDs.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 rebuild.
+NOT RUN: PowerShell release validation, Windows MCST-LogicTests.exe.
+NOT RUN: real five-instance MC17 learning or native UI acceptance.
+This is source-validation evidence, not a claim of successful MSVC compilation.

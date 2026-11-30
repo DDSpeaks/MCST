@@ -1,4 +1,4 @@
-#include "../MCST.Shared/BoundedDiagnostics.h"
+﻿#include "../MCST.Shared/BoundedDiagnostics.h"
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define MCTRACKERBRIDGE_EXPORTS
@@ -35,6 +35,11 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <array>
+#include "../MCST.Shared/TrackerValidationPolicy.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -45,7 +50,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 183;
+    constexpr int kBridgeVersion = 195;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -602,6 +607,7 @@ namespace
         out << "\"internal_function_calls_enabled\":false,";
         out << "\"experimental_internal_function_calls_available\":true,";
         out << "\"controlled_gettext_single_cell_probe_enabled\":true,";
+        out << "\"guided_tracker_validation_available\":true,";
         out << "\"status_report_snapshot_enabled\":true,";
         out << "\"state_changing_messages_enabled\":false";
     }
@@ -805,6 +811,9 @@ namespace
     {
         bool matched = false;
         bool externalVerified = false;
+        bool isolatedTrial = false;
+        ULONGLONG uiReadDeadline = 0;
+        std::wstring requiredGetterCode;
         std::wstring name;
         std::wstring section;
         std::wstring source;
@@ -954,7 +963,13 @@ namespace
 
         const std::wstring path = BridgeCompatibilityDatabasePath();
         std::wstring incompleteProfile;
-        for (const auto& section : CompatibilityReadSections(path))
+        auto sections = CompatibilityReadSections(path);
+        // A completed guided profile takes precedence over an older isolated trial.
+        std::stable_sort(sections.begin(), sections.end(), [](const std::wstring& left, const std::wstring& right) {
+            const auto rank=[](const std::wstring& name){return name.rfind(L"Profile.Guided-Tracker-History-",0)==0?2:(name.rfind(L"Profile.Guided-Tracker-",0)==0?1:0);};
+            return rank(left)>rank(right);
+        });
+        for (const auto& section : sections)
         {
             if (section.rfind(L"Profile.", 0) != 0)
                 continue;
@@ -1031,12 +1046,24 @@ namespace
             (void)TryParseCompatibilityUnsigned(
                 CompatibilityReadValue(path, section, L"tracker_open_positions_extractor_rva"), openPositionsExtractorRva);
 
+            const auto mode = CompatibilityReadValue(path, section, L"mode");
+            const bool trial = mode == L"isolated_trial";
+            if (trial)
+            {
+                wchar_t optIn[64]{};
+                if (GetEnvironmentVariableW(L"MCST_ISOLATED_TRACKER_TEST", optIn, 64) != 23 ||
+                    std::wstring(optIn) != L"NO_LIVE_TRADING_TEST_VM") continue;
+            }
+            const auto requiredCode = CompatibilityReadValue(path, section, L"required_getter_code");
+            if ((trial || mode == L"validated_current") && requiredCode.size() != 712) continue;
+            profile.isolatedTrial = trial;
+            profile.requiredGetterCode = requiredCode;
             profile.matched = true;
             profile.externalVerified = true;
             profile.name = CompatibilityReadValue(path, section, L"name", section.c_str());
             profile.section = section;
             profile.source = path + L" [" + section + L"]";
-            profile.mode = L"external_verified";
+            profile.mode = trial ? L"isolated_trial" : (mode == L"validated_current" ? mode : L"external_verified");
             profile.atonpTrackerPeTimestamp = snapshot.atonpTrackerPeTimestamp;
             profile.atonpTrackerImageSize = snapshot.atonpTrackerSize;
             profile.tabViewVtableRva = static_cast<std::uintptr_t>(tabViewVtableRva);
@@ -1731,7 +1758,7 @@ DWORD sehCode = 0;
         std::ostringstream out;
         if (!snapshot.atonpTrackerBase || !snapshot.atonpTrackerSize)
             return "RTTI module unavailable\r\n";
-        constexpr std::size_t kMaxNames = 256;
+        constexpr std::size_t kMaxNames = 2048;
         std::size_t names = 0;
         const std::uintptr_t begin = snapshot.atonpTrackerBase;
         const std::uintptr_t end = begin + snapshot.atonpTrackerSize;
@@ -2185,6 +2212,30 @@ DWORD sehCode = 0;
         }
     }
 
+    bool DynamicTrackerWindowLinked(const Snapshot& snapshot, std::uintptr_t object)
+    {
+        if (!object || object < 0x68 || !snapshot.trackerWindow || !snapshot.trackerInSameProcess)
+            return false;
+        std::uintptr_t owner = 0, child = 0, internal = 0;
+        if (!SafeReadValue(reinterpret_cast<void*>(object - 0x68), owner) ||
+            !SafeReadValue(reinterpret_cast<void*>(object + 0x08), child) ||
+            !SafeReadValue(reinterpret_cast<void*>(object - 0x18), internal)) return false;
+        const auto tracker = reinterpret_cast<std::uintptr_t>(snapshot.trackerWindow);
+        const WindowRecord* ownerRecord = FindWindowRecord(snapshot, owner);
+        if (!ownerRecord || ownerRecord->processId != snapshot.processId) return false;
+        const auto linked = [&](std::uintptr_t value) {
+            const WindowRecord* record = FindWindowRecord(snapshot, value);
+            return record && record->processId == snapshot.processId &&
+                record->hwnd != snapshot.trackerWindow && IsChild(snapshot.trackerWindow, record->hwnd);
+        };
+        if (owner == tracker) return linked(child) && linked(internal);
+        // The owner can itself be a child container, rather than the top-level Tracker.
+        // Require both other handles to be descendants of that same container.
+        return linked(owner) && linked(child) && linked(internal) &&
+            IsChild(ownerRecord->hwnd, reinterpret_cast<HWND>(child)) &&
+            IsChild(ownerRecord->hwnd, reinterpret_cast<HWND>(internal));
+    }
+
     bool HasStrongTabViewStructure(const TabViewCandidate& candidate)
     {
         return candidate.stableVtable && !candidate.rejected && candidate.score >= 140 &&
@@ -2292,10 +2343,10 @@ DWORD sehCode = 0;
         const std::vector<RttiVtableRecord>& vtables,
         std::string& diagnostic,
         ULONGLONG timeBudgetMs = 0,
-        std::size_t maxInspectedBytes = 512ull * 1024ull * 1024ull)
+        std::size_t maxInspectedBytes = 512ull * 1024ull * 1024ull,
+        std::size_t kMaxCandidates = 64)
     {
         constexpr std::size_t kChunkBytes = 256u * 1024u;
-        constexpr std::size_t kMaxCandidates = 64;
         std::vector<TabViewCandidate> candidates;
         if (vtables.empty())
         {
@@ -4997,8 +5048,42 @@ DWORD sehCode = 0;
         return WriteUtf8File(path, out.str());
     }
 
+    constexpr UINT kGuidedTrackerDispatchMessage = WM_APP + 191;
+    struct GuidedUiWork
+    {
+        HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        std::atomic<bool> cancelled{false};
+        std::atomic<bool> complete{false};
+        std::function<void()> action;
+        bool failed = false;
+        ~GuidedUiWork() { if (event) CloseHandle(event); }
+    };
+    std::mutex g_guidedUiMutex;
+    std::shared_ptr<GuidedUiWork> g_guidedUiPending;
+    std::atomic<bool> g_guidedUiRunning{false};
+    thread_local HANDLE g_guidedRequestPipe = INVALID_HANDLE_VALUE;
+
     LRESULT CALLBACK TrackerDispatchWndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
+        if (message == kGuidedTrackerDispatchMessage)
+        {
+            std::shared_ptr<GuidedUiWork> work;
+            {
+                std::lock_guard<std::mutex> guard(g_guidedUiMutex);
+                work = std::move(g_guidedUiPending);
+            }
+            if (work)
+            {
+                if (!work->cancelled.load())
+                {
+                    try { work->action(); } catch (...) { work->failed = true; }
+                }
+                work->complete.store(true);
+                g_guidedUiRunning.store(false);
+                SetEvent(work->event);
+            }
+            return 0;
+        }
         if (message == kUiExtractorDispatchMessage)
         {
             AppendExecutionTrace("ui_callback_entered");
@@ -7010,7 +7095,7 @@ DWORD sehCode = 0;
         std::string scanDiagnostic;
         const std::vector<TabViewCandidate> candidates =
             FindRttiVtableObjectsProcessWide(
-                snapshot, vtables, scanDiagnostic, 15000, 512ull * 1024ull * 1024ull);
+                snapshot, vtables, scanDiagnostic, 15000, 1024ull * 1024ull * 1024ull, 1024);
 
         std::ostringstream out;
         out << "MCST-Watchdog Dynamic Tracker Locator Research\r\n"
@@ -7041,6 +7126,7 @@ DWORD sehCode = 0;
                 << " stable_vtable=" << (candidate.stableVtable ? "yes" : "no")
                 << " secondary_at_0x48=" << (candidate.secondaryTabViewVtableAt48 ? "yes" : "no")
                 << " tracker_layout=" << (candidate.trackerLayoutSignature ? "yes" : "no")
+                << " exact_window_link=" << (DynamicTrackerWindowLinked(snapshot, candidate.object) ? "yes" : "no")
                 << " tracker_hwnd_refs=" << candidate.trackerWindowReferences
                 << " page_hwnd_refs=" << candidate.pageWindowReferences
                 << " grid_hwnd_refs=" << candidate.flexGridReferences
@@ -7050,6 +7136,15 @@ DWORD sehCode = 0;
             out << "\r\n";
         }
 
+        out << "\r\nREQUIRED RTTI IDENTITIES\r\n";
+        for (const char* name : { ".?AVCAccountsPage@ATOnPTracker@@", ".?AVCOpenPositionsPage@ATOnPTracker@@",
+            ".?AVCLogsPage@ATOnPTracker@@", ".?AVCFlexGridImpl@implementation@UILayer@@",
+            ".?AVCPositionsHistoryPage@ATOnPTracker@@", ".?AVCStrategyOrdersPage@ATOnPTracker@@" })
+        {
+            std::string detail;
+            const auto records = ResolveRttiVtables(snapshot, name, detail);
+            out << name << " count=" << records.size() << " " << detail << "\r\n";
+        }
         out << "\r\nALL ATOnPTracker RTTI TYPE NAMES\r\n"
             << "--------------------------------\r\n"
             << DiscoverRttiNames(snapshot) << "\r\n"
@@ -7058,7 +7153,7 @@ DWORD sehCode = 0;
 
         const bool written = WriteUtf8File(reportPath, out.str());
         std::ostringstream summary;
-        summary << "{\"capture\":\"dynamic_tracker_locator\",\"version\":183,"
+        summary << "{\"capture\":\"dynamic_tracker_locator\",\"version\":185,"
                 << "\"read_only\":true,\"rtti_vtables\":" << vtables.size() << ','
                 << "\"candidates\":" << candidates.size() << ','
                 << "\"report_written\":" << (written ? "true" : "false") << ','
@@ -8265,6 +8360,45 @@ DWORD sehCode = 0;
             CompatibilityReadValue(path, section, L"function_bytes") == std::to_wstring(byteCount);
     }
 
+    // Diagnostic structural comparison only: never authorizes an unknown ABI.
+    std::wstring DescribeTrackerGetterMismatch(const Snapshot& snapshot, std::uintptr_t vtable,
+        std::size_t configuredSlot)
+    {
+        const auto path = BridgeCompatibilityDatabasePath();
+        std::size_t witnesses = 0, usable = 0, sameLength = 0, bestPrefix = 0;
+        std::wstring hash, code;
+        DWORD bytes = 0;
+        std::uintptr_t method = 0;
+        const bool identity = SafeReadValue(reinterpret_cast<void*>(vtable + configuredSlot * sizeof(std::uintptr_t)), method) &&
+            TrackerGetterCodeIdentity(snapshot, method, hash, bytes, &code);
+        for (const auto& section : CompatibilityReadSections(path))
+        {
+            if (section.rfind(L"Witness.TrackerGetter-", 0) != 0) continue;
+            ++witnesses;
+            std::vector<wchar_t> stored(16386, L'\0');
+            const DWORD count = GetPrivateProfileStringW(section.c_str(), L"code_hex", L"", stored.data(),
+                static_cast<DWORD>(stored.size()), path.c_str());
+            if (count < 64 || count > 16384 || count % 2 ||
+                CompatibilityReadValue(path, section, L"function_bytes") != std::to_wstring(count / 2)) continue;
+            ++usable;
+            if (!identity) continue;
+            if (count == code.size()) ++sameLength;
+            std::size_t prefix = 0;
+            while (prefix + 1 < count && prefix + 1 < code.size() &&
+                stored[prefix] == code[prefix] && stored[prefix + 1] == code[prefix + 1]) prefix += 2;
+            bestPrefix = (std::max)(bestPrefix, prefix / 2);
+        }
+        std::wostringstream out;
+        out << L"No exact trusted getter code witness found for discovered grid; witness_sections=" << witnesses
+            << L" usable_witnesses=" << usable << L" configured_slot=" << configuredSlot
+            << L" candidate_identity=" << (identity ? L"valid" : L"unavailable")
+            << L" candidate_bytes=" << bytes << L" candidate_hash=" << hash
+            << L" same_length_witnesses=" << sameLength << L" best_common_prefix_bytes=" << bestPrefix
+            << L"; database=" << path;
+        if (usable == 0) out << L"; No historical witness available; current-code evidence follows when all page structures agree.";
+        return out.str();
+    }
+
     void RememberTrackerGetterWitness(const Snapshot& snapshot, std::uintptr_t method)
     {
         std::wstring hash;
@@ -8281,6 +8415,11 @@ DWORD sehCode = 0;
         WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     }
 
+    V153GridSectionResult ReadValidatedTrackerSectionOnUi(
+        const Snapshot&, const std::vector<RttiVtableRecord>&, std::uintptr_t,
+        const TrackerCompatibilityProfile&, const char*, std::size_t,
+        unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
+
     V153GridSectionResult ReadV153GridSection(
         const Snapshot& snapshot,
         const std::vector<RttiVtableRecord>& flexGridRttiVtables,
@@ -8294,6 +8433,10 @@ DWORD sehCode = 0;
         unsigned int maxRowsToReturn,
         unsigned int emptyRowsToStop)
     {
+        if (profile.mode == L"validated_current")
+            return ReadValidatedTrackerSectionOnUi(snapshot, flexGridRttiVtables, tabView,
+                profile, name, pageOffset, firstColumn, columnCount,
+                maxRowsToScan, maxRowsToReturn, emptyRowsToStop);
         struct FlexGridIdentity
         {
             std::uintptr_t vtableRva;
@@ -8360,6 +8503,13 @@ DWORD sehCode = 0;
             return result;
         }
 
+        if (!profile.requiredGetterCode.empty())
+        {
+            std::wstring hash, code;
+            DWORD bytes = 0;
+            if (!TrackerGetterCodeIdentity(snapshot, actualGetText, hash, bytes, &code) || code != profile.requiredGetterCode)
+            { result.diagnostic = L"Exact current getter bytes mismatch; call blocked"; return result; }
+        }
         if (profile.externalVerified)
         {
             const std::uintptr_t expectedVtable = moduleBase + profile.flexGridVtableRva;
@@ -8449,11 +8599,6 @@ DWORD sehCode = 0;
             }
         }
 
-        if (profile.externalVerified ||
-            (VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) != 0 &&
-             identityLabel.rfind(L"embedded-known:", 0) == 0))
-            RememberTrackerGetterWitness(snapshot, actualGetText);
-
         if (rows1 != rows2 || rows1 == 0 || rows1 > 100000)
         {
             result.diagnostic = L"FlexGrid mirrored row-capacity fields were inconsistent";
@@ -8462,7 +8607,7 @@ DWORD sehCode = 0;
 
         result.reportedRows = rows1;
         const unsigned int scanLimit =
-            (std::min)(maxRowsToScan, static_cast<unsigned int>(rows1));
+            (std::min)(profile.isolatedTrial ? (std::min)(maxRowsToScan, 12u) : maxRowsToScan, static_cast<unsigned int>(rows1));
         unsigned int consecutiveEmptyRows = 0;
         bool sawNonEmptyRow = false;
 
@@ -8474,6 +8619,8 @@ DWORD sehCode = 0;
 
             for (unsigned int columnOffset = 0; columnOffset < columnCount; ++columnOffset)
             {
+                if (profile.uiReadDeadline && GetTickCount64() >= profile.uiReadDeadline)
+                { result.diagnostic = L"Tracker UI read deadline exceeded; incomplete data rejected"; return result; }
                 wchar_t buffer[kBufferCharacters]{};
                 DWORD sehCode = 0;
                 ++result.callsAttempted;
@@ -8523,6 +8670,11 @@ DWORD sehCode = 0;
         result.ok = result.sehFailures == 0;
         if (result.ok)
         {
+            if (!profile.isolatedTrial && result.callsSucceeded > 0 && sawNonEmptyRow &&
+                (profile.externalVerified ||
+                 (VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) != 0 &&
+                  identityLabel.rfind(L"embedded-known:", 0) == 0)))
+                RememberTrackerGetterWitness(snapshot, actualGetText);
             std::wostringstream diagnostic;
             diagnostic << L"grid validated; profile=" << profile.name
                        << L"; identity=" << identityLabel
@@ -13154,6 +13306,7 @@ DWORD sehCode = 0;
         ULONGLONG firstComplete = 0;
         ULONGLONG saveRetryAfter = 0;
         std::wstring completeIdentity;
+        std::wstring failure;
         TrackerCompatibilityProfile candidate;
         std::vector<RttiVtableRecord> accounts;
         std::vector<RttiVtableRecord> positions;
@@ -13177,7 +13330,8 @@ DWORD sehCode = 0;
         if (!state.candidate.matched)
         {
             const auto now = GetTickCount64();
-            if (state.lastAttempt && now - state.lastAttempt < 60000) return false;
+            if (state.lastAttempt && now - state.lastAttempt < 60000) { profile.diagnostic = state.failure + L"; retry cooldown"; return false; }
+            const auto fail = [&](const std::wstring& reason) { state.failure = reason; profile.diagnostic = reason; return false; };
             state.lastAttempt = now;
             std::string diagnostic;
             const auto tabs = ResolveRttiVtables(snapshot, ".?AVCATPTTabView@ATOnPTracker@@", diagnostic);
@@ -13187,16 +13341,27 @@ DWORD sehCode = 0;
                 std::uint32_t baseOffset = 0;
                 if (!SafeReadValue(reinterpret_cast<void*>(tab.completeObjectLocator + 4), baseOffset) || baseOffset != 0)
                     continue;
-                if (primary && primary != tab.vtable) return false;
+                if (primary && primary != tab.vtable) return fail(L"Multiple primary CATPTTabView RTTI vtables");
                 primary = tab.vtable;
             }
-            if (!primary) return false;
+            // Two independent locator reports identify this subobject layout.
+            // Use it only for the exact observed fingerprint and current RTTI identity.
+            if (snapshot.atonpTrackerPeTimestamp == 0x6B0349D7 && snapshot.atonpTrackerSize == 3354624)
+            {
+                const auto observed = snapshot.atonpTrackerBase + 0x1E8510;
+                if (!std::any_of(tabs.begin(), tabs.end(), [observed](const RttiVtableRecord& t) { return t.vtable == observed; }))
+                    return fail(L"Observed CATPTTabView RVA missing from current RTTI");
+                primary = observed;
+            }
+            if (!primary) return fail(L"No primary CATPTTabView RTTI vtable");
             state.accounts = ResolveRttiVtables(snapshot, ".?AVCAccountsPage@ATOnPTracker@@", diagnostic);
             state.positions = ResolveRttiVtables(snapshot, ".?AVCOpenPositionsPage@ATOnPTracker@@", diagnostic);
             state.logs = ResolveRttiVtables(snapshot, ".?AVCLogsPage@ATOnPTracker@@", diagnostic);
             state.grids = ResolveRttiVtables(snapshot, ".?AVCFlexGridImpl@implementation@UILayer@@", diagnostic);
             if (state.accounts.empty() || state.positions.empty() || state.logs.empty() || state.grids.empty())
-                return false;
+                return fail(L"RTTI counts: Accounts=" + std::to_wstring(state.accounts.size()) +
+                    L" OpenPositions=" + std::to_wstring(state.positions.size()) +
+                    L" Logs=" + std::to_wstring(state.logs.size()) + L" FlexGrid=" + std::to_wstring(state.grids.size()));
             auto& candidate = state.candidate;
             candidate.matched = true;
             candidate.name = L"Dynamic RTTI Tracker candidate";
@@ -13220,7 +13385,18 @@ DWORD sehCode = 0;
     bool DiscoverDynamicTrackerPages(const Snapshot& snapshot, std::uintptr_t tabView,
         TrackerCompatibilityProfile& profile)
     {
-        if (!tabView) return false;
+        if (!tabView) { profile.diagnostic = L"No validated CATPTTabView object"; return false; }
+        if (!DynamicTrackerWindowLinked(snapshot, tabView)) { profile.diagnostic = L"Exact Tracker HWND ownership not verified"; return false; }
+        std::string tabRttiDiagnostic;
+        const auto tabTypes = ResolveRttiVtables(snapshot, ".?AVCATPTTabView@ATOnPTracker@@", tabRttiDiagnostic);
+        std::vector<std::uintptr_t> tabTargets;
+        for (const auto& t : tabTypes) tabTargets.push_back(t.vtable);
+        TabViewCandidate structural{};
+        structural.object = tabView;
+        structural.vtable = snapshot.atonpTrackerBase + profile.tabViewVtableRva;
+        ValidateAndScoreTabViewCandidate(snapshot, tabTargets, structural);
+        if (!structural.stableVtable || structural.rejected || !structural.secondaryTabViewVtableAt48 || !structural.trackerLayoutSignature)
+        { profile.diagnostic = L"Tracker candidate failed independent structural revalidation"; return false; }
         auto& state = g_dynamicTracker;
         const auto matchesType = [](std::uintptr_t object, const std::vector<RttiVtableRecord>& types) {
             std::uintptr_t vtable = 0;
@@ -13234,6 +13410,8 @@ DWORD sehCode = 0;
         std::size_t commonGridOffset = 0;
         std::uintptr_t commonVtable = 0;
         std::uintptr_t commonMethod = 0;
+        bool missingWitness = false;
+        std::wstring passiveEvidence;
         for (std::size_t page = 0; page < 3; ++page)
         {
             std::size_t foundOffset = 0;
@@ -13243,11 +13421,11 @@ DWORD sehCode = 0;
                 std::uintptr_t candidate = 0;
                 if (!SafeReadValue(reinterpret_cast<void*>(tabView + offset), candidate) ||
                     !matchesType(candidate, *types[page])) continue;
-                if (foundOffset) return false; // Ambiguous page pointers are not learned.
+                if (foundOffset) { profile.diagnostic = L"Ambiguous page pointers; page index=" + std::to_wstring(page); return false; }
                 foundOffset = offset;
                 pageObject = candidate;
             }
-            if (!foundOffset) return false;
+            if (!foundOffset) { profile.diagnostic = L"Missing page pointer; page index=" + std::to_wstring(page); return false; }
             *offsets[page] = foundOffset;
             std::size_t foundGridOffset = 0;
             std::uintptr_t grid = 0;
@@ -13256,11 +13434,11 @@ DWORD sehCode = 0;
                 std::uintptr_t candidate = 0;
                 if (!SafeReadValue(reinterpret_cast<void*>(pageObject + offset), candidate) ||
                     !matchesType(candidate, state.grids)) continue;
-                if (foundGridOffset) return false;
+                if (foundGridOffset) { profile.diagnostic = L"Ambiguous grid pointers; page index=" + std::to_wstring(page); return false; }
                 foundGridOffset = offset;
                 grid = candidate;
             }
-            if (!grid || (commonGridOffset && commonGridOffset != foundGridOffset)) return false;
+            if (!grid || (commonGridOffset && commonGridOffset != foundGridOffset)) { profile.diagnostic = L"Missing or inconsistent grid pointer; page index=" + std::to_wstring(page); return false; }
             commonGridOffset = foundGridOffset;
             std::uintptr_t vtable = 0, method = 0;
             std::uint32_t rows1 = 0, rows2 = 0;
@@ -13275,7 +13453,15 @@ DWORD sehCode = 0;
                 matchingSlot = slot;
                 method = possibleMethod;
             }
-            if (!matchingSlot) return false;
+            if (!matchingSlot)
+            {
+                missingWitness = true;
+                if (passiveEvidence.empty()) passiveEvidence = DescribeTrackerGetterMismatch(snapshot, vtable, profile.getTextSlot);
+                // Inspect the configured candidate without invoking it or granting trust.
+                matchingSlot = profile.getTextSlot;
+                if (!SafeReadValue(reinterpret_cast<void*>(vtable + matchingSlot * sizeof(std::uintptr_t)), method))
+                { profile.diagnostic = passiveEvidence + L"; candidate pointer unreadable"; return false; }
+            }
             if (page > 0 && profile.getTextSlot != matchingSlot) return false;
             profile.getTextSlot = matchingSlot;
             if (
@@ -13284,10 +13470,30 @@ DWORD sehCode = 0;
                 rows1 == 0 || rows1 != rows2 || rows1 > 100000 ||
                 !ModuleContains(snapshot, vtable, sizeof(std::uintptr_t)) ||
                 !ModuleContains(snapshot, method) || !MemoryRangeHasProtection(reinterpret_cast<void*>(method), 1, true))
-                return false;
+                { profile.diagnostic = passiveEvidence + L"; row counters or module validation failed on page " + std::to_wstring(page); return false; }
             if ((commonVtable && commonVtable != vtable) || (commonMethod && commonMethod != method)) return false;
+            passiveEvidence += L"; page=" + std::to_wstring(page) + L" rows=" + std::to_wstring(rows1) + L" getter_rva=" + std::to_wstring(method - snapshot.atonpTrackerBase);
             commonVtable = vtable;
             commonMethod = method;
+        }
+        if (missingWitness)
+        {
+            // Export only the bounded current function body; never execute it or seed trust.
+            std::wstring hash, code;
+            DWORD bytes = 0;
+            profile.diagnostic = passiveEvidence + L"; all three page structures agree; no getter call authorized";
+            if (TrackerGetterCodeIdentity(snapshot, commonMethod, hash, bytes, &code))
+            {
+                std::wostringstream evidence;
+                evidence << L"; current_getter_rva=" << std::hex << std::uppercase
+                    << (commonMethod - snapshot.atonpTrackerBase)
+                    << L"; grid_vtable_rva=" << (commonVtable - snapshot.atonpTrackerBase)
+                    << L"; grid_member_offset=" << commonGridOffset
+                    << L"; page_offsets=" << profile.accountsPageOffset << L"," << profile.openPositionsPageOffset
+                    << L"," << profile.logsPageOffset << L"; getter_code_hex=" << code;
+                profile.diagnostic += evidence.str();
+            }
+            return false;
         }
         profile.gridMemberOffset = commonGridOffset;
         profile.flexGridVtableRva = commonVtable - snapshot.atonpTrackerBase;
@@ -13339,6 +13545,7 @@ DWORD sehCode = 0;
             put(L"verification", L"RTTI page/grid identities; exact trusted getter code; stable complete reads on two snapshots");
         if (ok) ok = put(L"enabled", L"true");
         WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+        if (ok) state.saveRetryAfter = now + 60000;
         if (!ok)
         {
             // Retry only after a cooldown, not on every refresh/retry.
@@ -13400,7 +13607,7 @@ DWORD sehCode = 0;
         {
             TrackerCompatibilityProfile dynamic;
             if (PrepareDynamicTrackerProfile(snapshot, dynamic)) trackerProfile = dynamic;
-            else trackerProfile = TrackerCompatibilityProfile{};
+            else { trackerProfile.matched = false; trackerProfile.diagnostic += L"; " + dynamic.diagnostic; }
         }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
@@ -13422,7 +13629,8 @@ DWORD sehCode = 0;
             trackerProfile.matched = false;
             g_dynamicTracker.candidate.matched = false;
             g_dynamicTracker.firstComplete = 0;
-            trackerProfile.diagnostic = L"Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required.";
+            g_dynamicTracker.failure = trackerProfile.diagnostic;
+            trackerProfile.diagnostic += L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required.";
         }
 
         std::string flexGridRttiDiagnostic;
@@ -13446,7 +13654,7 @@ DWORD sehCode = 0;
         V153GridSectionResult positionHistory = ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "position_history",
             trackerProfile.positionHistoryPageOffset, 1, 8, 5000, 5000, 3);
-        if (positionHistory.ok && positionHistory.rows.size() >= 5000)
+        if (trackerProfile.mode != L"validated_current" && positionHistory.ok && positionHistory.rows.size() >= 5000)
         {
             positionHistory.ok = false;
             positionHistory.diagnostic +=
@@ -13654,6 +13862,8 @@ DWORD sehCode = 0;
     }
 
 
+    #include "GuidedTrackerValidation.inl"
+
     mcbridge::Status ProcessRequest(
         const mcbridge::MessageHeader& request,
         const std::string& requestPayload,
@@ -13665,6 +13875,12 @@ DWORD sehCode = 0;
 
         switch (command)
         {
+        case mcbridge::Command::BeginTrackerValidation:
+        case mcbridge::Command::ReadTrackerValidationStep:
+        case mcbridge::Command::ConfirmTrackerValidationPage:
+        case mcbridge::Command::CommitTrackerValidation:
+        case mcbridge::Command::EndTrackerValidation:
+            return ProcessGuidedTrackerValidation(snapshot, command, requestPayload, responsePayload);
         case mcbridge::Command::Ping:
             responsePayload = StatusJson(snapshot);
             return mcbridge::Status::Ok;
@@ -13946,6 +14162,7 @@ DWORD sehCode = 0;
 
     void HandleClient(HANDLE pipe)
     {
+        g_guidedRequestPipe = pipe;
         for (;;)
         {
             if (WaitForSingleObject(g_stopEvent, 0) == WAIT_OBJECT_0)
@@ -14014,6 +14231,9 @@ DWORD sehCode = 0;
         {
             AppendExecutionTrace("pipe_client_thread_cpp_exception");
         }
+        // Explicitly release per-connection test snapshots even on exceptional exit.
+        g_guidedSession = GuidedSession{};
+        g_guidedRequestPipe = INVALID_HANDLE_VALUE;
         FlushFileBuffers(pipe);
         DisconnectNamedPipe(pipe);
         CloseHandle(pipe);

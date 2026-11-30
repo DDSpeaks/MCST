@@ -1,8 +1,8 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$currentVersion = '1.22.9'
-$currentBridgeBuild = 183
+$currentVersion = '1.22.30'
+$currentBridgeBuild = 195
 $minimumProductionBridgeBuild = 156
 $positionCurrencyResearchBridgeBuild = 171
 $currentProtocolVersion = 2
@@ -67,7 +67,7 @@ $required = @(
     'CODING_STANDARD.md',
     'RELEASE_NOTES.md',
     'BUILD_INFO.txt',
-    'BUILD_VALIDATION_1.22.9.txt',
+    'BUILD_VALIDATION_1.22.30.txt',
     'COVERED_QUEUE_PROBE_TRIAL.txt',
     'CHANGELOG.md',
     '.github\workflows\release.yml',
@@ -606,9 +606,9 @@ foreach ($helpButtonToken in @('BS_OWNERDRAW', 'DrawDeveloperHelpButton', 'L"?  
         throw "Highlighted Developer Help button token is missing: $helpButtonToken"
     }
 }
-if ($bridgeRc -notmatch 'FILEVERSION 1,0,183,0' -or
-    $bridgeRc -notmatch [regex]::Escape('VALUE "FileVersion", "1.0.183.0\0"')) {
-    throw 'Tracker Bridge Windows file version is not aligned with internal V183.'
+if ($bridgeRc -notmatch 'FILEVERSION 1,0,188,0' -or
+    $bridgeRc -notmatch [regex]::Escape('VALUE "FileVersion", "1.0.187.0\0"')) {
+    throw 'Tracker Bridge Windows file version is not aligned with internal V188.'
 }
 foreach ($recoveryToken in @(
     'InvalidateTabViewCaches',
@@ -888,7 +888,7 @@ $escapedCurrentVersion = [regex]::Escape($currentVersion)
 if ($releaseNotes -notmatch "MCST $escapedCurrentVersion GitHub Publication-Ready Package" -or
     $releaseNotes -notmatch 'automatic passive AutoTrading discovery' -or
     $releaseNotes -notmatch 'unique candidate' -or
-    $releaseNotes -notmatch 'Tracker Bridge V183' -or
+    $releaseNotes -notmatch 'Tracker Bridge V195' -or
     $releaseNotes -notmatch 'Protocol V2' -or
     $releaseNotes -notmatch 'No EXE/DLL binaries are included') {
     throw "Release notes do not describe the current $currentVersion AutoTrading discovery source package."
@@ -898,7 +898,7 @@ $publisher = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Publish-G
 foreach ($publisherToken in @(
     'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe',
     'Tools\Validate-Release.ps1',
-    'v1.22.9',
+    'v1.22.30',
     'git.exe',
     'push',
     'tag'
@@ -914,7 +914,7 @@ foreach ($workflowToken in @(
     'actions/checkout@v5',
     'microsoft/setup-msbuild@v3',
     'actions/upload-artifact@v4',
-    'MCST-Watchdog-1.22.9-Windows-x64',
+    'MCST-Watchdog-1.22.30-Windows-x64',
     'contents: write',
     'Validate-Release.ps1',
     'MCST-LogicTests.exe',
@@ -930,7 +930,7 @@ foreach ($workflowToken in @(
 
 $portableBuilder = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Tools\Build-PortableRelease.ps1') -Raw
 foreach ($packageToken in @(
-    '1.22.9',
+    '1.22.30',
     'MCST-Watchdog.exe',
     'MCST-TrackerBridge.dll',
     'MCST_Tracker_Bridge_Host.txt',

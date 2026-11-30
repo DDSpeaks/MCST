@@ -1,0 +1,21 @@
+MCST 1.22.2 source validation
+Date: 2026-11-13
+
+Passed: 146 source/package checks, including normal-build button creation,
+production click dispatch, shared guided workflow, status-refresh wiring,
+re-entry guard and nonoverlap bounds at client widths 880..3840.
+Passed: all eight visibility combinations (Update required, monitoring enabled,
+AutoTrading UNKNOWN) using the production visibility policy.
+Passed: retained portable C++17 controlled-learning and bounded-retention tests.
+Passed: the same portable tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+LeakSanitizer disabled because it cannot run under this traced container.
+Compiler: GCC, C++17, -Wall -Wextra -Werror -pedantic -pthread.
+Passed: Bridge C/C++/headers/resources byte-identical to the uploaded 1.22.1.
+Passed: AutoTradingReader, CompatibilityManager, MultiChartsHealthMonitor,
+AppConfig and StatusReport unchanged except Watchdog version strings.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 build.
+NOT RUN: MCST-LogicTests.exe and Tools/Validate-Release.ps1 on Windows.
+NOT RUN: visual button placement, native click/modal flow and live MC16/MC17.
+Windows UI acceptance checklist: Docs/UPGRADE_1.22.2.md.
+This is source-validation evidence, not a successful Windows build claim.

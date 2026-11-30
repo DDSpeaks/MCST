@@ -5,6 +5,7 @@
 #include "../MCST.Shared/LearningSessionPolicy.h"
 #include "../MCST.Shared/MultiChartsProcessPolicy.h"
 #include <limits>
+#include "../MCST.Shared/TrackerValidationPolicy.h"
 #include "../MCST.Shared/ActivityHistory.h"
 #include <atomic>
 #include <iostream>
@@ -48,6 +49,36 @@ namespace
 
 void RunPortablePolicyTests()
 {
+    mcst::TrackerValidationProgress validation;
+    Require(!validation.CanRead(0,1) && !validation.CanCommit(), "Inactive Tracker session accepted");
+    validation.active=true;
+    Require(!validation.CanRead(0,3) && !validation.CanRead(4,1), "Skipped/out-of-range Tracker page accepted");
+    for(std::size_t page=0;page<4;++page) {
+        Require(validation.ReadPassed(page,1,1,false), "Cell stage rejected");
+        Require(validation.ReadPassed(page,2,1,false), "Row stage rejected");
+        Require(!validation.ReadPassed(page,3,1,false), "Partial table advanced session");
+        Require(validation.ReadPassed(page,3,page==0?2:0,true), "Complete table rejected");
+        Require(!validation.Confirm(page,999,true,true), "Wrong observed count accepted");
+        Require(!validation.Confirm(page,validation.rows[page],false,true), "Wrong observed sample accepted");
+        Require(!validation.Confirm(page,validation.rows[page],true,false), "Unchecked comparison accepted");
+        Require(validation.Confirm(page,validation.rows[page],true,true), "Valid comparison rejected");
+        if(page<3)Require(!validation.CanCommit(), "History confirmation was bypassed");
+    }
+    Require(validation.CanCommit(), "Complete non-empty validated session cannot commit");
+    validation.Invalidate();Require(!validation.CanCommit(), "Invalidated session can commit");
+    validation.active=true;validation.rows={};Require(!validation.CanCommit(), "All-empty validation can commit");
+    const std::string escapedInput="tab\tline\nslash\\return\r";
+    std::string decoded;
+    Require(mcst::ValidationUnescape(mcst::ValidationEscape(escapedInput),decoded)&&decoded==escapedInput,
+        "Validation text did not round-trip");
+    Require(!mcst::ValidationUnescape("bad\\x",decoded)&&!mcst::ValidationUnescape("bad\\",decoded),
+        "Malformed validation escapes accepted");
+    std::size_t number=0;
+    Require(mcst::ValidationUnsigned("0",number)&&number==0&&mcst::ValidationUnsigned("4096",number)&&number==4096,
+        "Valid validation number rejected");
+    Require(!mcst::ValidationUnsigned("-1",number)&&!mcst::ValidationUnsigned("1junk",number)&&
+        !mcst::ValidationUnsigned("99999999999",number), "Malformed validation number accepted");
+
     const wchar_t* provisionalOrSupported[] = {
         L"", L"Waiting", L"Checking...", L"UNKNOWN", L"Read unavailable",
         L"Verified", L"Auto-adapted", L"Limited", L"Disabled"

@@ -130,8 +130,8 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
             L"1. AT Start\r\n"
             L"2. Change only the AutoTrading ON/OFF state of one strategy on one chart\r\n"
             L"3. AT Capture\r\n"
-            L"4. Repeat one controlled change and one capture as needed\r\n"
-            L"5. AT Finish\r\n\r\n"
+            L"4. Follow A OFF/ON, B OFF/ON, C OFF/ON in the same instance\r\n"
+            L"5. Capture unchanged control; analysis runs automatically\r\n\r\n"
             L"The blue ? Help button opens these instructions at any time.\r\n\r\n"
             L"If you did not deliberately start a compatibility investigation, leave these controls alone and use the normal Refresh and report controls."
         },
@@ -140,11 +140,11 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
             Topic(
                 L"AT START",
                 L"Create a trustworthy baseline for an AutoTrading compatibility investigation.",
-                L"Starts a new research session, dynamically maps the current Charting.dll candidate objects, and records snapshot 1. Starting again replaces any unfinished session.",
+                L"Starts a new research session, dynamically maps the current Charting.dll candidate objects, and records snapshot 1. The topmost window waits for manual baseline capture.",
                 L"Use when a MultiCharts update has made the AutoTrading count unknown or when a developer has asked for a controlled capture.",
                 L"1. Start every MultiCharts instance that will remain open during the test.\r\n2. Open the chart whose strategy will be used.\r\n3. Confirm the strategy and its current AutoTrading ON/OFF state.\r\n4. Do not change anything yet.",
-                L"Click AT Start once. Wait for the result message before touching MultiCharts.",
-                L"The message says that the research session started and baseline snapshot 1 was captured. The file C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt opens.",
+                L"Click AT Start, enter total ON/OFF counts and press AT Capture for the baseline.",
+                L"The counter shows 1/8 after baseline capture. The file C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt opens.",
                 L"On one chart, change only one strategy's AutoTrading state from ON to OFF or OFF to ON. Wait for it to settle, then press AT Capture.",
                 L"Read the message. Make sure MultiCharts is running and stable. If necessary, press AT Start again to create a clean baseline.",
                 L"Read-only research. It records state but does not click MultiCharts, change AutoTrading, place orders, or write to MultiCharts memory.")
@@ -159,7 +159,7 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
                 L"1. Press AT Start first.\r\n2. On ONE chart, choose ONE strategy.\r\n3. Change only that strategy's AutoTrading state: ON to OFF, or OFF to ON.\r\n4. Do not change strategy settings, charts, workspaces, or the number of running MultiCharts instances.\r\n5. Wait until the new AutoTrading state is stable.",
                 L"Click AT Capture once. Do not double-click and do not make another change while capture is running.",
                 L"A message says that a numbered snapshot was captured. The comparison is appended to C:\\Temp\\MCST-Watchdog\\AutoTradingResearch.txt.",
-                L"For another comparison, change only the same chart's AutoTrading ON/OFF state again, wait, and press AT Capture. Capture both directions (OFF and ON), preferably at least three transitions, then press AT Finish.",
+                L"Follow the next action in the research window. Capture three distinct charts in the same instance and finish with an unchanged control.",
                 L"If there is no active session, press AT Start and repeat the steps. If the MultiCharts process set changed, return all intended instances to a stable state and restart the research session with AT Start.",
                 L"Read-only research. The button does not click MultiCharts, change a strategy, place orders, or write to MultiCharts memory. The user performs the single ON/OFF change.")
         },
@@ -169,13 +169,13 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
                 L"AT FINISH",
                 L"Turn the captured changes into a ranked compatibility report.",
                 L"Ends the active AutoTrading research session, analyzes the baseline and captures, and ranks candidates that followed the controlled changes.",
-                L"Use after AT Start and successful AT Captures in both directions. Start ON and capture OFF, ON, OFF, ON on the same idle chart. Four clean transitions are required for automatic profile saving.",
+                L"Analysis is automatic after eight manual captures. No profile is saved.",
                 L"Stop making changes. Confirm that the latest AT Capture succeeded and that the MultiCharts instances used throughout the session are still running.",
-                L"Click AT Finish once and wait for analysis to complete.",
-                L"A summary message appears. A unique field passing four controlled transitions is saved for this exact DLL build. The research file records the ranking.",
+                L"Capture the eighth snapshot without changing AutoTrading.",
+                L"The report opens and lists matching fields and physical aliases.",
                 L"Send the complete report to the developer. Do not copy a candidate into the compatibility database unless it has been independently verified.",
                 L"If no session is active, begin again with AT Start. If the report has no useful transitions, repeat the investigation using exactly one AutoTrading ON/OFF change before every capture.",
-                L"Analysis never modifies MultiCharts or trading. It can save a uniquely verified compatibility profile to disk.")
+                L"Analysis never modifies MultiCharts or trading. It does not save a compatibility profile.")
         },
         {
             L"Tracker Capture",

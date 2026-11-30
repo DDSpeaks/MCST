@@ -1,0 +1,3 @@
+# Position History candidate evidence
+
+Supplied MC_V147_CATPTTabView_Candidates_23608.txt contains the strongest CATPTTabView candidate at 0x24B00AB0, vtable RVA 0x1E8510. Its +0x78 field at 0x24B00B28 is the readable private pointer 0x3E8A0DC0, distinct from Accounts (+0x58), Open Positions (+0x68) and Logs (+0x80). The existing reader layout names +0x78 as Position History. This is candidate evidence, not proof of page semantics or ABI safety. The new preflight checks page/grid pointers, distinctness, exact grid vtable, getter slot/address and the complete 356-byte function identity; calls remain staged and user comparison is mandatory. No function identity or unrelated offsets were guessed/updated.

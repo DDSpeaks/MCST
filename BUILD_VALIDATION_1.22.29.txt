@@ -1,0 +1,7 @@
+MCST-Watchdog 1.22.29 / Bridge V194
+
+PASSED: 285 source/package checks; portable discovery/retention tests; confirmation UI policy tests; actual TrackerValidation.cpp harness with Win32/transport/clipboard/file-dialog substitutes; Bridge guided session harness. Both component harnesses passed ASan/UBSan (leak detection disabled).
+
+UI tests cover per-page form retention; rejected confirmation retention; exact reference in Confirm payload; all three confirmations enabling Save with empty Positions; Commit request and result; export after save; busy clipboard retry/exhaustion; clipboard memory allocation/set failure; file create/short-write/cancel; separate control rows. Backend tests cover precise row/sample rejection and successful correction, empty Positions commit, 10000-slot sparse full workflow, cancellation and bounds, plus previous protection/persistence cases.
+
+NOT RUN: Windows/MSVC build; actual Windows clipboard/file dialog/UI rendering; native MC. No prebuilt binaries. Win32ValidationMocks are test-only; do not add them to Windows include paths.

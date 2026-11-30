@@ -54,7 +54,12 @@ namespace mcbridge
         CaptureV152CoordinateMapLogs = 47,
         CaptureV152CoordinateMapAll = 48,
         GetStatusReportSnapshot = 49,
-        CapturePositionCurrencyDirectResearch = 50
+        CapturePositionCurrencyDirectResearch = 50,
+        BeginTrackerValidation = 51,
+        ReadTrackerValidationStep = 52,
+        ConfirmTrackerValidationPage = 53,
+        CommitTrackerValidation = 54,
+        EndTrackerValidation = 55
     };
 
     enum class Status : std::uint32_t

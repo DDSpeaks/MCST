@@ -39,6 +39,8 @@ namespace
         bool chartingFound = false;
         bool profileMatched = false;
         bool autoAdapted = false;
+        bool dual = false;
+        bool dualFailed = false;
         int objects = 0;
         int active = 0;
         int readFailures = 0;
@@ -209,8 +211,21 @@ namespace
             return result;
         }
 
-        const CompatibilityProfile profile = ResolveCompatibilityProfile(
-            peTimestamp, static_cast<unsigned long long>(charting->size));
+        const bool dual = peTimestamp == 0x6B033872 && charting->size == 19095552;
+        CompatibilityProfile profile;
+        if (dual)
+        {
+            profile.matched = true;
+            profile.name = L"MC17 dual validation";
+            profile.source = L"Research 0.581 / exact DLL fingerprint";
+            profile.strategyVtableRva = 0xAD2200;
+            profile.autoTradingOffset = 0x13A;
+        }
+        else
+            profile = ResolveCompatibilityProfile(peTimestamp, static_cast<unsigned long long>(charting->size));
+        result.dual = dual;
+        int objectsB = 0, activeB = 0, failuresB = 0;
+        bool scanIncomplete = false;
         result.profileMatched = profile.matched;
         result.autoAdapted = profile.autoAdapted;
         result.compatibilityProfile = profile.name;
@@ -233,7 +248,7 @@ namespace
         {
             MEMORY_BASIC_INFORMATION memory{};
             if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &memory, sizeof(memory)) == 0)
-                break;
+            { scanIncomplete = GetLastError() != ERROR_INVALID_PARAMETER; break; }
 
             const ULONG_PTR base = reinterpret_cast<ULONG_PTR>(memory.BaseAddress);
             const SIZE_T regionSize = memory.RegionSize;
@@ -249,8 +264,9 @@ namespace
                     bytes.resize(requested);
                     SIZE_T received = 0;
                     if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(base + offset), bytes.data(), requested, &received) ||
-                        received < sizeof(ULONG_PTR))
+                        received < sizeof(ULONG_PTR) || (dual && received != requested))
                     {
+                        if (dual) scanIncomplete = true;
                         continue;
                     }
 
@@ -258,24 +274,24 @@ namespace
                     {
                         ULONG_PTR value = 0;
                         std::memcpy(&value, bytes.data() + index, sizeof(value));
-                        if (value != wantedVtable)
+                        const bool methodB = dual && value == charting->base + 0xBE01B8;
+                        if (value != wantedVtable && !methodB)
                             continue;
 
                         const ULONG_PTR objectBase = base + offset + index;
                         unsigned char state = 0xFF;
                         SIZE_T stateBytes = 0;
                         if (ReadProcessMemory(process,
-                            reinterpret_cast<LPCVOID>(objectBase + profile.autoTradingOffset),
+                            reinterpret_cast<LPCVOID>(objectBase + (methodB ? 0x18 : profile.autoTradingOffset)),
                             &state, sizeof(state), &stateBytes) &&
                             stateBytes == sizeof(state) && state <= 1)
                         {
-                            ++result.objects;
-                            if (state == 1)
-                                ++result.active;
+                            if (methodB) { ++objectsB; if (state == 1) ++activeB; }
+                            else { ++result.objects; if (state == 1) ++result.active; }
                         }
                         else
                         {
-                            ++result.readFailures;
+                            if (methodB) ++failuresB; else ++result.readFailures;
                         }
                     }
                 }
@@ -288,6 +304,20 @@ namespace
         }
 
         CloseHandle(process);
+        if (dual)
+        {
+            result.dualFailed = scanIncomplete || result.readFailures != 0 || failuresB != 0 ||
+                result.objects != objectsB || result.active != activeB;
+            std::wostringstream detail;
+            detail << L"PID " << processId << L" A=" << result.active << L"/" << result.objects
+                   << L" B=" << activeB << L"/" << objectsB
+                   << L" errors=" << result.readFailures << L"/" << failuresB;
+            if (scanIncomplete) detail << L" incomplete scan";
+            if (result.dualFailed) detail << L" MISMATCH/UNKNOWN";
+            result.compatibilityDiagnostic = detail.str();
+            result.readFailures += failuresB;
+            if (result.dualFailed) { result.objects = 0; result.active = 0; }
+        }
         if (profile.autoAdapted)
         {
             if (!mcst::IsAutomaticAutoTradingProfileStructurallyValid(
@@ -319,11 +349,17 @@ namespace
 
         bool chartingFound = false;
         bool anyProfileMatched = false;
+        bool dualSeen = false, dualFailed = false, unmatchedCharting = false;
+        std::wstring dualDetails;
         std::wstring compatibilityFailure;
         for (DWORD processId : processIds)
         {
             const StrategyObjectCount count = CountStrategyObjects(processId);
             chartingFound = chartingFound || count.chartingFound;
+            dualSeen = dualSeen || count.dual;
+            dualFailed = dualFailed || count.dualFailed;
+            unmatchedCharting = unmatchedCharting || (count.chartingFound && !count.profileMatched);
+            if (count.dual) dualDetails += L"; " + count.compatibilityDiagnostic;
             anyProfileMatched = anyProfileMatched || count.profileMatched;
             result.autoAdapted = result.autoAdapted || (count.profileMatched && count.autoAdapted);
             result.strategyObjectsFound += count.objects;
@@ -338,7 +374,10 @@ namespace
                 compatibilityFailure = count.compatibilityDiagnostic;
         }
 
-        result.succeeded = chartingFound && anyProfileMatched && result.strategyObjectsFound > 0;
+        result.succeeded = chartingFound && anyProfileMatched && result.strategyObjectsFound > 0 &&
+            !(dualSeen && (dualFailed || unmatchedCharting));
+        if (dualSeen && !result.succeeded) { result.activeStrategies = 0; result.strategyObjectsFound = 0; }
+        result.dualValidation = dualSeen;
         if (result.succeeded)
             result.lastSuccessfulRead = result.lastAttempt;
         std::wostringstream diagnostic;
@@ -356,7 +395,7 @@ namespace
             diagnostic << L". The selected compatibility profile found no charts.";
         if (!result.compatibilityProfile.empty())
             diagnostic << L". Profile: " << result.compatibilityProfile;
-        result.diagnostic = diagnostic.str();
+        result.diagnostic = diagnostic.str() + dualDetails;
         return result;
     }
 }
@@ -384,6 +423,12 @@ AutoTradingReadResult ReadAutoTradingStatus(int cacheMinutes, bool forceRefresh)
     AutoTradingReadResult current = ReadNow();
     {
         std::lock_guard<std::mutex> lock(g_cacheMutex);
+        current.changed = !g_haveCachedResult || current.succeeded != g_cachedResult.succeeded ||
+            current.activeStrategies != g_cachedResult.activeStrategies ||
+            current.strategyObjectsFound != g_cachedResult.strategyObjectsFound ||
+            current.diagnostic != g_cachedResult.diagnostic;
+        if (!current.succeeded && g_haveCachedResult)
+            current.lastSuccessfulRead = g_cachedResult.lastSuccessfulRead;
         g_cachedResult = current;
         g_lastAttempt = now;
         g_haveCachedResult = true;
@@ -2019,7 +2064,7 @@ bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstri
     return true;
 }
 
-bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic)
+bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic, bool guided)
 {
     std::lock_guard<std::mutex> lock(g_researchMutex);
     if (!g_researchActive || g_researchSnapshots.empty())
@@ -2070,7 +2115,7 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
     return true;
 }
 
-bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic)
+bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic, bool guided, unsigned baselineOn, unsigned baselineOff)
 {
     std::lock_guard<std::mutex> lock(g_researchMutex);
     if (!g_researchActive || g_researchSnapshots.empty())
@@ -2525,17 +2570,18 @@ bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstri
         diagnostic = L"Could not create research history file: " + historyPath;
         return false;
     }
-    out << L"MCST-Watchdog AutoTrading Dynamic Research Session 0.579\n"
+    out << L"MCST-Watchdog AutoTrading Dynamic Research Session 0.581\n"
         << L"=========================================================\n\n"
         << L"Passive research only: no clicks, no input and no writes to MultiCharts memory.\n"
         << L"This scanner discovers the current Charting.dll layout instead of relying on MC16 addresses.\n"
         << L"Existing verified MC16 production compatibility remains unchanged.\n"
         << L"After each single chart AutoTrading ON/OFF change, press AT Capture.\n"
-        << L"For best confidence, toggle the same chart OFF, ON, OFF and ON without changing workspaces.\n"
+        << L"Guided mode: baseline, A OFF/ON, B OFF/ON, C OFF/ON, then unchanged control.\n"
         << L"If multiple fields pass, this report identifies the exact process and object address for each field.\n"
-        << L"For a second chart, save this report, start a NEW session, and repeat on that chart only.\n"
+        << L"Guided mode uses three distinct charts in one instance; manual captures only.\n"
         << L"Do not use a research candidate as a production profile until a unique field is confirmed.\n"
-        << L"AT Finish ranks RVA/offset pairs that followed every controlled change.\n";
+        << L"Analysis runs after eight manual captures.\n";
+    out << L"\nCapture reason: Baseline\n";
     AppendDynamicResearchSnapshot(out, first, 1);
     out.close();
 
@@ -2545,7 +2591,7 @@ bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstri
     return true;
 }
 
-bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic)
+bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic, bool guided)
 {
     std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
     if (!g_dynamicResearchActive || g_dynamicResearchSnapshots.empty())
@@ -2554,7 +2600,7 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         return false;
     }
 
-    if (g_dynamicResearchSnapshots.size() >= kMaximumResearchSnapshots)
+    if (g_dynamicResearchSnapshots.size() >= (guided ? 8u : kMaximumResearchSnapshots))
     {
         diagnostic = L"The nine-snapshot limit has been reached. Finish or restart learning.";
         return false;
@@ -2581,7 +2627,7 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
     }
 
     const auto changes = CompareDynamicResearchSnapshots(g_dynamicResearchSnapshots.back(), snapshot);
-    if (changes.empty())
+    if (changes.empty() && !guided)
     {
         diagnostic = L"No candidate boolean state change detected. Automatic discovery remains active and is waiting for a real AutoTrading transition.";
         return true;
@@ -2595,17 +2641,20 @@ bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::ws
         return false;
     }
     const SIZE_T number = g_dynamicResearchSnapshots.size() + 1;
+    static const wchar_t* reasons[] = {L"Baseline",L"A OFF",L"A ON",L"B OFF",L"B ON",L"C OFF",L"C ON",L"Unchanged control"};
+    if (guided && number <= 8) out << L"\nCapture reason: " << reasons[number-1] << L"\n";
     AppendDynamicResearchSnapshot(out, snapshot, number);
     AppendDynamicResearchChanges(out, g_dynamicResearchSnapshots.back(), snapshot, number - 1, number);
     out.close();
     g_dynamicResearchSnapshots.push_back(std::move(snapshot));
 
+    if (guided) { diagnostic = L"Manual snapshot " + std::to_wstring(number) + L"/8 captured."; return true; }
     diagnostic = L"Meaningful AutoTrading state transition captured automatically. Snapshot " + std::to_wstring(number)
         + L" of " + std::to_wstring(kMaximumResearchSnapshots) + L". The observer continues without manual capture.";
     return true;
 }
 
-bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic)
+bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic, bool guided, unsigned baselineOn, unsigned baselineOff)
 {
     std::lock_guard<std::mutex> lock(g_dynamicResearchMutex);
     if (!g_dynamicResearchActive || g_dynamicResearchSnapshots.empty())
@@ -2620,6 +2669,105 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
     {
         diagnostic = L"Could not append the research summary: " + historyPath;
         return false;
+    }
+
+    if (guided)
+    {
+        if (g_dynamicResearchSnapshots.size() != 8)
+        {
+            diagnostic = L"Guided research requires exactly eight snapshots.";
+            return false;
+        }
+        using Address = std::pair<DWORD, ULONG_PTR>;
+        using Values = std::map<Address, int>;
+        std::map<std::vector<Address>, DynamicResearchKey> physicalFields;
+        SIZE_T matches = 0;
+        out << L"\nGUIDED THREE-CHART ANALYSIS (baseline " << baselineOn << L" ON / " << baselineOff << L" OFF)\n";
+        const unsigned total = baselineOn + baselineOff;
+        const auto& baseline = g_dynamicResearchSnapshots.front();
+        std::map<DynamicResearchKey, DynamicResearchTransition> firstChanges = CompareDynamicResearchSnapshots(baseline, g_dynamicResearchSnapshots[1]);
+        for (const auto& entry : firstChanges)
+        {
+            const auto key = entry.first;
+            std::vector<Values> history;
+            for (const auto& snap : g_dynamicResearchSnapshots)
+            {
+                Values values;
+                for (const auto& process : snap.processes)
+                {
+                    const auto* candidate = FindDynamicCandidate(process, key.rva);
+                    if (!candidate) continue;
+                    for (const auto& object : candidate->objects)
+                    {
+                        const int value = ReadDynamicResearchCandidateValue(snap, process.processId, key.rva, object.address, key.offset);
+                        values[{process.processId, object.address + key.offset}] = value;
+                    }
+                }
+                history.push_back(std::move(values));
+            }
+            if (history.front().size() != total) {
+                if (history.front().size() == 59) out << L"59-object candidate (outside configured total): RVA=" << HexValue(key.rva) << L" offset=" << HexValue(key.offset) << L"\n";
+                continue;
+            }
+            int ones = 0;
+            for (const auto& v : history.front()) if (v.second == 1) ++ones;
+            const int on = baselineOn == baselineOff ? -1 : ones == static_cast<int>(baselineOn) ? 1 : ones == static_cast<int>(baselineOff) ? 0 : -1;
+            bool valid = on >= 0;
+            std::vector<Address> toggles, addresses;
+            out << L"RVA=" << HexValue(key.rva) << L" offset=" << HexValue(key.offset) << L" ON-value=" << on << L"\n";
+            for (SIZE_T i = 0; i < history.size(); ++i)
+            {
+                int zero = 0, one = 0, unknown = 0;
+                std::map<DWORD, std::vector<int>> counts;
+                for (const auto& v : history[i])
+                {
+                    auto& c = counts[v.first.first]; c.resize(3);
+                    if (v.second == 0) { ++zero; ++c[0]; }
+                    else if (v.second == 1) { ++one; ++c[1]; }
+                    else { ++unknown; ++c[2]; }
+                }
+                out << L"  S" << i+1 << L" zero=" << zero << L" one=" << one << L" unknown=" << unknown;
+                for (const auto& c : counts) out << L" PID=" << c.first << L":" << c.second[0] << L"/" << c.second[1] << L"/" << c.second[2];
+                out << L"\n";
+                const int expected = (i == 1 || i == 3 || i == 5) ? static_cast<int>(baselineOn)-1 : static_cast<int>(baselineOn);
+                if (unknown || zero+one != static_cast<int>(total) || (on == 1 ? one : zero) != expected) valid = false;
+                if (!i) continue;
+                std::vector<Address> changed;
+                for (const auto& v : history[i-1])
+                {
+                    auto found = history[i].find(v.first);
+                    if (found == history[i].end()) { valid = false; continue; }
+                    if (found->second != v.second) changed.push_back(v.first);
+                }
+                if (changed.size() != (i == 7 ? 0u : 1u)) valid = false;
+                if (changed.size() == 1 && i < 7) toggles.push_back(changed.front());
+            }
+            if (toggles.size() != 6) valid = false;
+            else if (toggles[0] != toggles[1] || toggles[2] != toggles[3] || toggles[4] != toggles[5] ||
+                toggles[0] == toggles[2] || toggles[0] == toggles[4] || toggles[2] == toggles[4] ||
+                toggles[0].first != toggles[2].first || toggles[0].first != toggles[4].first) valid = false;
+            for (const auto& v : history.front()) addresses.push_back(v.first);
+            for (const auto& a : toggles)
+            {
+                out << L"  Changed PID=" << a.first << L" field=" << HexValue(a.second) << L" object=" << HexValue(a.second-key.offset) << L" values=";
+                for (const auto& h : history) { auto f=h.find(a); out << (f==h.end() ? -1 : f->second) << L" "; }
+                out << L"\n";
+            }
+            if (valid)
+            {
+                ++matches;
+                const auto result = physicalFields.emplace(addresses, key);
+                out << (result.second ? L"  PASS - distinct physical field\n" : L"  PASS - physical alias\n");
+            }
+            else out << L"  FAIL\n";
+        }
+        out << L"Matching RVA/offset pairs: " << matches << L"\nDistinct physical fields: " << physicalFields.size() << L"\nNo production profile changed.\n";
+        diagnostic = L"Guided research complete. Matching pairs: " + std::to_wstring(matches) + L"; distinct physical fields: " + std::to_wstring(physicalFields.size()) + L". No production profile changed.";
+        out.flush();
+        if (!out) { diagnostic = L"Could not write guided report."; return false; }
+        g_dynamicResearchActive = false;
+        g_dynamicResearchSnapshots.clear();
+        return true;
     }
 
     const int transitions = static_cast<int>(g_dynamicResearchSnapshots.size() - 1);

@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.28 / Bridge V193
+
+PASSED: 276 source/package checks; portable policy tests; guided Tracker component harness with mocked Win32/MC. Full 3-page 10000-slot sparse-table commit, last-slot retention, timed UI chunk yielding, aggregate escaped payload overflow, total page timeout, disconnect, prior ABI rejection/guard/profile tests. Same harness passed ASan/UBSan (leak detection disabled).
+
+NOT RUN: Windows/MSVC build, actual MC calls/UI checks. No prebuilt binaries. Normal monitor/AutoTrading implementation unchanged except version text.

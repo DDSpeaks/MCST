@@ -1,12 +1,12 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.9'
-$CommitMessage = 'Release v1.22.9: MultiCharts 16 and 17 AutoTrading support'
+$ReleaseTag = 'v1.22.30'
+$CommitMessage = 'Release v1.22.30: Guided Tracker validation'
 
 function Assert-ExitCode {
     param(

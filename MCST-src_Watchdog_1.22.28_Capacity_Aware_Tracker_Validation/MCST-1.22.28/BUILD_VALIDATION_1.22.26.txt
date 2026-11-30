@@ -1,0 +1,48 @@
+MCST-Watchdog 1.22.26 / Tracker Bridge V191 source validation
+Date: 2026-11-29
+
+PASSED: 264 source/package checks. These include all project-reference GUID
+structure/target checks, protocol routing, wizard wiring, selected-PID binding,
+Tracker UI-thread dispatch, staged comparisons, full-read/commit gates, current
+getter identity, cancellation connection checks and release version alignment.
+
+PASSED: GCC C++17 portable policy tests with -Wall -Wextra -Werror -pedantic -pthread.
+New policy cases cover step ordering, incomplete tables, wrong row/sample inputs,
+unconfirmed pages, inactive/all-empty sessions, strict text escaping and counts.
+Existing AutoTrading/controlled-learning, resource budget and retention cases pass.
+
+PASSED: GuidedTrackerSessionHarness.cpp compiles and executes the ACTUAL new
+Bridge session .inl against MOCK Win32 scheduling, MC memory/calls and INI storage.
+Cases include successful full session and profile commit; unsupported build and
+changed getter; skipped stages; all-empty tables; call/guard/truncation errors;
+wrong UI thread/window linkage; changing capacity; cancellation/client disconnect;
+failed INI write; preservation of conflicting enabled profiles.
+This harness is not a Windows, real UI, real DLL or ABI integration test.
+
+PASSED: both portable test executables with AddressSanitizer + UBSan.
+LeakSanitizer disabled because unsupported under this traced container.
+PASSED: new wizard and changed pipe client C++ syntax checked with strict GCC
+warnings against local DECLARATION STUBS of Win32 APIs. This is not compilation
+against the Windows SDK and does not replace an MSVC build.
+PASSED: compiled 356-byte getter literal SHA256 matches supplied loaded-image
+code: fc9d62dd7e876f16af7d474b97a407a9a133a7099f6ea4027439ea245b257115.
+
+PASSED regression comparison to 1.22.25 (version strings excepted):
+AutoTradingReader.cpp, ControlledLearning.h, LearningSessionPolicy.h,
+LearningResourceBudget.h, CompatibilityManager.cpp, TradingPerformance.cpp,
+MultiChartsHealthMonitor.cpp, BrokerMonitor.cpp and LogAlertEngine.cpp unchanged.
+Normal legacy Tracker readers remain; approved validated-current profiles now
+use the UI-thread read path too. New test calls require an explicit guided test
+session and exact current-build identity. No automatic research dumps are added.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 rebuild.
+NOT RUN: Windows MCST-LogicTests.exe or Tools/Validate-Release.ps1.
+NOT RUN: actual MC17 private getter calls, native UI rendering/cancellation,
+manual screen comparison, real INI persistence or restart/profile reuse.
+
+Recipe is specific to ATOnPTracker 0x6B0349D7 / 3354624. The user explicitly
+provided a no-live-trading test environment, so the new wizard does not require
+an offline VM. Real private-call side effects are not statically proven; a call
+may still hang/crash MC. User comparison is manual, not automatic UI verification.
+See PAIVITYS_1.22.26_FI.md and Docs/UPGRADE_1.22.26.md for installation and acceptance.
+No EXE/DLL binaries are included. This is source/portable test evidence only.

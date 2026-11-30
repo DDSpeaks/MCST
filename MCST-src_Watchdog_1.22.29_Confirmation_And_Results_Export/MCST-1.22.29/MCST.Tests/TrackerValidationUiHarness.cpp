@@ -1,0 +1,83 @@
+// Linux-only component harness of the actual UI implementation. Win32 and transport are mocked.
+#include "../MCST.Watchdog/TrackerValidation.cpp"
+#include <iostream>
+#include <stdexcept>
+std::string lastRequest;
+mcbridge::Command lastCommand=mcbridge::Command::Ping;
+MCBridgeClient::~MCBridgeClient()=default;
+void MCBridgeClient::Disconnect(){}
+bool MCBridgeClient::ConnectToProcess(DWORD,DWORD,std::wstring&){return false;}
+bool MCBridgeClient::Request(mcbridge::Command command,const std::string& request,mcbridge::Status&,std::string&,std::wstring&){lastCommand=command;lastRequest=request;return false;}
+int main(){
+ const auto check=[](bool ok,const char* why){if(!ok)throw std::runtime_error(why);};
+ MockWindow window;State s;window.user=reinterpret_cast<LONG_PTR>(&s);
+ Proc(&window,WM_CREATE,0,0);s.connected=true;
+ check(!GetDlgItem(&window,kSave)->enabled,"Save initially enabled");
+ for(unsigned page=0;page<3;++page){
+  const std::string rows=page==1?"0":"2";
+  s.phase[page]=3;
+  Completion c;c.transport=true;c.status=mcbridge::Status::Ok;c.command=mcbridge::Command::ReadTrackerValidationStep;
+  c.payload="MCST_TRACKER_VALIDATION_V1\nPID\t123\nBRIDGE\t194\nACTIVE\t1\nMESSAGE\tfull read\nPHASES";
+  for(auto phase:s.phase)c.payload+="\t"+std::to_string(phase);
+  c.payload+="\nPAGE\t"+std::to_string(page)+"\nROWS\t"+rows+"\nCOMPLETE\t1\nSAMPLE\t"+(page==1?"":"sample\\twith\\ncontrols")+"\nEND\n";
+  Apply(&window,s,c);
+  check(s.comparisons[page].fullRead,"Apply lost full read evidence");
+  check(GetDlgItem(&window,kReason)->text.find(L"returned "+std::wstring(rows.begin(),rows.end()))!=std::wstring::npos,"Expected row count not visible");
+  SetDlgItemTextW(&window,kRows,std::wstring(rows.begin(),rows.end()).c_str());
+  SendDlgItemMessageW(&window,kCompared,BM_SETCHECK,BST_CHECKED,0);RememberForm(&window,s);
+  // Switch away and back using the actual event handler; retain count and checkbox.
+  SendDlgItemMessageW(&window,kPage,CB_SETCURSEL,(page+1)%3,0);
+  Proc(&window,WM_COMMAND,static_cast<WPARAM>(kPage)|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
+  SendDlgItemMessageW(&window,kPage,CB_SETCURSEL,page,0);
+  Proc(&window,WM_COMMAND,static_cast<WPARAM>(kPage)|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
+  check(Utf8(Text(&window,kRows))==rows&&s.comparisons[page].compared,"Switching page erased form");
+  check(mcst::TrackerConfirmProblem(s.phase[page],s.comparisons[page]).empty(),"Correct form rejected");
+  if(page==0) {
+   Proc(&window,WM_COMMAND,kConfirm,0);if(s.worker.joinable())s.worker.join();s.busy=false;
+   check(lastCommand==mcbridge::Command::ConfirmTrackerValidationPage&&lastRequest=="0\t2\tALL_CELLS_COMPARED\tsample\\twith\\ncontrols","Confirm event did not send exact stored reference");
+  }
+  // A backend rejection must not erase the user's count or comparison.
+  c.command=mcbridge::Command::ConfirmTrackerValidationPage;c.status=mcbridge::Status::ExtractorCallFailed;
+  c.payload="MCST_TRACKER_VALIDATION_V1\nPID\t123\nACTIVE\t1\nMESSAGE\trow count mismatch\nPHASES";
+  for(auto phase:s.phase)c.payload+="\t"+std::to_string(phase);
+  c.payload+="\nEND\n";Apply(&window,s,c);
+  check(s.comparisons[page].observedRows==rows&&s.comparisons[page].compared,"Rejected Confirm erased form");
+  c.status=mcbridge::Status::Ok;s.phase[page]=4;
+  c.payload="MCST_TRACKER_VALIDATION_V1\nACTIVE\t1\nMESSAGE\tPage CONFIRMED\nPHASES";
+  for(auto phase:s.phase)c.payload+="\t"+std::to_string(phase);
+  c.payload+="\nEND\n";Apply(&window,s,c);
+ }
+ check(GetDlgItem(&window,kSave)->enabled,"Three confirmed pages including empty Positions did not enable Save");
+ Layout(&window);
+ check(GetDlgItem(&window,kExport)->y>GetDlgItem(&window,kConfirm)->y,"Export overlaps Confirm row");
+ s.pendingCopy=Report(&window,s);s.copyAttempts=0;mockClipboardBusy=2;
+ check(!TryCopy(&window,s)&&!TryCopy(&window,s)&&TryCopy(&window,s),"Clipboard retry failed");
+ check(mockClipboard.find(L"SESSION HISTORY")!=std::wstring::npos,"Clipboard omitted report");
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Results copied")!=std::wstring::npos,"Missing copy success feedback");
+ s.pendingCopy=Report(&window,s);s.copyAttempts=0;mockClipboardBusy=100;
+ for(unsigned i=0;i<8;++i)TryCopy(&window,s);
+ check(s.pendingCopy.empty()&&GetDlgItem(&window,kFeedback)->text.find(L"Copy failed")!=std::wstring::npos,"Busy clipboard failed silently");
+ mockClipboardBusy=0;mockClipboardSetFail=true;s.pendingCopy=Report(&window,s);s.copyAttempts=0;TryCopy(&window,s);
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Copy failed")!=std::wstring::npos,"SetClipboardData failure hidden");
+ mockGlobalAllocFail=true;mockClipboardSetFail=false;s.pendingCopy=Report(&window,s);s.copyAttempts=0;TryCopy(&window,s);
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Copy failed")!=std::wstring::npos,"Allocation failure hidden");mockGlobalAllocFail=false;
+ mockFileCreateFail=true;SaveResults(&window,s);
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Cannot create results file")!=std::wstring::npos,"Create file failure hidden");mockFileCreateFail=false;
+ SaveResults(&window,s);
+ check(mockFile.substr(0,3)=="\xEF\xBB\xBF"&&mockFile.find("CONFIRMED")!=std::string::npos,"Results file omitted confirmation state");
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Results saved:")!=std::wstring::npos,"Missing file success feedback");
+ mockFilePartial=true;SaveResults(&window,s);
+ check(GetDlgItem(&window,kFeedback)->text.find(L"failed or incomplete")!=std::wstring::npos,"Partial file reported as saved");
+ mockDialog=false;SaveResults(&window,s);
+ check(GetDlgItem(&window,kFeedback)->text.find(L"Save cancelled")!=std::wstring::npos,"Cancelled file dialog reported success");
+ Proc(&window,WM_COMMAND,kSave,0);if(s.worker.joinable())s.worker.join();s.busy=false;
+ check(lastCommand==mcbridge::Command::CommitTrackerValidation&&lastRequest=="SAVE_CONFIRMED_PROFILE","Save event did not send Commit");
+ Completion saved;saved.transport=true;saved.status=mcbridge::Status::Ok;saved.command=mcbridge::Command::CommitTrackerValidation;
+ saved.payload="MCST_TRACKER_VALIDATION_V1\nACTIVE\t0\nMESSAGE\tPROFILE_SAVED: mock-path\nPHASES\t4\t4\t4\nEND\n";
+ Apply(&window,s,saved);
+ check(s.saved&&!GetDlgItem(&window,kSave)->enabled&&GetDlgItem(&window,kReason)->text.find(L"PROFILE SAVED")!=std::wstring::npos,"Commit success not retained or repeat enabled");
+ mockClipboardSetFail=false;s.pendingCopy=Report(&window,s);s.copyAttempts=0;TryCopy(&window,s);
+ check(mockClipboard.find(L"PROFILE_SAVED")!=std::wstring::npos,"Copy after profile save lost result");
+ if(mockClipboardMemory)GlobalFree(mockClipboardMemory);
+ std::cout<<"Actual Tracker UI component tests passed (Win32/clipboard/file dialogs mocked).\n";
+}

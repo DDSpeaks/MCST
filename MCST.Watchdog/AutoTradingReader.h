@@ -8,6 +8,8 @@ struct AutoTradingReadResult
 {
     bool succeeded = false;
     bool fromCache = false;
+    bool dualValidation = false;
+    bool changed = true;
     bool autoAdapted = false;
     int activeStrategies = 0;
     int strategyObjectsFound = 0;
@@ -52,8 +54,8 @@ bool WriteAutoTradingCandidateMonitor(const std::wstring& reportPath, std::wstri
 // transitions is stored under the exact DLL fingerprint. Empty historyPath keeps
 // the session entirely in memory. Ambiguous sessions never change profiles.
 bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
-bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic);
-bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
+bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic, bool guided = false);
+bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic, bool guided = false, unsigned baselineOn = 57, unsigned baselineOff = 2);
 // Number of meaningful snapshots currently retained by the active research session.
 std::size_t GetAutoTradingResearchSnapshotCount();
 bool IsAutoTradingResearchSessionActive();

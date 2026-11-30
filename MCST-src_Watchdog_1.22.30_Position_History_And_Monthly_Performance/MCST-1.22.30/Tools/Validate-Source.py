@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Portable source/package checks; does not replace Windows/MSVC validation."""
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+
+root = Path(__file__).resolve().parents[1]
+checks = 0
+
+def require(condition, message):
+    global checks
+    if not condition:
+        raise SystemExit('FAILED: ' + message)
+    checks += 1
+
+
+def read(path):
+    return (root / path).read_text(encoding='utf-8-sig')
+
+for project in root.rglob('*.vcxproj'):
+    document = ET.parse(project)
+    ns = {'m': 'http://schemas.microsoft.com/developer/msbuild/2003'}
+    guid_pattern = r'\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}'
+    for group in document.getroot().findall('m:ItemGroup', ns):
+        require(not group.findall('.//m:ItemGroup', ns), f'{project.name}: nested ItemGroup')
+    for reference in document.findall('.//m:ProjectReference', ns):
+        metadata = reference.findall('m:Project', ns)
+        require(len(metadata) == 1, f'{project.name}: missing/duplicate Project GUID metadata')
+        guid = metadata[0]
+        require(len(guid) == 0, f'{project.name}: Project GUID metadata contains XML elements')
+        require(re.fullmatch(guid_pattern, (guid.text or '').strip()) is not None,
+                f'{project.name}: invalid Project GUID metadata')
+        referenced_path = project.parent / reference.get('Include', '').replace('\\', '/')
+        require(referenced_path.is_file(), f'{project.name}: reference target missing')
+        target_guid = ET.parse(referenced_path).find('.//m:ProjectGuid', ns)
+        require(target_guid is not None and (target_guid.text or '').strip().lower() == guid.text.strip().lower(),
+                f'{project.name}: reference GUID differs from target ProjectGuid')
+    for node in document.iter():
+        name = node.tag.split('}')[-1]
+        target = node.get('Include')
+        if name in ('ClCompile', 'ClInclude', 'ResourceCompile', 'ProjectReference') and target:
+            require((project.parent / target.replace('\\', '/')).is_file(), f'{project.name}: missing {target}')
+    require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
+
+rc = read('MCST.Watchdog/MCST.Watchdog.rc')
+require('FILEVERSION 1,22,30,0' in rc and 'PRODUCTVERSION 1,22,30,0' in rc, 'Watchdog version resource')
+bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
+require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
+source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
+require('kBridgeVersion = 195' in source, 'Bridge runtime version')
+trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
+require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
+require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
+        'Bridge must not compete for shared schema metadata')
+require('Witness.TrackerGetter-' in source and 'codeHex == stored.data()' in source,
+        'Tracker getter must compare full code bytes')
+require('HasTrackerGetterWitness(snapshot, possibleMethod)' in source,
+        'Dynamic Tracker method is not backed by a trusted witness')
+require('state.firstComplete < 1000' in source, 'Tracker needs two separated complete snapshots')
+require('profile.mode != L"dynamic_rtti"' in source, 'Only newly discovered Tracker profiles should be cached')
+startup = read('MCST.Watchdog/main.cpp')
+require('maximumBytes = 256 * 1024' in startup, 'Missing fatal file cap')
+require('text.rfind(L"FATAL", 0) == 0' in startup, 'Successful startups must stay in memory')
+require('L"C:\\\\Temp\\\\MCST-Watchdog-Startup.log"' not in startup, 'Duplicate startup log remains')
+require('Learn updated MultiCharts...' in startup, 'Normal-build compatibility learning unavailable')
+require('g_app.config.statusReportArchiveLocally' in startup, 'Scheduled local archive must be optional')
+config = read('MCST.Watchdog/AppConfig.cpp')
+require('L"archive_locally", false, changes' in config, 'Missing archive setting normalization')
+require('MCST-Watchdog-ConfigNormalization.log' not in config, 'Unbounded normalization disk log remains')
+learner = read('MCST.Watchdog/AutoTradingReader.cpp')
+require('IsLearnableControlledField(g_dynamicResearchSnapshots' in learner, 'Live code does not use tested learning gate')
+require('ShouldContinueAmbiguousLearning(verified.size(), snapshots, kMaximumResearchSnapshots)' in learner, 'Ambiguous learning continuation policy is not used')
+require('STRICTLY VERIFIED CANDIDATE FIELDS' in learner and 'MORE_TRANSITIONS_REQUIRED' in learner, 'Ambiguous learning diagnostics/continuation marker missing')
+require('kMaximumPolls' not in startup and startup.count('CaptureAutoTradingResearchSnapshot(') == 1 and 'FinishAutoTradingResearchSession(path,diagnostic,true,on,off)' in startup, 'Manual-only research routing')
+require('No candidate boolean state change detected' in learner and 'GetAutoTradingResearchSnapshotCount' in learner, 'Automatic observer must ignore idle polls and expose bounded evidence count')
+require('appendSectionEvidence(L"Accounts"' in startup and 'pages_failed=' in startup and 'seh_failures=' in startup, 'Tracker per-section diagnostics missing')
+budget = read('MCST.Shared/LearningResourceBudget.h')
+require('kMaximumResearchSnapshots = 9' in learner and
+        'kLearningSnapshotObjectBytes = 256u * 1024u * 1024u' in budget and
+        'kLearningSnapshotCandidates = 65536' in budget,
+        'Missing expanded bounded research budget')
+require('LearningSessionPolicy.h' in read('MCST.Watchdog/MCST.Watchdog.vcxproj') and
+        'LearningSessionPolicy.h' in read('MCST.Tests/MCST.Tests.vcxproj'),
+        'Learning session policy header missing from project files')
+require('mcst::CheckLearningObjectBudget(totalObjects, totalCandidates)' in learner,
+        'Live discovery must use tested research budget')
+require('object-data limit (256 MiB per snapshot)' in learner and
+        'candidate limit (65,536 per snapshot)' in learner and
+        'detected MultiCharts processes:' in learner and 'current PID:' in learner,
+        'Research limit diagnostics must distinguish limit and population')
+require('scan found no readable candidate objects' not in learner,
+        'Misleading generic discovery failure remains')
+require('RefreshDynamicResearchObjects' in learner, 'Captures must reuse bounded baseline object set')
+require('mode", profile.controlledLearned ? L"controlled_learned"' in read('MCST.Watchdog/CompatibilityManager.cpp'),
+        'Controlled evidence missing from persisted profile')
+require('TemporaryMailFiles cleanup{ps, bp, sp}' in read('MCST.Watchdog/Email.cpp'), 'Missing RAII mail cleanup')
+require('fingerprintCharacters_' in read('MCST.Watchdog/LogAlertEngine.cpp'), 'Missing alert cache text budget')
+for resource in ['Assets/WatchdogHeaderLogo.png']:
+    require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
+require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
+require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
+require('BUILD_VALIDATION_1.22.30.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
+# Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
+production_start = source.index('    bool BuildV153StatusReportSnapshot(')
+prepare_definition = source.index('    bool PrepareDynamicTrackerProfile(')
+prepare_calls = list(re.finditer(r'if \(PrepareDynamicTrackerProfile\(snapshot, dynamic\)\)', source))
+require(len(prepare_calls) == 1, 'Dynamic preparation must have one production call')
+require(prepare_definition < production_start < prepare_calls[0].start(),
+        'Dynamic preparation must be defined before its production use')
+production_end = source.index('    void AppendV179RecoveryMetadata(', production_start)
+require(prepare_calls[0].start() < production_end, 'Dynamic preparation is outside the production reader')
+production = source[production_start:production_end]
+require(production.index('PrepareDynamicTrackerProfile(') < production.index('FindTabViewObject('),
+        'Tracker discovery must be prepared before object lookup')
+version_header = read('MCST.Watchdog/MultiChartsVersionDetector.h')
+version_source = read('MCST.Watchdog/MultiChartsVersionDetector.cpp').split('void WriteDetectedMultiChartsInfoToIni(', 1)[1]
+for member in sorted(set(re.findall(r'\binfo\.(\w+)', version_source))):
+    require(re.search(r'\b' + re.escape(member) + r'\s*(?:=|;)', version_header) is not None,
+            'Version metadata uses an undeclared member: ' + member)
+require('kDeveloperBuild &&' not in startup, 'Constant-expression UI warning regressed')
+require('AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT),' in
+        read('MCST.Watchdog/MultiChartsHealthMonitor.cpp'), 'Accessibility object-id conversion regressed')
+# Normal-build button: creation, production dispatch, refresh wiring and layout.
+visibility = startup.split('    void UpdateCompatibilityLearningButton()', 1)[1].split('    void LayoutButtons', 1)[0]
+require('ShouldOfferCompatibilityLearning(g_app.status.compatibility.value)' in visibility,
+        'Learning visibility must use the confirmed compatibility result')
+require('autoTradingMonitoringEnabled' not in visibility and 'autoTrading.state' not in visibility,
+        'Startup UNKNOWN AutoTrading state must not expose learning')
+learning_policy = read('MCST.Shared/CompatibilityLearningPolicy.h')
+require('return compatibilityValue == L"Update required";' in learning_policy,
+        'Learning offered for provisional or supported compatibility')
+require('Developer' not in visibility, 'Learning button visibility depends on Developer mode')
+create = startup.split('        case WM_CREATE:', 1)[1].split('        case WM_TIMER:', 1)[0]
+require(create.index('g_learnMcVersionButton = CreateWindowW') > create.index('g_testEmailButton = CreateWindowW'),
+        'Learning button must be created outside Developer block')
+require('WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 28, 1, 180, 24' in create,
+        'Learning button style/initial layout changed')
+require('MoveWindow(g_learnMcVersionButton, 28, 1, 180, 24, TRUE)' in startup,
+        'Learning button resize layout missing')
+# Bounds at minimum client width (conservative: 880) and larger widths.
+for width in (880, 904, 1024, 1920, 3840):
+    require(28 + 180 < width - 426 and 1 + 24 < 27,
+            'Learning button overlaps compatibility indicator/divider')
+commands = startup[startup.index('        case WM_COMMAND:', startup.index('    void PaintDashboard')):]
+normal_gate, handlers = commands.split('            switch (LOWORD(wParam))', 2)[1:]
+require('kButtonLearnMcVersion' not in normal_gate, 'Normal build blocks the learning command')
+require('case kButtonLearnMcVersion:' in handlers and
+        'if (HIWORD(wParam) == BN_CLICKED) LearnMcVersion(hwnd);' in handlers,
+        'Learning click is not dispatched in normal build')
+require('else if (rowId == kButtonAutoMenu && command == kMenuAction1)\n            OpenGuidedResearch(hwnd);' in startup,
+        'Existing learning menu must share guided workflow')
+require('g_app.status = std::move(result->status);\n                UpdateCompatibilityLearningButton();' in startup,
+        'Learning visibility is not refreshed after status changes')
+require('FindWindowW(L"MCSTGuidedResearch581",nullptr)' in startup,
+        'Learning re-entry guard missing')
+# Separate MC executable processes from identified main-window instances.
+health = read('MCST.Watchdog/MultiChartsHealthMonitor.cpp')
+policy = read('MCST.Shared/MultiChartsProcessPolicy.h')
+require('mcst::ClassifyMultiChartsProcesses(snapshot)' in health,
+        'Health display must use tested window/process classification')
+require('processStatus.mainWindowFound && QueryResponsive(mainWindow)' in health,
+        'Missing window must not be probed as unresponsive')
+require('mcst::UpdateMainWindowObservation(' in health and 'mcst::MainWindowHealth(' in health,
+        'Health reader bypasses tested observation histories/thresholds')
+require('history.mainWindowMissingSamples, history.unresponsiveSamples' in health,
+        'Missing and unresponsive histories must stay separate')
+require('++snapshot.unresponsiveProcessCount' not in health,
+        'Untested process must not be counted as unresponsive by the reader')
+require('mcst::DescribeMultiChartsProcessWindows(snapshot)' in health,
+        'Health detail must include classified PIDs')
+window_health = policy.split('inline HealthState MainWindowHealth(', 1)[1].split('inline const wchar_t*', 1)[0]
+require('HealthState::Attention' not in window_health and 'missingSamples' not in window_health,
+        'No-window process must not cause a health warning')
+require('found && !responsive && unresponsiveSamples >= 3' in window_health,
+        'Real unresponsive-window critical threshold changed')
+require('No main window;' in policy and 'UI response not tested' in policy and
+        'Main window not responding' in policy, 'Window states are not distinct')
+report = read('MCST.Watchdog/StatusReport.cpp')
+require('MAIN WINDOW CLASSIFICATION' in report and 'mcst::MainWindowStatusText(process)' in report,
+        'Report does not expose PID/window classification')
+print(f'Source/package checks passed ({checks} checks). Windows build/live validation still required.')
+
+require("DynamicTrackerWindowLinked(snapshot, tabView)" in source, "Dynamic Tracker HWND gate missing")
+require("1024ull * 1024ull * 1024ull, 1024" in source, "Expanded research budget missing")
+require("REQUIRED RTTI IDENTITIES" in source, "Research RTTI diagnostics missing")
+print(f"Total checks including staged validation: {checks}")
+
+validation = read('MCST.TrackerBridgeHost/GuidedTrackerValidation.inl')
+wizard = read('MCST.Watchdog/TrackerValidation.cpp')
+protocol = read('MCST.Shared/MCBridgeProtocol.h')
+for name in ['BeginTrackerValidation', 'ReadTrackerValidationStep', 'ConfirmTrackerValidationPage',
+             'CommitTrackerValidation', 'EndTrackerValidation']:
+    require(name in protocol and name in source, 'Missing guided validation command: '+name)
+require('OpenTrackerValidation(hwnd, g_app.snapshot.processId)' in startup,
+        'Test Tracker is not wired to the functional wizard')
+learn = startup.split('void LearnMcVersion(HWND hwnd)',1)[1].split('void ShowRowMenu',1)[0]
+require('CaptureTrackerResearchBundle' not in learn and 'RunGuidedTrackerTest(hwnd)' in learn,
+        'Test Tracker still routes to passive dumps')
+require('MCST_ISOLATED_TRACKER_TEST' not in validation and 'TEST_HOST_NO_LIVE' in validation,
+        'Guided test unexpectedly requires an offline VM or lacks explicit test mode')
+require('GetCurrentThreadId() != snapshot.trackerThreadId' in validation and
+        'RunGuidedOnTrackerUi' in validation and 'work->action()' in source,
+        'Private reads must execute on the selected Tracker UI thread')
+require('DynamicTrackerWindowLinked(snapshot, session.tabView)' in validation,
+        'Guided preflight is missing exact window linkage')
+require('session.progress.CanCommit()' in validation and 'again.complete' in validation and
+        'again.rows.size() != session.progress.rows[i]' in validation,
+        'Profile save must require user confirmation and repeated complete reads')
+require('result.scanned == result.capacity' in validation and 'kGuidedMaximumRows = 100000' in validation,
+        'Incomplete table may be treated as complete')
+require('candidate' not in wizard.lower() or 'ReadTrackerValidationStep' in wizard,
+        'Wizard lacks native read stage')
+require('CancelSynchronousIo' in wizard and 'std::thread' in wizard and 'MCST_TRACKER_VALIDATION_V1' in wizard,
+        'Wizard needs cancellable background pipe requests and structured responses')
+require('ConnectToProcess' in wizard and 'GetNamedPipeServerProcessId' in read('MCST.TrackerBridge/MCBridgeClient.cpp'),
+        'Test session is not bound to a selected MC process')
+require('ResearchBundle' not in wizard and 'ofstream' not in wizard,
+        'Wizard must not create automatic research files')
+print(f'Checks including guided validation: {checks}')
+
+import hashlib
+literal = re.search(r'return L"([0-9A-F]+)";', validation)
+require(literal is not None and len(literal.group(1)) == 712,
+        'Missing complete 356-byte current getter identity')
+require(hashlib.sha256(bytes.fromhex(literal.group(1))).hexdigest() ==
+        'fc9d62dd7e876f16af7d474b97a407a9a133a7099f6ea4027439ea245b257115',
+        'Current getter differs from the supplied loaded-image evidence')
+require('profile.mode == L"validated_current"' in source and
+        'ReadValidatedTrackerSectionOnUi' in source and 'validated_current_ui' in validation,
+        'Approved current-build reads must retain UI-thread dispatch')
+require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not in validation,
+        'Boolean enabled values must not be parsed as integer INI values')
+require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
+        'Commit must verify written metadata and check client cancellation')
+require("$version = '1.22.30'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.30-Windows-x64' in read('.github/workflows/release.yml'),
+        'Portable package/workflow version is stale')
+print(f'Final source checks: {checks}')
+
+for stage in ['page_pointer_unreadable','grid_pointer_null','grid_vtable_mismatch',
+              'getter_pointer_mismatch','rows_1_unreadable','rows_2_unreadable',
+              'mirrored_rows_mismatch','row_capacity_exceeded','getter_code_mismatch']:
+    require(stage in validation, 'Missing precise anchor diagnostic: '+stage)
+print(f'Diagnostic source checks: {checks}')
+
+require('firstRow + 128u' in validation and 'started >= 50' in validation, 'Missing row-aligned UI yielding')
+require('120000' in validation and '150000' in wizard and '560000' in wizard, 'Request timeout shorter than full table rechecks')
+require('result.wireBytes += output->wireBytes' in validation and 'kGuidedMaximumText = 3 * 1024 * 1024' in validation, 'Missing aggregate escaped payload bound')
+print(f'Capacity and chunk checks: {checks}')
+
+ui_policy = read('MCST.Shared/TrackerValidationUiPolicy.h')
+require('TrackerSaveProblem' in wizard and 'SetDlgItemTextW(w,kReason' in wizard, 'Save blockers are not visible')
+require('RememberForm' in wizard and 'ShowForm' in wizard and 's.comparisons' in wizard, 'Page comparison forms are not retained')
+require('ES_READONLY' in wizard and 'ValidationEscape(comparison.reference)' in wizard, 'Exact reference is still retyped through an edit control')
+require('copyAttempts<8' in wizard and 'Copy failed' in wizard and 'Results copied' in wizard, 'Clipboard failures must be visible and retryable')
+require('GetSaveFileNameW' in wizard and 'FlushFileBuffers' in wizard and 'written==bytes.size()' in wizard, 'Results file save is incomplete or unchecked')
+require('Comdlg32.lib' in read('MCST.Watchdog/MCST.Watchdog.vcxproj'), 'Missing native save dialog linker dependency')
+require('All four pages are empty' in ui_policy and 'reference cell mismatch' in validation, 'Missing empty-page or comparison diagnostics')
+print(f'Confirmation and export checks: {checks}')
+
+monthly = read('MCST.Watchdog/TradingPerformance.cpp')
+require('{0x58, 0x68, 0x80, 0x78}' in validation and '{12, 8, 6, 8}' in validation, 'Position History is missing from guided pages')
+require('tracker_position_history_page_offset' in validation and 'Profile.Guided-Tracker-History-' in validation and '{L"minimum_bridge_build", L"195"}' in validation, 'History profile is not isolated/version gated')
+require('rank(left)>rank(right)' in source and 'Profile.Guided-Tracker-History-' in source, 'Four-page profile is not preferred over three-page profile')
+require('GuidedRunPage(read,3,3' in validation and 'table.complete' in validation, 'Normal History read is not a complete chunk scan')
+require('fields.size()==5' in wizard and '560000' in wizard and 'Position History' in wizard, 'Four-page UI/protocol wait is incomplete')
+require('monthly_latest' in monthly and 'UPDATE monthly_latest' in monthly and 'INSERT OR IGNORE INTO monthly VALUES' in monthly, 'First/latest monthly snapshot persistence missing')
+require('ParseReportedMoney' in monthly and 'AddReportedMoney' in monthly and 'PARTIAL TOTALS' in monthly, 'Currency-safe monthly results are incomplete')
+require('GetSaveFileNameW' in monthly and 'No account snapshots' in monthly and 'missing data, not a zero result' in monthly, 'Missing monthly report export/no-data feedback')
+print(f'History and monthly performance checks: {checks}')

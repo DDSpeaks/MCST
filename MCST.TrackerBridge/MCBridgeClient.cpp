@@ -67,6 +67,24 @@ bool MCBridgeClient::Connect(DWORD timeoutMilliseconds, std::wstring& diagnostic
     return false;
 }
 
+bool MCBridgeClient::ConnectToProcess(DWORD timeoutMilliseconds, DWORD processId, std::wstring& diagnostic)
+{
+    const ULONGLONG started = GetTickCount64();
+    do {
+        if (Connect((std::min)(timeoutMilliseconds, DWORD{100}), diagnostic)) {
+            ULONG server = 0;
+            if (GetNamedPipeServerProcessId(pipe_, &server) && (processId == 0 || server == processId)) {
+                diagnostic = L"Connected to Bridge PID " + std::to_wstring(server);
+                return true;
+            }
+            Disconnect();
+        }
+        Sleep(25);
+    } while (GetTickCount64() - started < timeoutMilliseconds);
+    diagnostic = L"No Bridge for requested PID. Load Bridge V195 in this MC instance and retry.";
+    return false;
+}
+
 void MCBridgeClient::Disconnect()
 {
     if (pipe_ != INVALID_HANDLE_VALUE)

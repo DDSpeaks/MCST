@@ -1,0 +1,9 @@
+# 1.22.23 / Bridge V190: isolated functional trial
+Production remains fail-closed. The current getter matches the five-argument shape of the existing wrapper, but its internal calls and side effects are not proven. A private function can crash or corrupt the host even with SEH. Do not test on a live trading host.
+
+1. Use a disposable Windows VM, disconnected from live brokers and with no automated trading. Install the same MC build and build Release x64. Use a fresh isolated bridge folder with no compatibility INI. Locate the current ATOnPTracker.dll in the installed MC folder.
+2. Run `python Tools/Prepare-IsolatedTrackerTrial.py "<current DLL>" --ini "<isolated bridge folder>\MCST-Compatibility.ini" --confirm-offline-vm`. It checks PE fingerprint, slot, function boundary and hash and refuses to overwrite an INI.
+3. In the VM only, set `$env:MCST_ISOLATED_TRACKER_TEST='NO_LIVE_TRADING_TEST_VM'` in PowerShell and launch the MC executable from that session. Launch Watchdog with the new V190 bridge. The bridge requires the opt-in in its host process and compares all 356 bytes before each page read. At most 12 rows per page are scanned. Trial results must not be used as complete trading data. No witness is enrolled by trial reads.
+4. Compare Accounts, Open Positions and Recent Logs manually against the visible Tracker, including nonempty examples and empty cases. Save two reports at different times and after restarting the VM. Stop on any mismatch or instability. Remove the trial INI and environment after testing.
+
+No automatic promotion of the trial is implemented: independent validation of the ABI, side effects, and data completeness is still required. Existing trusted-witness discovery and caching remain available. No Windows build or runtime test was performed in the development container.

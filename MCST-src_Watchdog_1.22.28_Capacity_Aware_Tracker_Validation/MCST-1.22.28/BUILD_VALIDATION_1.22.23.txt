@@ -1,0 +1,4 @@
+Source/package checks passed (228 checks). Windows build/live validation still required.
+Total checks including staged validation: 231
+
+Trial profile fixture passed; Python syntax passed. Windows compile and functional test not performed.

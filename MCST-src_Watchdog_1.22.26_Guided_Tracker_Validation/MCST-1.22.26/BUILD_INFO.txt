@@ -1,0 +1,6 @@
+MCST-Watchdog 1.22.26
+Tracker Bridge V191; Protocol V2
+Guided Tracker validation on the existing no-live-trading test host.
+Current recipe: ATOnPTracker timestamp 0x6B0349D7, image size 3354624.
+No prebuilt binaries. Windows/MSVC and actual MC runtime checks NOT RUN here.
+See PAIVITYS_1.22.26_FI.md and Docs/UPGRADE_1.22.26.md.

@@ -1,4 +1,4 @@
-﻿name: Build Windows release
+name: Build Windows release
 
 on:
   workflow_dispatch:
@@ -42,7 +42,7 @@ jobs:
       - name: Upload testable package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MCST-Watchdog-1.22.9-Windows-x64
+          name: MCST-Watchdog-1.22.30-Windows-x64
           path: dist/*
           if-no-files-found: error
           retention-days: 30

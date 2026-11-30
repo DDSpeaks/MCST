@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseDeveloper|x64"><Configuration>ReleaseDeveloper</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals"><VCProjectVersion>17.0</VCProjectVersion><Keyword>Win32Proj</Keyword><ProjectGuid>{05EC3E4D-8EC5-45D8-84C4-F5F547316B21}</ProjectGuid><RootNamespace>MCSTWatchdog</RootNamespace><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration"><ConfigurationType>Application</ConfigurationType><UseDebugLibraries>false</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><WholeProgramOptimization>false</WholeProgramOptimization><CharacterSet>Unicode</CharacterSet></PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDeveloper|x64'" Label="Configuration"><ConfigurationType>Application</ConfigurationType><UseDebugLibraries>false</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><WholeProgramOptimization>false</WholeProgramOptimization><CharacterSet>Unicode</CharacterSet></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" /><ImportGroup Label="Shared" />
+  <ImportGroup Label="PropertySheets"><Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" /></ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'"><TargetName>MCST-Watchdog</TargetName><OutDir>$(SolutionDir)bin\Release\</OutDir><IntDir>$(SolutionDir)obj\$(ProjectName)\Release\</IntDir></PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDeveloper|x64'"><TargetName>MCST-Watchdog-Developer</TargetName><OutDir>$(SolutionDir)bin\ReleaseDeveloper\</OutDir><IntDir>$(SolutionDir)obj\$(ProjectName)\ReleaseDeveloper\</IntDir></PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile><RuntimeLibrary>MultiThreaded</RuntimeLibrary><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization><FunctionLevelLinking>false</FunctionLevelLinking><IntrinsicFunctions>false</IntrinsicFunctions></ClCompile>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDeveloper|x64'">
+    <ClCompile><RuntimeLibrary>MultiThreaded</RuntimeLibrary><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>MCST_DEVELOPER_BUILD;NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization><FunctionLevelLinking>false</FunctionLevelLinking><IntrinsicFunctions>false</IntrinsicFunctions></ClCompile>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="../MCST.Shared/BoundedDiagnostics.h" />
+    <ClInclude Include="../MCST.Shared/ControlledLearning.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="TradingPerformance.cpp" />
+    <ClCompile Include="AppConfig.cpp" />
+    <ClCompile Include="AutoTradingReader.cpp" />
+    <ClCompile Include="CompatibilityManager.cpp" />
+    <ClCompile Include="StatusReport.cpp" />
+    <ClCompile Include="TrackerDateParser.cpp" />
+    <ClCompile Include="Email.cpp" />
+    <ClCompile Include="AlertService.cpp" />
+    <ClCompile Include="ScheduleService.cpp" />
+    <ClCompile Include="BrokerMonitor.cpp" />
+    <ClCompile Include="BrokerAuthDetector.cpp" />
+    <ClCompile Include="LogAlertEngine.cpp" />
+    <ClCompile Include="DashboardLayout.cpp" />
+    <ClCompile Include="DeveloperHelpContent.cpp" />
+    <ClCompile Include="MultiChartsVersionDetector.cpp" />
+    <ClCompile Include="MultiChartsHealthMonitor.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="AppConfig.h" />
+    <ClInclude Include="..\MCST.Shared\CompatibilityLearningPolicy.h" />
+    <ClInclude Include="AutoTradingReader.h" />
+    <ClInclude Include="CompatibilityManager.h" />
+    <ClInclude Include="StatusReport.h" />
+    <ClInclude Include="TrackerDateParser.h" />
+    <ClInclude Include="Email.h" />
+    <ClInclude Include="AlertService.h" />
+    <ClInclude Include="ScheduleService.h" />
+    <ClInclude Include="BrokerMonitor.h" />
+    <ClInclude Include="BrokerAuthDetector.h" />
+    <ClInclude Include="LogAlertEngine.h" />
+    <ClInclude Include="DashboardLayout.h" />
+    <ClInclude Include="DeveloperHelpContent.h" />
+    <ClInclude Include="MultiChartsVersionDetector.h" />
+    <ClInclude Include="MultiChartsHealthMonitor.h" />
+    <ClInclude Include="QueueStatusReader.h" />
+    <ClInclude Include="VisibleQueueWarning.h" />
+    <ClInclude Include="CoveredQueueProbe.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="../MCST.Shared/VisibleWarningPolicy.h" />
+    <ClInclude Include="../MCST.Shared/OverallHeadlinePolicy.h" />
+    <ClInclude Include="../MCST.Shared/ReportReadPolicy.h" />
+    <ClInclude Include="../MCST.Shared/ActivityHistory.h" />
+  </ItemGroup>
+  <ItemGroup><None Include="Assets\WatchdogHeaderLogo.png" /></ItemGroup>
+  <ItemGroup><ResourceCompile Include="MCST.Watchdog.rc" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MCST.Shared/MCST.Shared.vcxproj"><Project>{B9BB1A65-8F66-4D4A-8D39-EF5F2D75D1A1}</Project></ProjectReference>
+    <ProjectReference Include="../MCST.TrackerBridge/MCST.TrackerBridge.vcxproj"><Project>{FE0CE0D0-F3CD-49E7-A57A-844048EB5C40}</Project></ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" /><ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\LearningResourceBudget.h" />
+    <ClInclude Include="..\MCST.Shared\LearningSessionPolicy.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />
+  </ItemGroup>
+</Project>

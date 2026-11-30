@@ -1,0 +1,3 @@
+MCST-Watchdog 1.22.20
+Tracker Bridge V188 unchanged
+Windows build and runtime not tested.

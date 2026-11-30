@@ -1,4 +1,6 @@
-﻿# MCST Tracker Bridge 1.0
+# V188: expanded passive locator and staged window validation
+
+# MCST Tracker Bridge 1.0
 
 MCST Tracker Bridge is the MultiCharts-side runtime component that provides Order and Position Tracker snapshot data and Tracker compatibility metadata to MCST-Watchdog.
 

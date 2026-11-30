@@ -1,0 +1,197 @@
+// Portable component tests of the actual Bridge session implementation.
+// Win32 scheduling, private MC calls and INI writes are mocks; this is NOT a Windows/MC integration test.
+#include "../MCST.Shared/TrackerValidationPolicy.h"
+#include "../MCST.Shared/MCBridgeProtocol.h"
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <cwctype>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using DWORD=std::uint32_t;
+using ULONGLONG=std::uint64_t;
+using HANDLE=void*;
+using HWND=void*;
+constexpr bool TRUE=true,FALSE=false;
+constexpr DWORD WAIT_OBJECT_0=0;
+constexpr unsigned kGuidedTrackerDispatchMessage=191;
+constexpr int kBridgeVersion=191;
+ULONGLONG nowTick=100;
+DWORD fakeThread=1;
+bool badCode=false, failCall=false, overrun=false, truncated=false, emptyCells=false, alterRows=false, wrongWindow=false, pipeLive=true;
+std::size_t getterCalls=0, writes=0, failWriteAt=0;
+std::map<std::wstring,std::map<std::wstring,std::wstring>> database;
+HANDLE CreateEventW(void*,bool,bool,const wchar_t*){return reinterpret_cast<HANDLE>(1);}
+DWORD WaitForSingleObject(HANDLE,DWORD){return WAIT_OBJECT_0;}
+ULONGLONG GetTickCount64(){return nowTick;}
+DWORD GetCurrentThreadId(){return fakeThread;}
+thread_local HANDLE g_guidedRequestPipe=reinterpret_cast<HANDLE>(1);
+bool PeekNamedPipe(HANDLE,void*,unsigned,void*,void*,void*){return pipeLive;}
+struct Snapshot {
+    DWORD processId=123,trackerThreadId=1,atonpTrackerPeTimestamp=0x6B0349D7,atonpTrackerSize=3354624;
+    std::uint64_t processCreationTime=456;
+    std::uintptr_t atonpTrackerBase=0x10000000;
+    HWND trackerWindow=reinterpret_cast<HWND>(2);
+    bool trackerFound=true,trackerInSameProcess=true;
+};
+struct TrackerCompatibilityProfile {
+    bool matched=false,externalVerified=false,isolatedTrial=false;
+    ULONGLONG uiReadDeadline=0;
+    std::wstring mode,requiredGetterCode;
+    DWORD atonpTrackerPeTimestamp=0;
+    std::uint64_t atonpTrackerImageSize=0;
+    std::uintptr_t tabViewVtableRva=0,flexGridVtableRva=0,getTextRva=0;
+    std::size_t accountsPageOffset=0,openPositionsPageOffset=0,logsPageOffset=0,
+        gridMemberOffset=0,rowsOffset1=0,rowsOffset2=0,getTextSlot=0;
+};
+struct V153GridSectionResult {std::string name;std::wstring diagnostic;};
+struct RttiVtableRecord {};
+struct V153GridReadLockGuard { ~V153GridReadLockGuard() {} };
+struct GuidedUiWork {
+    HANDLE event=reinterpret_cast<HANDLE>(1);
+    std::atomic<bool> cancelled{false},complete{false};
+    std::function<void()> action;
+    bool failed=false;
+};
+std::mutex g_guidedUiMutex;
+std::shared_ptr<GuidedUiWork> g_guidedUiPending;
+std::atomic<bool> g_guidedUiRunning{false};
+bool EnsureTrackerDispatchSubclass(HWND,std::string&){return true;}
+bool PostMessageW(HWND,unsigned,std::uintptr_t,std::intptr_t) {
+    auto work=std::move(g_guidedUiPending);
+    if(work){try{work->action();}catch(...){work->failed=true;}work->complete.store(true);g_guidedUiRunning.store(false);}
+    return true;
+}
+std::string WideToUtf8(const std::wstring& value){return std::string(value.begin(),value.end());}
+template<class T> bool SafeReadValue(void* address,T& out){if(!address)return false;std::memcpy(&out,address,sizeof(out));return true;}
+std::wstring GuidedCurrentGetterCode();
+bool TrackerGetterCodeIdentity(const Snapshot&,std::uintptr_t,std::wstring& hash,DWORD& bytes,std::wstring* code) {
+    hash=L"identity";bytes=356;*code=badCode?L"mismatch":GuidedCurrentGetterCode();return true;
+}
+std::array<std::uintptr_t,64> tabObject{};
+std::array<std::array<std::uintptr_t,64>,3> pageObjects{};
+std::array<std::array<std::uintptr_t,512>,3> gridObjects{};
+std::array<std::uintptr_t,128> vtableObject{};
+// Use a synthetic module base whose fixed vtable RVA maps to allocated mock memory.
+Snapshot TestSnapshot(){Snapshot s;s.atonpTrackerBase=reinterpret_cast<std::uintptr_t>(vtableObject.data())-0x20F8A8;return s;}
+void PutRows(std::size_t page,std::uint32_t rows) {
+    auto* bytes=reinterpret_cast<unsigned char*>(gridObjects[page].data());
+    std::memcpy(bytes+0xD20,&rows,4);std::memcpy(bytes+0xD24,&rows,4);
+}
+std::uintptr_t FindTabViewObject(const Snapshot&,std::string&,const TrackerCompatibilityProfile*,bool,
+    ULONGLONG,std::size_t,const char*,ULONGLONG,std::size_t){return reinterpret_cast<std::uintptr_t>(tabObject.data());}
+int MCBridge_CallFlexGridGetTextWithSeh(void* grid,void*,unsigned row,unsigned col,wchar_t* buffer,unsigned chars,DWORD* seh) {
+    ++getterCalls;if(failCall){*seh=5;return 0;}
+    std::wstring value=emptyCells?L"":L"r"+std::to_wstring(row)+L"c"+std::to_wstring(col);
+    if(truncated)value.assign(chars-1,L'x');
+    std::copy(value.begin(),value.end(),buffer);buffer[value.size()]=0;
+    if(overrun)buffer[chars]=1;
+    if(alterRows) {
+        for(std::size_t i=0;i<3;++i)if(grid==gridObjects[i].data())PutRows(i,3);
+    }
+    return 1;
+}
+bool DynamicTrackerWindowLinked(const Snapshot&,std::uintptr_t){return !wrongWindow;}
+bool V153RowIsEmpty(const std::vector<std::wstring>& row) {return std::all_of(row.begin(),row.end(),[](const auto& x){return x.empty();});}
+V153GridSectionResult ReadV153GridSection(const Snapshot&,const std::vector<RttiVtableRecord>&,
+    std::uintptr_t,const TrackerCompatibilityProfile&,const char*,std::size_t,unsigned,unsigned,unsigned,unsigned,unsigned){return {};}
+std::wstring Lower(std::wstring value){for(auto& c:value)c=static_cast<wchar_t>(std::towlower(c));return value;}
+std::wstring BridgeCompatibilityDatabasePath(){return L"mock-compatibility.ini";}
+std::wstring CompatibilityReadValue(const std::wstring&,const std::wstring& section,const wchar_t* key) {return database[section][key];}
+unsigned GetPrivateProfileIntW(const wchar_t* section,const wchar_t* key,int,const wchar_t*) {return database[section][key]==L"true"?1u:0u;}
+bool WritePrivateProfileStringW(const wchar_t* section,const wchar_t* key,const wchar_t* value,const wchar_t*) {
+    if(!section)return true;
+    ++writes;if(failWriteAt&&writes==failWriteAt)return false;
+    database[section][key]=value;return true;
+}
+#include "../MCST.TrackerBridgeHost/GuidedTrackerValidation.inl"
+
+void Require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
+void Reset() {
+    g_guidedSession=GuidedSession{};badCode=failCall=overrun=truncated=emptyCells=alterRows=wrongWindow=false;
+    getterCalls=writes=failWriteAt=0;pipeLive=true;database.clear();fakeThread=1;nowTick=100;
+    tabObject={};pageObjects={};gridObjects={};vtableObject={};
+    const auto s=TestSnapshot();
+    vtableObject[60]=s.atonpTrackerBase+0x13EE40;
+    for(std::size_t p=0;p<3;++p) {
+        tabObject[kGuidedPageOffsets[p]/sizeof(std::uintptr_t)]=reinterpret_cast<std::uintptr_t>(pageObjects[p].data());
+        pageObjects[p][0x118/sizeof(std::uintptr_t)]=reinterpret_cast<std::uintptr_t>(gridObjects[p].data());
+        gridObjects[p][0]=reinterpret_cast<std::uintptr_t>(vtableObject.data());PutRows(p,2);
+    }
+}
+mcbridge::Status Request(mcbridge::Command command,const std::string& payload,std::string& response) {
+    return ProcessGuidedTrackerValidation(TestSnapshot(),command,payload,response);
+}
+void Begin() {
+    std::string response;
+    Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)==mcbridge::Status::Ok,"Preflight failed");
+    Require(getterCalls==0&&writes==0,"Preflight called private function or wrote profile");
+}
+void ReadAndConfirmAll() {
+    std::string response;
+    for(std::size_t p=0;p<3;++p) {
+        for(unsigned step=1;step<=3;++step)
+            Require(Request(mcbridge::Command::ReadTrackerValidationStep,std::to_string(p)+"\t"+std::to_string(step),response)==mcbridge::Status::Ok,"Ordered step failed");
+        Require(Request(mcbridge::Command::ConfirmTrackerValidationPage,std::to_string(p)+"\t2\tALL_CELLS_COMPARED\tr0c1",response)==mcbridge::Status::Ok,"Manual comparison failed");
+        nowTick+=1001;
+    }
+}
+int main() {
+    try {
+        std::string response;
+        Reset();Require(Request(mcbridge::Command::BeginTrackerValidation,"",response)!=mcbridge::Status::Ok,"Missing test-host acknowledgment accepted");
+        Reset();Snapshot unsupported=TestSnapshot();unsupported.atonpTrackerPeTimestamp=1;
+        Require(ProcessGuidedTrackerValidation(unsupported,mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)!=mcbridge::Status::Ok&&getterCalls==0,"Unsupported build executed a getter");
+        Reset();badCode=true;Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)!=mcbridge::Status::Ok,"Changed getter accepted");
+        Require(getterCalls==0&&writes==0,"Rejected code executed");
+        Reset();Begin();
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t3",response)!=mcbridge::Status::Ok,"Skipped cell/row stages accepted");
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"Unconfirmed profile saved");
+        ReadAndConfirmAll();
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)==mcbridge::Status::Ok,"Confirmed profile did not commit");
+        const auto section=L"Profile.Guided-Tracker-6B0349D7-3354624";
+        Require(database[section][L"enabled"]==L"true"&&database[section][L"mode"]==L"validated_current","Saved profile invalid");
+        Require(database[section][L"required_getter_code"].size()==712,"Full getter identity not saved");
+        Require(!g_guidedSession.progress.active,"Committed session remains active");
+        Reset();Begin();emptyCells=true;
+        for(std::size_t p=0;p<3;++p) {
+            for(unsigned step=1;step<=3;++step)Require(Request(mcbridge::Command::ReadTrackerValidationStep,std::to_string(p)+"\t"+std::to_string(step),response)==mcbridge::Status::Ok,"Empty table step failed");
+            Require(Request(mcbridge::Command::ConfirmTrackerValidationPage,std::to_string(p)+"\t0\tALL_CELLS_COMPARED\t",response)==mcbridge::Status::Ok,"Empty comparison failed");
+        }
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"All-empty session approved a getter");
+        for(unsigned problem=0;problem<6;++problem) {
+            Reset();Begin();
+            if(problem==0)failCall=true;
+            if(problem==1)overrun=true;
+            if(problem==2)truncated=true;
+            if(problem==3)fakeThread=2;
+            if(problem==4)alterRows=true;
+            if(problem==5)wrongWindow=true;
+            Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t1",response)!=mcbridge::Status::Ok,"Invalid native call result accepted");
+            Require(!g_guidedSession.progress.active&&writes==0,"Failed native read authorized profile");
+        }
+        Reset();Begin();ReadAndConfirmAll();failWriteAt=3;
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&database[section][L"enabled"]==L"false","Failed INI write enabled a profile");
+        Reset();Begin();ReadAndConfirmAll();database[section][L"enabled"]=L"true";database[section][L"mode"]=L"conflicting";
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0&&database[section][L"enabled"]==L"true","Existing enabled profile was overwritten");
+        Reset();Begin();ReadAndConfirmAll();pipeLive=false;
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"Disconnected client committed profile");
+        Reset();Begin();ReadAndConfirmAll();PutRows(1,3);
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"Changed row count committed");
+        Reset();Begin();
+        Require(Request(mcbridge::Command::EndTrackerValidation,"",response)==mcbridge::Status::Ok&&writes==0,"Cancellation wrote a profile");
+        Require(!g_guidedSession.progress.active,"Cancellation left active session");
+        std::cout<<"Guided Tracker component tests passed (Win32/MC calls mocked).\n";
+    } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
+}

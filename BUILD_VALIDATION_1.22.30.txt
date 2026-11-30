@@ -1,0 +1,7 @@
+MCST-Watchdog 1.22.30 / Bridge V195
+
+PASSED: 295 source/package checks; portable policies; four-page guided and UI harnesses; monthly currency/date policy tests; actual monthly collector/report component tests with Windows/SQLite dispatch doubles; production SQL against real SQLite (old-schema migration, first/latest preservation, unchanged-update suppression, occurrence deduplication, rollback).
+
+Guided coverage includes old enabled profile preservation, separate History profile min195 and offset120, distinct grid rejection, four-page save and normal History retention of a last-slot row after empty gaps. Monthly coverage includes exact cents, currency separation, filters, first/latest balance persistence, repeated collection, missing/empty/ambiguous-date/database failure states. All three component harnesses passed ASan/UBSan, leak detection disabled.
+
+NOT RUN: MSVC/Windows SDK build; native Windows SQLite/UI; actual MC History ABI/calls. No prebuilt binaries. Test mocks are not a Windows SDK and must not enter product include paths.

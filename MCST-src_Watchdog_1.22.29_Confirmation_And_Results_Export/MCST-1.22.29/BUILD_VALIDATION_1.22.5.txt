@@ -1,0 +1,32 @@
+MCST 1.22.5 process/window classification validation
+Date: 2026-11-13
+
+PASSED: 214 source/package checks, including project-reference metadata structure,
+GUID syntax and matching target GUIDs. New checks cover live reader wiring to
+window classification, separate histories and report/PID classification.
+PASSED: portable C++17 tests with GCC, -Wall -Wextra -Werror -pedantic -pthread.
+PASSED: the same portable tests with AddressSanitizer + UndefinedBehaviorSanitizer.
+LeakSanitizer disabled because unsupported in this traced container.
+New runtime-policy tests cover the user's four-window/five-PID case (no-window
+PID 10396), true unresponsive-window PID, PID grouping, empty set, a no-window-only
+set, window appearance, disappearance, recovery, three-sample warning/critical
+thresholds, independent histories and bounded observation counters.
+Retained tests cover learning memory/candidate limits, controlled learning,
+learning-button visibility, retention and concurrency.
+ADDED but NOT RUN here: Windows report integration test for 5 total processes,
+4 instances, 1 other process; per-PID status; email filter retaining classification.
+
+PASSED: AutoTradingReader.cpp, CompatibilityManager.cpp, ControlledLearning.h,
+LearningResourceBudget.h and queue-reader headers byte-identical to 1.22.4.
+PASSED: Bridge C/C++/header/resource implementations byte-identical to 1.22.4.
+PASSED: executable PID discovery and main-window selection byte-identical.
+All detected PIDs remain monitored; processCount remains total executable PIDs.
+Main-window and other process counts are separate; no-window PIDs no longer
+count as unresponsive windows. Existing three-sample missing-window WARNING is
+retained separately from three-sample actual unresponsive-window CRITICAL.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 rebuild.
+NOT RUN: Windows MCST-LogicTests.exe or PowerShell release validation.
+NOT RUN: native dashboard/report UI and actual four-window/five-process setup.
+Acceptance steps: Docs/UPGRADE_1.22.5.md.
+This is source/portable validation evidence, not an MSVC build claim.

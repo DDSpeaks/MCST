@@ -1,4 +1,4 @@
-﻿#define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include "StatusReport.h"
@@ -60,7 +60,7 @@ namespace
 
     void AppendMonitorLines(std::wostringstream& out, const mcst::WatchdogSystemStatus& status)
     {
-        const std::vector<std::pair<std::wstring, mcst::MonitorStatus>> rows = {
+        std::vector<std::pair<std::wstring, mcst::MonitorStatus>> rows = {
             { L"OVERALL STATUS", { status.overall, L"",
                 status.multiChartsProcesses.visibleQueueWarningCount > 0 &&
                 status.multiChartsProcesses.visibleQueueUncheckedCount > 0
@@ -76,6 +76,25 @@ namespace
             { L"Email", status.email },
             { L"Heartbeat", status.heartbeat }
         };
+
+        std::wstring firstGetterCode;
+        for (auto& row : rows)
+        {
+            auto& detail = row.second.detail;
+            const std::wstring marker = L"getter_code_hex=";
+            std::size_t pos = 0;
+            while ((pos = detail.find(marker, pos)) != std::wstring::npos)
+            {
+                const auto start = pos + marker.size();
+                const auto end = detail.find_first_not_of(L"0123456789ABCDEFabcdef", start);
+                const auto length = (end == std::wstring::npos ? detail.size() : end) - start;
+                const auto code = detail.substr(start, length);
+                if (!code.empty() && code == firstGetterCode)
+                    detail.replace(start, length, L"[same as first occurrence]");
+                else if (!code.empty() && firstGetterCode.empty()) firstGetterCode = code;
+                pos = start + 1;
+            }
+        }
 
         out << MonitorLine(
             rows.front().first,
@@ -821,7 +840,7 @@ std::wstring BuildStatusReport(const mcst::WatchdogSystemStatus& status, const T
     out << L"MCST-Watchdog Status Report\n"
         << L"===========================\n";
     std::vector<std::pair<std::wstring, std::wstring>> identityRows = {
-        { L"Watchdog version", L"1.22.9" },
+        { L"Watchdog version", L"1.22.30" },
         { L"Tracker Bridge", L"MCST Tracker Bridge 1.0 (internal V" +
             std::to_wstring(snapshot.bridgeVersion) + L", protocol V" +
             std::to_wstring(snapshot.protocolVersion) + L")" },

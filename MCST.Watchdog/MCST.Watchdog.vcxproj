@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
@@ -16,11 +16,11 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDeveloper|x64'"><TargetName>MCST-Watchdog-Developer</TargetName><OutDir>$(SolutionDir)bin\ReleaseDeveloper\</OutDir><IntDir>$(SolutionDir)obj\$(ProjectName)\ReleaseDeveloper\</IntDir></PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile><RuntimeLibrary>MultiThreaded</RuntimeLibrary><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization><FunctionLevelLinking>false</FunctionLevelLinking><IntrinsicFunctions>false</IntrinsicFunctions></ClCompile>
-    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Comdlg32.lib;Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDeveloper|x64'">
     <ClCompile><RuntimeLibrary>MultiThreaded</RuntimeLibrary><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>MCST_DEVELOPER_BUILD;NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions><Optimization>MaxSpeed</Optimization><FunctionLevelLinking>false</FunctionLevelLinking><IntrinsicFunctions>false</IntrinsicFunctions></ClCompile>
-    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>false</GenerateDebugInformation><EnableCOMDATFolding>false</EnableCOMDATFolding><OptimizeReferences>false</OptimizeReferences><AdditionalDependencies>Comdlg32.lib;Psapi.lib;Shell32.lib;Version.lib;Gdiplus.lib;UIAutomationCore.lib;Ole32.lib;OleAut32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="../MCST.Shared/BoundedDiagnostics.h" />
@@ -28,6 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="TradingPerformance.cpp" />
     <ClCompile Include="AppConfig.cpp" />
     <ClCompile Include="AutoTradingReader.cpp" />
     <ClCompile Include="CompatibilityManager.cpp" />
@@ -46,6 +47,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AppConfig.h" />
+    <ClInclude Include="TrackerAccessibility.h" />
     <ClInclude Include="..\MCST.Shared\CompatibilityLearningPolicy.h" />
     <ClInclude Include="AutoTradingReader.h" />
     <ClInclude Include="CompatibilityManager.h" />
@@ -83,5 +85,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\MCST.Shared\MultiChartsProcessPolicy.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="TrackerValidation.cpp" />
+    <ClInclude Include="TrackerValidation.h" />
+    <ClInclude Include="../MCST.Shared/TrackerValidationPolicy.h" />
   </ItemGroup>
 </Project>

@@ -1,12 +1,109 @@
-﻿# MCST
+# MCST-Watchdog 1.22.30 / Bridge V195 — Position History and monthly performance
 
-## Package: 1.22.9 — automatic passive AutoTrading discovery
+Append Position History as guided page 3 (existing page indices preserved). Require all four complete tables/manual confirmations and four repeat reads before enabling a separate Profile.Guided-Tracker-History-6B0349D7-3354624 section, minimum bridge build 195. Preserve the old enabled three-page profile and prefer the valid four-page section. The 0x78 History page candidate is supported by the existing layout and supplied current-build pointer capture; exact grid/getter/code checks precede any call, and the user must compare actual output with MC.
 
-This source release adds background AutoTrading compatibility discovery. After the user starts learning and performs controlled ON/OFF changes on one idle test chart, Watchdog polls candidate state automatically, ignores unchanged polling samples, analyzes each meaningful transition once, and activates a profile only when exactly one candidate passes the existing strict controlled-evidence gate. Ambiguous candidates keep the session open for further transitions up to the existing nine-snapshot limit.
+Approved normal History uses the complete row-aligned UI chunk scanner, including late rows after empty gaps. Up to 100000 slots, 120 seconds per page, 2 MiB escaped snapshot History budget; incomplete/oversize reads are withheld. Legacy bounded readers retain their existing limits. Guided reads retain 3 MiB/page; the four-page commit client wait is 560 seconds.
 
-Watchdog never changes AutoTrading, clicks MultiCharts, sends keyboard input, or writes to MultiCharts process memory. A user must perform the controlled ON/OFF transitions because automatically changing a trading setting would be unsafe.
+Trading Performance now displays currency/account/profile-separated monthly reported P/L, first/latest saved account balances/equity with capture timestamps, filters, explicit no-data/partial-data states and UTF-8 report export. Exact integer hundredths replace floating-point aggregation in this window. Unknown currencies/ambiguous formats are excluded visibly; no FX or net-profit claim. Existing SQLite monthly/history tables and records remain intact; monthly_latest is added alongside, seeded from existing first snapshots. Latest snapshots update only when values or the local day changes. Raw History deduplication retains occurrence counts; later revised trade rows cannot be reliably reconciled without stable trade IDs, so results remain provisional.
 
-The package is source-only and has not been built with Windows Visual Studio 2022 or tested against a live MC17 installation in this environment. See `Docs/UPGRADE_1.22.9.md`.
+Build Release x64, stop MC before replacing EXE/DLL, restart and verify V195. Re-run Test Tracker for Accounts, Open Positions, Recent Logs AND Position History; compare/confirm all four and save. Then allow normal collection and open Trading Performance, choose dates/account/profile and Refresh / Calculate. Do not delete INIs or TradingData. Historical balance snapshots cannot be reconstructed retrospectively. Check MC's own History range; complete monthly trade coverage is not certified. See PAIVITYS_1.22.30_FI.md for detailed instructions and limits.
+
+Validated: source/package checks; four-page guided and actual UI implementation harnesses with Windows/MC substitutes; normal full History late-row retention; old profile preservation; actual monthly collector/report harness with SQLite dispatch substitutes; money/date tests; real SQLite execution of production migration/update/dedup/rollback SQL. Component ASan/UBSan checks passed with leak detection disabled. No native Windows/MSVC build or actual MC History validation was run. Source package only.
+
+## Earlier release notes (historical)
+
+# MCST-Watchdog 1.22.29 / Bridge V194 — confirmation and results export
+
+Fix the guided Tracker UI workflow after the successful 1.22.28 native read test. Retain per-page observed row counts and comparison checkboxes across page changes and rejected confirmations. Display the full read's non-empty row count. Supply the exact reference cell from that same complete result through a read-only field, avoiding retyping/encoding/control-character mistakes; explicit manual comparison and the observed row count are still required.
+
+Show named page stages, detailed Confirm rejection reasons, and an actionable list of Save blockers beside Recheck and save profile. Empty Positions is supported with observed count 0; all-empty sessions remain blocked. Restarting an active test asks before discarding progress. The existing cell/row/full-table/manual-confirm/repeated-read/profile-enable safeguards are retained. Profile minimum bridge build remains 191.
+
+Copy results retries a busy clipboard asynchronously and reports success or failure. Save results... provides a user-selected UTF-8 text file with confirmation states, counts, cached page results and bounded history; creation, short write and flush failures are reported. No automatic research dumps. Export remains available after successful profile save. Confirm/Save occupy one button row, export/Close a second row, with separate status/error text.
+
+Build Release x64 with Visual Studio 2022; replace EXE and loaded Bridge DLL with MC stopped, then restart and verify V195. Follow PAIVITYS_1.22.30_FI.md. Normal monitor, AutoTrading, process classification, native offsets and 1.22.28 chunked capacity-aware scans are unchanged. Comdlg32.lib is linked explicitly for the new save dialog.
+
+Validation: source/package checks, portable policy tests, actual UI implementation component harness with Win32/transport/clipboard/file-dialog substitutes, and the Bridge session harness. Tests cover correcting a rejected confirmation; per-page draft retention; exact reference request; two non-empty pages plus empty Positions through enablement/commit; all-empty rejection; clipboard busy/allocation/set failures; file create/short-write/cancel; export after save. Both component harnesses passed ASan/UBSan with leak detection disabled. No native Windows/MSVC or Windows UI test was run; source only.
+
+Test-only MCST.Tests/Win32ValidationMocks must never be added to a Windows product include path. Standalone Linux harness commands are documented in Docs/TESTING_1.22.30.md.
+
+## Earlier release notes (historical)
+
+# MCST-Watchdog 1.22.28 / Bridge V193 — capacity-aware guided validation
+
+Fix the reported 10000-slot Accounts preflight rejection. Accept up to 100000 capacity slots, matching the existing normal reader bound. Do not equate capacity with non-empty data rows. Preflight reports all page capacities before any private getter calls.
+
+Full guided reads visit every slot, including rows after empty gaps, in row-aligned UI callbacks of at most 128 slots, yielding after roughly 50 ms once a row completes. A checked 2-second chunk budget and 120-second page budget bound the scan; a running private call cannot be forcibly preempted. Each chunk rechecks identity and capacity; results are combined only after complete coverage. Escaped text plus row framing is bounded to 3 MiB in aggregate, below the unchanged 4 MiB protocol payload limit. Client waits allow 150 seconds per request and 420 seconds for three commit rechecks; elapsed time and cancellation remain available. Output/audit capacity increased.
+
+Cell, row, full table, manual UI comparison and repeated complete reads still precede profile enablement. No guessed offsets or ABI changes. Existing profiles retain minimum_bridge_build=191. Normal monitoring scan policy, AutoTrading, process classification and Learn MC button conditions are unchanged.
+
+Build Release x64 in Visual Studio 2022. Stop MC before replacing the loaded DLL; update both EXE and Bridge, restart, verify V195, then use Test Tracker. Compare returned non-empty rows, not allocated capacity. Copy results copies to the clipboard. See PAIVITYS_1.22.30_FI.md for Finnish instructions.
+
+Validated with mocked Win32/MC: the entire three-page 10000-slot workflow through profile save; sparse late data; yielding; aggregate payload rejection; total deadline; disconnect; previous rejection and persistence tests. No native Windows/MSVC/MC validation or prebuilt binaries. This removes the observed capacity blocker; it does not assert that private ABI calls work on the actual host.
+
+## Earlier release notes (historical)
+
+# 1.22.27 — Tracker anchor diagnostics
+
+Diagnostic-only update to 1.22.26, Bridge V195. No ABI offsets, row limits, accepted fingerprints, getter identity, or profile authorization rules changed. Existing guided profiles retain minimum_bridge_build=191.
+
+Guided preflight now reports the first failed anchor independently: page/grid pointer read or null, grid vtable mismatch, getter pointer mismatch, mirrored row reads/mismatch, actual capacity overflow, or getter code identity. Evidence includes PID, page index, addresses, expected pointers, and decimal/hex row values. Rejected anchors never invoke the private getter or write profiles.
+
+Build Release x64 with Visual Studio 2022. Replace both EXE and Bridge DLL with MC stopped, restart MC, verify V195, then run Test Tracker preflight and paste Copy results. Clipboard output is not a saved research file. This release diagnoses the reported Accounts rejection; it does not claim native compatibility is fixed.
+
+# MCST-Watchdog 1.22.30 / Tracker Bridge V195
+
+A working Test Tracker wizard for the user's current no-live-trading Windows test
+host: preflight, PID binding, UI-thread single-cell/row/full-table reads, explicit
+manual screen comparison, repeated-read checks and persistent profile commit.
+No offline VM or trial environment variable is required by this wizard.
+
+Build Release/x64; replace BOTH Watchdog and Bridge, restarting MC to load V195.
+Start with [Finnish instructions](PAIVITYS_1.22.30_FI.md) or
+[upgrade/acceptance details](Docs/UPGRADE_1.22.30.md).
+
+Only the supplied ATOnPTracker fingerprint 0x6B0349D7 / 3354624 is supported by the
+new test recipe. Windows/MSVC and actual MC runtime validation are still required.
+The normal unsupported-build reader stays blocked until the user completes and
+confirms validation. Existing AutoTrading discovery and counting are retained.
+
+## Historical notes (superseded by the current instructions above)
+
+# 1.22.25 / Bridge V190
+
+Offline evidence and isolated trial launcher. See Docs/UPGRADE_1.22.25.md. No production promotion.
+
+# 1.22.24 / Bridge V190 — isolated functional trial
+
+See Docs/UPGRADE_1.22.24.md. Production remains fail-closed; trial requires an isolated VM and explicit opt-in. No automatic promotion.
+
+# 1.22.24 / Bridge V190 — current getter evidence
+Exports the exact current getter function body as hexadecimal in the normal compatibility diagnostic after all three page structures agree. Includes RVA and layout offsets. No historical DLL required to collect evidence. No unknown calls, no trust enrollment, no production profile changes. Older connected bridge versions show Attention. UIA fallback unchanged. This is a targeted evidence release, not a restored native reader. Windows build and runtime not tested.
+
+# 1.22.20 - UI Automation fallback (Bridge V188)
+
+See RELEASE_NOTES.md. Native compatibility remains gated.
+
+# 1.22.19 - Tracker operational validation (Tracker Bridge V188)
+
+Fingerprint-scoped observed RTTI subobject, independent structural revalidation and child-container ownership support. Existing trusted getter witness and two-snapshot persistence gates remain. No automatic approval from research scores. Windows runtime not tested.
+
+# 1.22.19 - Tracker staged validation
+
+Expanded passive research; exact Tracker window ownership required before dynamic page reads; explicit RTTI and page failure diagnostics. Existing getter witness and two-snapshot persistence remain required. History and Orders are research only.
+
+# 1.22.14 – Tracker compatibility diagnostics
+
+Normal-build learning button routes unknown Tracker profiles to passive Tracker research. AutoTrading menu retains guided AutoTrading research. Existing trusted-getter validation and profile caching remain enabled; no unknown getter is authorized. Send the dynamic locator report and status report if validation fails. Trading Performance unchanged.
+
+# 1.22.13 – preliminary Trading Performance
+
+Uses existing verified TrackerBridge sections. Trading Performance tab opens a report window. SQLite via Windows winsqlite3.dll, database in TradingData beside configuration. First observed monthly balance/equity, raw account cells, and dated Position History rows are retained. Reports are provisional, grouped by profile/account/month/currency. Orders ingestion, dynamic headers, execution matching, verified net P/L and charts are not implemented. No change to AutoTrading reader or bridge. Windows build and live testing required.
+
+# MCST
+
+## Package: 1.22.12 — MC17 dual AutoTrading validation
+
+Both Learn MC version and AT Start open the same topmost research window. Enter total ON/OFF counts, then capture baseline, A OFF/ON, B OFF/ON, C OFF/ON and an unchanged control. Use three idle charts in one instance. No background capture or automatic profile activation. Cancel closes the session. Report: C:\Temp\MCST-Watchdog\AutoTradingResearch.txt.
 
 ## Package: 1.22.9 — AutoTrading candidate object identity diagnostics
 
@@ -281,3 +378,8 @@ To create the portable package after a successful local build:
 ## Engineering language policy
 
 Source comments, identifiers, UI strings, log and error messages, documentation, release notes, and Git commit messages are written in English.
+
+See Docs/UPGRADE_1.22.10.md for guided research 0.580.
+
+### 1.22.24 current getter verification
+`python Tools/Inspect-CurrentTrackerGetter.py <current ATOnPTracker.dll> --report <status report>` verifies the current on-disk PE identity, slot, function boundary and captured bytes without loading the DLL. This does not establish ABI or safety. Do not run experimental getter calls on live trading instances. A separate non-trading test environment and independent caller/callee analysis are still required before enabling a new profile.
