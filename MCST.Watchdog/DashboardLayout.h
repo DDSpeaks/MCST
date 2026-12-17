@@ -44,3 +44,13 @@ struct DeveloperToolbarLayout
 
 DeveloperToolbarLayout CalculateDeveloperToolbarLayout(int productionButtonY);
 RECT CalculateDeveloperToolbarButtonRect(const DeveloperToolbarLayout& layout, int buttonIndex);
+
+/** Shared geometry for tab painting, hit targets and the embedded report panel. */
+struct HistoryTabsLayout
+{
+    RECT activity{}, emails{}, trading{}, developer{};
+    RECT separator{}, content{};
+};
+int DashboardDpi(HWND window);
+HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dpi = 96);
+void DrawHistorySeparator(HDC dc, const RECT& bounds);

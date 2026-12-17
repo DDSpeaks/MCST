@@ -1,5 +1,5 @@
-MCST-Watchdog 1.22.37
-Source-only candidate based on 1.22.36. Restores ordinary window placement after leaving the report tab.
-Bridge V195 / Protocol V2, diagnostic rendering, trade metadata and P/L arithmetic unchanged.
+MCST-Watchdog 1.22.38
+Source-only candidate based on 1.22.37. Attached etched tab divider, whitespace above tabs and signed colored monthly P/L labels.
+Bridge V195 / Protocol V2, trade metadata and P/L arithmetic unchanged.
 No EXE/MSVC build/native visual verification included.
-See UPDATE_1.22.37.md and BUILD_VALIDATION_1.22.37.txt.
+See UPDATE_1.22.38.md and BUILD_VALIDATION_1.22.38.txt.

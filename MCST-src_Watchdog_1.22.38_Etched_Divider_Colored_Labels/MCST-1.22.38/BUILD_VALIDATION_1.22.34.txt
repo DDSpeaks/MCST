@@ -1,0 +1,22 @@
+MCST-Watchdog 1.22.34 — source-only candidate
+
+PASS: 321 source/package checks.
+PASS: History context unit tests: Long/Short closures, signed quantities, native entry values, partial quantity reductions, pre-range metadata, exact profile/account/instrument isolation, repeated Flat rows, contradictory signs, missing chronology, conflicting same-time transitions and decimal evidence.
+PASS: Context unit tests under AddressSanitizer and UndefinedBehaviorSanitizer (leak detection disabled).
+PASS: Actual month component harness (Win32/GDI/profile/SQLite dispatch substituted), including a prior-month Long state used to recover Long / 2 / native 516.86 for a Flat closure with result EUR -22.98. Result reconciliation unchanged.
+PASS: Existing monthly chart policy/model/geometry/drill tests.
+PASS: Production SQL migration/deduplication/filter and pre-range context query against real SQLite; selected P/L rows unchanged.
+PASS: Offline companion actual JavaScript tests (DOM substituted), including restored Long/Short and negative sample short quantity.
+
+ACTUAL SUPPLIED HISTORY REPLAY:
+2,408 input rows. 346 Flat rows.
+312 Flat rows resolved Long; 21 resolved Short; 13 direction unavailable because of conflicting same-timestamp states.
+327 Flat rows have a calculable pre-close native entry value.
+All 272 explicit Short rows in the supplied export have a negative Quantity.
+The supplied Orders export has 10,086 rows; its Action values are Buy/Sell, including filled Exit/Buy. No Sell Short / Buy to Cover Action values appear in that export.
+Personal source exports are not included in the package.
+
+NOT RUN: Windows/MSVC Release x64 build, Tools/Validate-Release.ps1, native Windows/GDI/DPI visual and interaction checks.
+NOT RUN: Offline HTML browser/pixel rendering. The preparation environment has no working browser binary.
+
+No EXE included. Bridge V195/protocol V2 and collection behavior are unchanged. Existing tables/records are retained; only a non-destructive context lookup index is added. Monthly P/L arithmetic and contributing-event filtering are unchanged.

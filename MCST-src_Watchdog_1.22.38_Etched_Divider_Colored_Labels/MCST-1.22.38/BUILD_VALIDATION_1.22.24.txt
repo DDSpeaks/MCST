@@ -1,0 +1,3 @@
+Source/package checks: 228 passed; validator reports 231 including staged checks.
+Supplied loaded image: fingerprint, slot, function boundary and hash verified using explicit loaded base 0x20530000.
+Windows build and runtime not performed.

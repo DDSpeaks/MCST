@@ -176,9 +176,12 @@ inline HGDIOBJ GetStockObject(int n){return reinterpret_cast<HGDIOBJ>(static_cas
 inline HGDIOBJ SelectObject(HDC,HGDIOBJ){return nullptr;}
 inline int mockBackgroundMode=0;
 inline int SetBkMode(HDC,int mode){const int old=mockBackgroundMode;mockBackgroundMode=mode;return old;}
-inline COLORREF SetTextColor(HDC,COLORREF c){return c;}
-inline int DrawTextW(HDC,const wchar_t* text,int n,RECT*,UINT){mockDrawTexts.emplace_back(text,static_cast<std::size_t>(n));return n;}
-inline int FillRect(HDC,const RECT*,HBRUSH){return 1;}
+inline COLORREF mockTextColor=0;
+inline std::vector<std::pair<std::wstring,COLORREF>> mockColoredText;
+inline COLORREF SetTextColor(HDC,COLORREF c){const auto previous=mockTextColor;mockTextColor=c;return previous;}
+inline int DrawTextW(HDC,const wchar_t* text,int n,RECT*,UINT){mockDrawTexts.emplace_back(text,static_cast<std::size_t>(n));mockColoredText.emplace_back(std::wstring(text,static_cast<std::size_t>(n)),mockTextColor);return n;}
+inline std::vector<std::pair<RECT,HBRUSH>> mockFilledRects;
+inline int FillRect(HDC,const RECT* area,HBRUSH brush){mockFilledRects.emplace_back(*area,brush);return 1;}
 inline HPEN CreatePen(int,int,COLORREF){return reinterpret_cast<HPEN>(1);}
 inline HBRUSH CreateSolidBrush(COLORREF color){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(color)+100);}
 inline BOOL MoveToEx(HDC,int,int,POINT*){return TRUE;}

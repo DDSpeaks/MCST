@@ -79,7 +79,14 @@ int main(){
  command(kMonthlySeries,CBN_SELCHANGE);
  auto child=GetDlgItem(&window,kMonthlyChart);child->parent=&window;child->width=800;child->height=300;
  MonthlyChartProc(child,WM_PAINT,0,0);
- check(!chartView.layout.bars.empty()&&std::find(mockDrawTexts.begin(),mockDrawTexts.end(),L"0.40*")!=mockDrawTexts.end(),"Chart paint omitted the exact partial bar value");
+ check(!chartView.layout.bars.empty()&&std::find(mockDrawTexts.begin(),mockDrawTexts.end(),L"+0.40*")!=mockDrawTexts.end(),"Chart paint omitted the exact partial bar value");
+ check(std::find(mockColoredText.begin(),mockColoredText.end(),std::make_pair(std::wstring(L"+0.40*"),RGB(36,117,68)))!=mockColoredText.end(),"Positive bar label is not green");
+ const auto labelData=chartView.data;
+ const auto labelSeries=chartView.series;
+ for(std::size_t i=0;i<chartView.data.series.size();++i)if(chartView.data.series[i].currency==L"EUR")chartView.series=i;
+ ResetMonthlySeries(&window,false);MonthlyChartProc(child,WM_PAINT,0,0);
+ check(std::find(mockColoredText.begin(),mockColoredText.end(),std::make_pair(std::wstring(L"-20.00*"),RGB(176,59,53)))!=mockColoredText.end(),"Negative bar label is not red");
+ chartView.data=labelData;chartView.series=labelSeries;ResetMonthlySeries(&window,false);MonthlyChartProc(child,WM_PAINT,0,0);
  const auto bar=chartView.layout.bars[0];const int x=(bar.hitLeft+bar.hitRight)/2,y=(bar.hitTop+bar.hitBottom)/2;
  MonthlyChartProc(child,WM_LBUTTONDOWN,0,static_cast<LPARAM>(x|(y<<16)));
  auto drillText=chartView.detailText;

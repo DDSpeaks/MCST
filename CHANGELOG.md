@@ -1,3 +1,9 @@
+# MCST-Watchdog 1.22.38
+
+Adds a full-width gray etched divider attached to the tab bottoms and whitespace above the tabs. Shares tab/content geometry between painting and the embedded report panel. Shows signed monthly P/L labels in green/red, preserving neutral zero, gray unavailable and partial markers. See UPDATE_1.22.38.md.
+
+---
+
 # MCST-Watchdog 1.22.37
 
 Captures main-window placement before report enlargement and restores it when returning to ordinary tabs. Preserves normal/maximized state, avoids overwriting the baseline during report auto-fit, hides the panel before restore, and uses the ordinary placement for shutdown persistence. See UPDATE_1.22.37.md.

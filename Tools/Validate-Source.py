@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,37,0' in rc and 'PRODUCTVERSION 1,22,37,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,38,0' in rc and 'PRODUCTVERSION 1,22,38,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.37.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.38.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.37'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.37-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.38'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.38-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -318,3 +318,7 @@ require('g_reportWindowPlacement.Enter(hwnd)' in main and 'g_reportWindowPlaceme
 require('GetWindowPlacement' in placement and 'SetWindowPlacement' in placement and 'hasOriginal_' in placement, 'Window restoration must retain normal/maximized placement')
 require('g_reportWindowPlacement.GetOriginal(placement) || GetWindowPlacement' in main, 'Shutdown must save normal placement rather than temporary report size')
 print(f'Report tab window restoration checks: {checks}')
+
+require('CalculateHistoryTabsLayout' in main and 'DrawHistorySeparator(dc, layout.separator)' in main and 'historyLayout.content' in main, 'Tab groove and report bounds must use shared geometry')
+require('SignedMonthlyMoney(bucket.cents)' in chart and 'SetTextColor(dc, labelColor)' in chart, 'Bar labels must show signed, colored values')
+print(f'Tab groove and colored chart label checks: {checks}')

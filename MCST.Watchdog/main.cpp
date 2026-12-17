@@ -503,8 +503,8 @@ namespace
         if (g_statusMenuButton) MoveWindow(g_statusMenuButton, menuX, 368, 30, 24, TRUE);
         if (g_emailMenuButton) MoveWindow(g_emailMenuButton, menuX, 398, 30, 24, TRUE);
         if (g_heartbeatMenuButton) MoveWindow(g_heartbeatMenuButton, menuX, 428, 30, 24, TRUE);
-        const RECT performanceBounds{28, 492, client.right - 28, y - 10};
-        SetTradingPerformanceVisible(hwnd, g_historyTab == HistoryTab::TradingPerformance, performanceBounds);
+        const auto historyLayout = CalculateHistoryTabsLayout(static_cast<int>(client.right), y - 10, DashboardDpi(hwnd));
+        SetTradingPerformanceVisible(hwnd, g_historyTab == HistoryTab::TradingPerformance, historyLayout.content);
     }
 
     void UpdateDeveloperControlVisibility(HWND hwnd)
@@ -2138,21 +2138,18 @@ namespace
         InvalidateRect(hwnd, &g_historyContentRect, FALSE);
     }
 
-    void DrawTabbedHistory(HWND hwnd, HDC dc, int top, int bottom, int width,
+    void DrawTabbedHistory(HWND hwnd, HDC dc, int bottom, int width,
         const mcst::WatchdogSystemStatus& status,
         const std::vector<AppState::EmailHistoryItem>& emails)
     {
-        const int tabTop = top;
-        const int tabHeight = 30;
-        g_activityTabRect = { 28, tabTop, 184, tabTop + tabHeight };
-        g_emailTabRect = { 190, tabTop, 346, tabTop + tabHeight };
-        g_tradingTabRect = { 352, tabTop, 535, tabTop + tabHeight };
+        const auto layout = CalculateHistoryTabsLayout(width, bottom, DashboardDpi(hwnd));
+        g_activityTabRect = layout.activity;
+        g_emailTabRect = layout.emails;
+        g_tradingTabRect = layout.trading;
+        g_developerTabRect = kDeveloperBuild ? layout.developer : RECT{};
+        g_historyContentRect = layout.content;
         DrawHistoryTab(dc, g_tradingTabRect, L"Trading Performance",
             g_historyTab == HistoryTab::TradingPerformance);
-        g_developerTabRect = kDeveloperBuild
-            ? RECT{ width - 202, tabTop, width - 28, tabTop + tabHeight }
-            : RECT{};
-        g_historyContentRect = { 28, tabTop + tabHeight - 1, width - 28, bottom };
 
         DrawHistoryTab(dc, g_activityTabRect,
             L"Latest Activity (" + std::to_wstring(status.activity.size()) + L")",
@@ -2164,12 +2161,7 @@ namespace
             DrawHistoryTab(dc, g_developerTabRect, L"Developer Tools",
                 g_historyTab == HistoryTab::DeveloperTools);
 
-        HPEN border = CreatePen(PS_SOLID, 1, RGB(209, 214, 221));
-        HGDIOBJ oldPen = SelectObject(dc, border);
-        MoveToEx(dc, g_historyContentRect.left, g_historyContentRect.top, nullptr);
-        LineTo(dc, g_historyContentRect.right, g_historyContentRect.top);
-        SelectObject(dc, oldPen);
-        DeleteObject(border);
+        DrawHistorySeparator(dc, layout.separator);
 
         constexpr int rowHeight = 22;
         const int visibleRows = (std::max)(1,
@@ -2257,7 +2249,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.37", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.38", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2333,7 +2325,7 @@ namespace
         DrawStatusRow(dc, y, L"Heartbeat", status.heartbeat, client.right); y += 36;
 
         const int productionButtonY = (std::max)(620, static_cast<int>(client.bottom) - 58);
-        DrawTabbedHistory(hwnd, dc, y, productionButtonY - 10, client.right, status, emailHistory);
+        DrawTabbedHistory(hwnd, dc, productionButtonY - 10, client.right, status, emailHistory);
     }
 
     HFONT CreateUiFont(int pointSize, int weight, const wchar_t* faceName, DWORD pitchAndFamily = DEFAULT_PITCH)
@@ -2786,7 +2778,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.37", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.38", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3386,7 +3378,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.37 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.38 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3470,7 +3462,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.37 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.38 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

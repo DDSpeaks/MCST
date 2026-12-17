@@ -267,12 +267,16 @@ void PaintMonthlyChart(HWND h, HDC dc, int width, int height) {
             Rectangle(dc, bar.left - 2, bar.top - 2, bar.right + 2, bar.bottom + 2);
             SelectObject(dc, savedBrush); SelectObject(dc, savedPen); DeleteObject(selected);
         }
-        std::wstring label = bucket.HasValue() ? mcst::ReportedMoneyText(bucket.cents)
+        std::wstring label = bucket.HasValue() ? SignedMonthlyMoney(bucket.cents)
             : (bucket.overflow ? L"!" : L"no data");
         if (bucket.Partial()) label += L"*";
         const int labelTop = bucket.HasValue() && bucket.cents < 0
             ? (std::min)(height - 48, bar.bottom + 2) : (std::max)(36, bar.top - 22);
+        const COLORREF labelColor = !bucket.HasValue() ? RGB(97, 109, 124)
+            : (bucket.cents > 0 ? RGB(36, 117, 68) : (bucket.cents < 0 ? RGB(176, 59, 53) : RGB(31, 45, 65)));
+        const COLORREF previousColor = SetTextColor(dc, labelColor);
         MonthlyChartText(dc, label, RECT{bar.hitLeft, labelTop, bar.hitRight, labelTop + 18}, DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        SetTextColor(dc, previousColor);
         const int monthIndex = std::stoi(bucket.month.substr(5, 2)) - 1;
         MonthlyChartText(dc, months[monthIndex], RECT{bar.hitLeft, plot.bottom + 28, bar.hitRight, height - 8}, DT_CENTER | DT_SINGLELINE);
     }

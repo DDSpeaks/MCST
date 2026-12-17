@@ -1,6 +1,6 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.37_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.38_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{
@@ -46,3 +46,11 @@ check(app.get('report').hidden&&!app.get('detailTable').hidden&&app.get('returnT
 check(app.run('month')===monthBefore&&app.get('rows').innerHTML===tableBefore&&app.get('total').textContent===totalBefore,'Return changed selected trades or result');
 check(app.get('full').textContent==='Show diagnostic report','Diagnostic button label was not restored');
 console.log('Explicit diagnostic-report return preserves the selected month, rows and total (DOM substituted).');
+
+app=context();app.get('profile').value='TradeStation';app.get('refresh').onclick();app.run("year=2026;selectMonth('2026-11')");
+const paintedChart=app.get('chart').innerHTML;
+check(/class="bar-value" style="fill:#247544"[^>]*>\+770\.00<\/text>/.test(paintedChart),'Positive chart value is not green');
+check(/class="bar-value" style="fill:#b03b35"[^>]*>-430\.00<\/text>/.test(paintedChart),'Negative chart value is not red');
+check(/class="bar-value" style="fill:#1f2d41"[^>]*>0\.00<\/text>/.test(paintedChart),'Zero chart value is not neutral');
+check(html.includes('class="tab-divider"')&&html.includes('margin-top:16px')&&html.includes('.tab-divider{height:8px;margin:0 28px'),'Attached groove or whitespace above tabs missing');
+console.log('Tab groove/spacing and signed colored chart labels passed (DOM substituted).');
