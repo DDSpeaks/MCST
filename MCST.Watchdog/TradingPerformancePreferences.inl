@@ -19,6 +19,7 @@ TradingPerformancePreferences LoadTradingPerformancePreferences()
     if (!mcst::ChartIsoDate(out.selectedMonth + L"-01")) out.selectedMonth.clear();
     out.visibleMonth = bounded(L"visible_month");
     if (!mcst::ChartIsoDate(out.visibleMonth + L"-01")) out.visibleMonth.clear();
+    out.showAllRows = ReadBool(path, L"TradingPerformance", L"show_all_rows", false);
     return out;
 }
 bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& preferences)
@@ -29,11 +30,18 @@ bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& pref
     const std::pair<const wchar_t*, std::wstring> values[] = {
         {L"from", preferences.from}, {L"to", preferences.to}, {L"profile", preferences.profile}, {L"account", preferences.account},
         {L"series_profile", preferences.seriesProfile}, {L"series_account", preferences.seriesAccount},
-        {L"currency", preferences.currency}, {L"selected_month", preferences.selectedMonth}, {L"visible_month", preferences.visibleMonth}};
+        {L"currency", preferences.currency}, {L"selected_month", preferences.selectedMonth}, {L"visible_month", preferences.visibleMonth}, {L"show_all_rows", preferences.showAllRows ? L"true" : L"false"}};
     for (const auto& value : values)
         if (value.second.size() > 255 || value.second.find_first_of(L"\r\n") != std::wstring::npos) return false;
     bool ok = true;
     for (const auto& value : values)
         ok = WritePrivateProfileStringW(L"TradingPerformance", value.first, value.second.c_str(), path.c_str()) && ok;
+    return WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str()) && ok;
+}
+
+bool SaveTradingPerformanceShowAllRows(bool showAllRows)
+{
+    const auto path = GetConfigPath();
+    const bool ok = WritePrivateProfileStringW(L"TradingPerformance", L"show_all_rows", showAllRows ? L"true" : L"false", path.c_str()) != FALSE;
     return WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str()) && ok;
 }

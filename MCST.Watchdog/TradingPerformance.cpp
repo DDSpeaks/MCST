@@ -19,6 +19,7 @@
 #include "../MCST.Shared/TradingPerformancePolicy.h"
 #include "../MCST.Shared/MonthlyChartPolicy.h"
 #include "../MCST.Shared/EntryValuePolicy.h"
+#include "../MCST.Shared/MonthlyRowsLayoutPolicy.h"
 namespace {
 std::mutex guard;
 std::wstring status=L"Waiting for first fresh Tracker snapshot";
@@ -130,6 +131,13 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         const auto id = LOWORD(w), notice = HIWORD(w);
         if (id == 4 && notice == BN_CLICKED) { report(h); return 0; }
         if (id == 7 && notice == BN_CLICKED) { saveReport(h); return 0; }
+        if (id == kMonthlyShowAll && notice == BN_CLICKED) {
+            monthlyShowAllRows = SendDlgItemMessageW(h, kMonthlyShowAll, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            LayoutMonthlyPerformance(h);
+            QueueMonthlyRowsFit(h);
+            SaveMonthlyPreferences(h);
+            return 0;
+        }
         if ((id == 1 || id == 2 || id == 3 || id == 6) && notice == EN_CHANGE && !chartView.fullReport.empty()) {
             chartView.dirty = true; ChartButtons(h); QueueMonthlyPreferences(h); return 0;
         }
@@ -189,6 +197,11 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         ScrollMonthlyPanel(h, monthlyScroll - ticks * MonthlyScale(h, 84)); return 0;
     }
     if (m == WM_TIMER && w == kMonthlyPreferencesTimer) { SaveMonthlyPreferences(h); return 0; }
+    if (m == kMonthlyFitRowsMessage) {
+        monthlyRowsFitQueued = false;
+        FitMonthlyRows(h);
+        return 0;
+    }
     if (m == WM_SIZE) { LayoutMonthlyPerformance(h); return 0; }
     if (m == WM_ERASEBKGND) return 1;
     if (m == WM_PAINT) {
@@ -202,6 +215,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_DESTROY) {
         KillTimer(h, kMonthlyPreferencesTimer);
+        monthlyRowsFitQueued = false;
         chartView = MonthlyChartView{}; DestroyMonthlyPanel(); window = nullptr; return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -279,7 +293,9 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         SaveMonthlyPreferences(window);
         if (GetFocus() == window || IsChild(window, GetFocus())) SetFocus(owner);
     }
+    const bool becomingVisible = visible && !IsWindowVisible(window);
     if (IsWindowVisible(window) != static_cast<BOOL>(visible)) ShowWindow(window, visible ? SW_SHOW : SW_HIDE);
+    if (becomingVisible) QueueMonthlyRowsFit(window);
 }
 bool HandleTradingPerformanceMessage(MSG* message) {
     if (!window || !IsWindowVisible(window) || !(message->hwnd == window || IsChild(window, message->hwnd))) return false;

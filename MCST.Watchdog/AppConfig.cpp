@@ -317,7 +317,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     // Version is owned by the program and is always updated to the current build.
-    WriteValue(path, L"General", L"version", L"1.22.34");
+    WriteValue(path, L"General", L"version", L"1.22.35");
 
     EnsureIntKey(path, L"Dashboard", L"refresh_seconds", 10, 2, 3600, changes);
     EnsureBoolKey(path, L"Developer", L"enabled", false, changes);
@@ -415,6 +415,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
     for (const wchar_t* key : {L"from", L"to", L"profile", L"account", L"series_profile", L"series_account", L"currency", L"selected_month", L"visible_month"})
         EnsureStringKey(path, L"TradingPerformance", key, L"", changes);
 
+    EnsureBoolKey(path, L"TradingPerformance", L"show_all_rows", false, changes);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     AppendNormalizationLog(path, changes);
     return changes;

@@ -1,3 +1,9 @@
+# MCST-Watchdog 1.22.35
+
+Added Show all rows above the month-event table. Measures native row/header heights, expands the table and grows the main window within monitor bounds; small screens retain scrolling. Persists both states across restarts, including when a date edit is unfinished. Source only; see UPDATE_1.22.35.md.
+
+---
+
 # MCST-Watchdog 1.22.34
 
 Restored Side using consistent chronological Position History state and signed quantities. Fixed Flat closure Quantity/Entry value by using the stored pre-close state, including pre-range context. Ambiguous same-timestamp transitions and missing data remain unavailable. Result totals and contributing-event filters are unchanged. See UPDATE_1.22.34.md.

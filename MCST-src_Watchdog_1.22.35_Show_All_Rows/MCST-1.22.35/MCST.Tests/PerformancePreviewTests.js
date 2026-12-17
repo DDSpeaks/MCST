@@ -1,0 +1,38 @@
+// Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
+const fs=require('fs'),path=require('path'),vm=require('vm');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.35_Preview.html'),'utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
+function context(){
+ class Element{
+  constructor(id=''){this.id=id;this.value='';this.checked=false;this.textContent='';this.hidden=false;this.dataset={};this.handlers={};this.classList={toggle(){}};this.style={};}
+  set innerHTML(v){this.content=v;if(this.id==='series'){this.options=[...v.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m=>({value:m[1],text:m[2]}));this.value=this.options[0]?.value||'';}if(this.id==='chart')this.bars=[...v.matchAll(/data-month="([^"]*)"/g)].map(m=>{const e=new Element();e.dataset.month=m[1];return e;});}
+  get innerHTML(){return this.content||'';}
+  addEventListener(n,h){this.handlers[n]=h;}querySelectorAll(){return this.bars||[];}querySelector(s){return this.bars?.find(e=>s.includes(e.dataset.month));}append(){}focus(){}click(){}
+ }
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id);};
+ get('from').value='2026-01-01';get('to').value='2026-12-31';
+ const tabs=['activity','email','trading'].map(tab=>{const e=new Element();e.dataset.tab=tab;return e;});
+ const headers=['stamp','symbol','side','cents'].map(col=>{const e=new Element();e.dataset.col=col;return e;});
+ const runtime=vm.createContext({console,Blob,URL,setTimeout(){},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)},document:{getElementById:get,createElement:()=>new Element(),querySelectorAll:s=>s==='[data-tab]'?tabs:headers}});
+ vm.runInContext(script,runtime);return{get,tabs,run:c=>vm.runInContext(c,runtime)};
+}
+const check=(ok,message)=>{if(!ok)throw Error(message);};let app=context();
+app.run("selectMonth('2026-11')");check(app.get('eventCount').textContent===4,'Unrelated November rows');check(app.get('total').textContent==='+770.00 USD','Wrong November sum');check(app.get('rows').innerHTML.includes('<td>Long</td>')&&app.get('rows').innerHTML.includes('<td>Short</td>'),'Resolved Side is missing from the month table');check(app.get('rows').innerHTML.includes('<td>-50</td>'),'Short signed quantity lost');check(app.get('rows').innerHTML.includes('2,500.00 USD')&&app.get('rows').innerHTML.includes('4,805.00 USD'),'Entry values missing or rounded before multiplication');check(app.get('chart').innerHTML.includes('class="year">2026'),'Year caption missing');
+app.run("selectMonth('2026-06')");check(app.get('eventCount').textContent===0&&app.get('total').textContent==='0.00 USD','Zero-result display incorrect');
+app.run("selectMonth('2026-09')");check(!app.get('rows').innerHTML.includes('UNPARSED')&&!app.get('rows').innerHTML.includes('OTHER FX'),'Non-contributors shown');check(app.get('detailsNote').textContent.includes('Partial result'),'Partial result hidden');
+app.get('from').value='2025-01-01';app.get('from').onchange();check(app.get('note').textContent.includes('Filters changed'),'Dirty filters unmarked');app.get('refresh').onclick();app.get('previous').onclick();app.run("selectMonth('2025-02')");check(app.get('total').textContent==='Unavailable','Missing inferred as zero');
+app.get('profile').value='Saxo';app.get('refresh').onclick();check(app.get('series').innerHTML.includes('EUR'),'Broker currency lost');app=context();check(app.get('profile').value==='Saxo'&&app.get('from').value==='2025-01-01','Reload lost filters');check(app.run('series[selectedSeries].currency')==='EUR','Reload changed series');
+app.tabs[0].onclick();check(app.get('trading').hidden,'Activity did not hide report');app.tabs[2].onclick();check(!app.get('trading').hidden,'Trading did not restore report');app.get('full').onclick();check(!app.get('report').hidden&&app.get('detailTable').hidden,'Full report toggle failed');app.get('full').onclick();check(app.get('report').hidden&&!app.get('detailTable').hidden,'Table toggle failed');
+console.log('Offline preview JavaScript passed: bar details, totals, zero/missing/partial months, stale filters, year paging, broker/currency, reload persistence and tabs (DOM substituted; no pixel test).');
+
+app=context();app.get('showAllRows').checked=true;app.get('showAllRows').onchange();
+check(app.get('tableWrap').style.maxHeight==='none','All-row checkbox did not expand the table');
+app=context();check(app.get('showAllRows').checked===true&&app.get('tableWrap').style.maxHeight==='none','Restart lost expansion choice');
+app.get('profile').value='TradeStation';app.get('refresh').onclick();app.run("year=2026;selectMonth('2026-01')");
+check(app.get('eventCount').textContent===20&&app.get('tableWrap').style.maxHeight==='none','Long example table is not expanded');
+app.get('full').onclick();check(app.get('showAllLabel').hidden,'Full report did not hide row option');
+app.get('full').onclick();check(!app.get('showAllLabel').hidden&&app.get('showAllRows').checked,'Full report lost row option');
+app.get('showAllRows').checked=false;app.get('showAllRows').onchange();
+check(app.get('tableWrap').style.maxHeight==='225px','Compact mode was not restored');
+app=context();check(app.get('showAllRows').checked===false,'Unchecked expansion state was not remembered');
+console.log('Show-all-rows checkbox, long-table expansion, report toggle and restart persistence passed (DOM substituted).');

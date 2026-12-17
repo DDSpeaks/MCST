@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,34,0' in rc and 'PRODUCTVERSION 1,22,34,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,35,0' in rc and 'PRODUCTVERSION 1,22,35,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.34.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.35.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.34'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.34-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.35'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.35-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -301,3 +301,9 @@ require('event->trade' in chart and 'L"Side"' in panel and 'contextRows' in mont
 require('history_position_day' in monthly and 'MAX(p.day)' in monthly, 'Pre-range position context query/index missing')
 require('ResolveHistoryTradeDetails' in chart_policy, 'History context resolution missing')
 print(f'History direction/context source checks: {checks}')
+
+require('Show all rows' in panel and 'kMonthlyShowAll' in monthly, 'Show all rows checkbox is not wired')
+require('monthlyShowAllRows' in panel and 'MonthlyAllRowsTableHeight' in panel and 'FitMonthlyRows' in monthly, 'Row expansion and window fit are missing')
+require('GetMonitorInfoW' in panel and 'SetWindowPos' in panel and 'ListView_GetItemRect' in panel, 'Fit must measure rows and respect monitor bounds')
+require('show_all_rows' in read('MCST.Watchdog/TradingPerformancePreferences.inl') and 'EnsureBoolKey(path, L"TradingPerformance", L"show_all_rows"' in read('MCST.Watchdog/AppConfig.cpp'), 'Row display preference is not normalized and persistent')
+print(f'All-row layout and persistence checks: {checks}')

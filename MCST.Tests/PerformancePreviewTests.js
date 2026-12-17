@@ -1,10 +1,10 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.34_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.35_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{
-  constructor(id=''){this.id=id;this.value='';this.textContent='';this.hidden=false;this.dataset={};this.handlers={};this.classList={toggle(){}};this.style={};}
+  constructor(id=''){this.id=id;this.value='';this.checked=false;this.textContent='';this.hidden=false;this.dataset={};this.handlers={};this.classList={toggle(){}};this.style={};}
   set innerHTML(v){this.content=v;if(this.id==='series'){this.options=[...v.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m=>({value:m[1],text:m[2]}));this.value=this.options[0]?.value||'';}if(this.id==='chart')this.bars=[...v.matchAll(/data-month="([^"]*)"/g)].map(m=>{const e=new Element();e.dataset.month=m[1];return e;});}
   get innerHTML(){return this.content||'';}
   addEventListener(n,h){this.handlers[n]=h;}querySelectorAll(){return this.bars||[];}querySelector(s){return this.bars?.find(e=>s.includes(e.dataset.month));}append(){}focus(){}click(){}
@@ -24,3 +24,15 @@ app.get('from').value='2025-01-01';app.get('from').onchange();check(app.get('not
 app.get('profile').value='Saxo';app.get('refresh').onclick();check(app.get('series').innerHTML.includes('EUR'),'Broker currency lost');app=context();check(app.get('profile').value==='Saxo'&&app.get('from').value==='2025-01-01','Reload lost filters');check(app.run('series[selectedSeries].currency')==='EUR','Reload changed series');
 app.tabs[0].onclick();check(app.get('trading').hidden,'Activity did not hide report');app.tabs[2].onclick();check(!app.get('trading').hidden,'Trading did not restore report');app.get('full').onclick();check(!app.get('report').hidden&&app.get('detailTable').hidden,'Full report toggle failed');app.get('full').onclick();check(app.get('report').hidden&&!app.get('detailTable').hidden,'Table toggle failed');
 console.log('Offline preview JavaScript passed: bar details, totals, zero/missing/partial months, stale filters, year paging, broker/currency, reload persistence and tabs (DOM substituted; no pixel test).');
+
+app=context();app.get('showAllRows').checked=true;app.get('showAllRows').onchange();
+check(app.get('tableWrap').style.maxHeight==='none','All-row checkbox did not expand the table');
+app=context();check(app.get('showAllRows').checked===true&&app.get('tableWrap').style.maxHeight==='none','Restart lost expansion choice');
+app.get('profile').value='TradeStation';app.get('refresh').onclick();app.run("year=2026;selectMonth('2026-01')");
+check(app.get('eventCount').textContent===20&&app.get('tableWrap').style.maxHeight==='none','Long example table is not expanded');
+app.get('full').onclick();check(app.get('showAllLabel').hidden,'Full report did not hide row option');
+app.get('full').onclick();check(!app.get('showAllLabel').hidden&&app.get('showAllRows').checked,'Full report lost row option');
+app.get('showAllRows').checked=false;app.get('showAllRows').onchange();
+check(app.get('tableWrap').style.maxHeight==='225px','Compact mode was not restored');
+app=context();check(app.get('showAllRows').checked===false,'Unchecked expansion state was not remembered');
+console.log('Show-all-rows checkbox, long-table expansion, report toggle and restart persistence passed (DOM substituted).');

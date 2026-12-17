@@ -20,3 +20,14 @@ inline BOOL ListView_SetItemCountEx(HWND h,int count,DWORD){h->virtualCount=coun
 inline DWORD ListView_SetExtendedListViewStyle(HWND,DWORD){return 0;}
 inline int ListView_InsertColumn(HWND h,int index,LVCOLUMNW* column){h->columns[index]=column->cx;return index;}
 inline BOOL ListView_SetColumnWidth(HWND h,int column,int width){h->columns[column]=width;return TRUE;}
+
+constexpr int LVIR_BOUNDS=0;
+inline int mockListRowHeight=20;
+inline MockWindow mockListHeader;
+inline int mockListEnsureIndex=-1;
+inline BOOL ListView_GetItemRect(HWND h,int index,RECT* rect,int){
+    if(index<0||index>=h->virtualCount)return FALSE;
+    *rect=RECT{0,index*mockListRowHeight,h->width,(index+1)*mockListRowHeight};return TRUE;
+}
+inline HWND ListView_GetHeader(HWND){mockListHeader.height=26;return &mockListHeader;}
+inline BOOL ListView_EnsureVisible(HWND,int index,BOOL){mockListEnsureIndex=index;return TRUE;}

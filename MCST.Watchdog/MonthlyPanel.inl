@@ -11,15 +11,43 @@ void UpdateMonthlyDetails(HWND h) {
     ShowWindow(GetDlgItem(h, kMonthlyTable), chartView.fullReportVisible ? SW_HIDE : SW_SHOW);
     ShowWindow(GetDlgItem(h, 5), chartView.fullReportVisible ? SW_SHOW : SW_HIDE);
     SetDlgItemTextW(h, 5, chartView.fullReport.c_str());
+    ShowWindow(GetDlgItem(h, kMonthlyShowAll), chartView.fullReportVisible ? SW_HIDE : SW_SHOW);
+    LayoutMonthlyPerformance(h);
+    QueueMonthlyRowsFit(h);
     InvalidateRect(GetDlgItem(h, kMonthlyTable), nullptr, FALSE);
     InvalidateRect(h, nullptr, FALSE);
+}
+int MonthlyAllRowsTableHeight(HWND h) {
+    const HWND list = GetDlgItem(h, kMonthlyTable);
+    int rowHeight = MonthlyScale(h, 22), headerHeight = MonthlyScale(h, 26);
+    RECT item{};
+    if (!chartView.tableRows.empty() && ListView_GetItemRect(list, 0, &item, LVIR_BOUNDS) && item.bottom > item.top)
+        rowHeight = static_cast<int>(item.bottom - item.top);
+    const HWND header = ListView_GetHeader(list);
+    RECT headerRect{};
+    if (header && GetWindowRect(header, &headerRect) && headerRect.bottom > headerRect.top)
+        headerHeight = static_cast<int>(headerRect.bottom - headerRect.top);
+    return mcst::MonthlyExpandedRowsHeight(chartView.tableRows.size(), headerHeight, rowHeight,
+        2 * GetSystemMetrics(SM_CYBORDER)).height;
+}
+void QueueMonthlyRowsFit(HWND h) {
+    if (!monthlyShowAllRows || chartView.fullReportVisible || monthlyRowsFitQueued) return;
+    monthlyRowsFitQueued = true;
+    if (!PostMessageW(h, kMonthlyFitRowsMessage, 0, 0)) monthlyRowsFitQueued = false;
 }
 void LayoutMonthlyPerformance(HWND h) {
     RECT client{}; GetClientRect(h, &client);
     const int dpi = MonthlyDpi(h);
     const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
     const int viewport = static_cast<int>(client.bottom);
-    monthlyContentHeight = (std::max)(px(870), viewport);
+    const int baseHeight = (std::max)(px(870), viewport);
+    const int baseDocumentHeight = MulDiv(baseHeight, 96, dpi);
+    const bool expand = monthlyShowAllRows && !chartView.fullReportVisible;
+    const int chartHeight = 250 + (expand ? 0 : (baseDocumentHeight - 870) / 2);
+    const int detailTop = 350 + chartHeight + 14;
+    const int tableTop = detailTop + 76;
+    monthlyTableDocumentTop = px(tableTop);
+    monthlyContentHeight = expand ? (std::max)(baseHeight, px(tableTop + 62) + MonthlyAllRowsTableHeight(h)) : baseHeight;
     monthlyScroll = (std::max)(0, (std::min)(monthlyScroll, monthlyContentHeight - viewport));
     SCROLLINFO scroll{};
     scroll.cbSize = sizeof(scroll); scroll.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
@@ -28,7 +56,6 @@ void LayoutMonthlyPerformance(HWND h) {
     // GetClientRect again: showing the scrollbar changes the available width.
     GetClientRect(h, &client);
     const int width = MulDiv(static_cast<int>(client.right), 96, dpi);
-    const int documentHeight = MulDiv(monthlyContentHeight, 96, dpi);
     const auto move = [&](int id, int x, int y, int w, int height) {
         MoveWindow(GetDlgItem(h, id), px(x), px(y) - monthlyScroll, px((std::max)(1, w)), px(height), TRUE);
     };
@@ -48,15 +75,14 @@ void LayoutMonthlyPerformance(HWND h) {
     for (int i = 0; i < 3; ++i) monthlyCards[i] = {px(16 + i * (cardWidth + 12)), px(224) - monthlyScroll,
         px(16 + i * (cardWidth + 12) + cardWidth), px(300) - monthlyScroll};
     move(kMonthlyPrevious, width - 254, 314, 114, 28); move(kMonthlyNext, width - 130, 314, 114, 28);
-    const int chartHeight = 250 + (documentHeight - 870) / 2;
     move(kMonthlyChart, 16, 350, width - 32, chartHeight);
-    const int detailTop = 350 + chartHeight + 14;
-    monthlyDetailsTitle = {px(16), px(detailTop) - monthlyScroll, px(width - 16), px(detailTop + 26) - monthlyScroll};
+    monthlyDetailsTitle = {px(16), px(detailTop) - monthlyScroll, px(width - 228), px(detailTop + 26) - monthlyScroll};
     monthlyDetailsNote = {px(16), px(detailTop + 28) - monthlyScroll, px(width - 16), px(detailTop + 72) - monthlyScroll};
-    const int tableTop = detailTop + 76, tableHeight = documentHeight - tableTop - 62;
-    move(kMonthlyTable, 16, tableTop, width - 32, tableHeight);
-    move(5, 16, tableTop, width - 32, tableHeight);
-    monthlyTotalRect = {px(16), px(documentHeight - 52) - monthlyScroll, px(width - 16), px(documentHeight - 24) - monthlyScroll};
+    move(kMonthlyShowAll, width - 212, detailTop - 2, 196, 26);
+    const int tableHeight = (std::max)(1, monthlyContentHeight - px(tableTop + 62));
+    MoveWindow(GetDlgItem(h, kMonthlyTable), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
+    MoveWindow(GetDlgItem(h, 5), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
+    monthlyTotalRect = {px(16), monthlyContentHeight - px(52) - monthlyScroll, px(width - 16), monthlyContentHeight - px(24) - monthlyScroll};
     // Reserve room for the list's own scrollbar; never clip the result column.
     const int tableWidth = px(width - 52);
     const int fractions[] = {26, 18, 11, 10, 19, 16};
@@ -68,6 +94,34 @@ void ScrollMonthlyPanel(HWND h, int requested) {
     const int maximum = (std::max)(0, monthlyContentHeight - static_cast<int>(r.bottom));
     const int next = (std::max)(0, (std::min)(requested, maximum));
     if (next != monthlyScroll) { monthlyScroll = next; LayoutMonthlyPerformance(h); }
+}
+void FitMonthlyRows(HWND h) {
+    if (!monthlyShowAllRows || chartView.fullReportVisible || chartView.tableRows.empty() || !IsWindowVisible(h)) return;
+    LayoutMonthlyPerformance(h);
+    const HWND root = GetAncestor(h, GA_ROOT);
+    if (root && !IsZoomed(root)) {
+        RECT frame{}, viewport{}, work{};
+        if (GetWindowRect(root, &frame) && GetClientRect(h, &viewport)) {
+            MONITORINFO monitor{}; monitor.cbSize = sizeof(monitor);
+            bool haveWork = GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &monitor) != FALSE;
+            if (haveWork) work = monitor.rcWork;
+            else haveWork = SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE;
+            if (haveWork && work.bottom > work.top) {
+                const int oldHeight = static_cast<int>(frame.bottom - frame.top);
+                const int chrome = (std::max)(0, oldHeight - static_cast<int>(viewport.bottom));
+                const int targetHeight = (std::min)(static_cast<int>(work.bottom - work.top), monthlyContentHeight + chrome);
+                if (targetHeight > oldHeight) {
+                    const int top = (std::max)(static_cast<int>(work.top), (std::min)(static_cast<int>(frame.top), static_cast<int>(work.bottom) - targetHeight));
+                    SetWindowPos(root, nullptr, frame.left, top, frame.right - frame.left, targetHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+            }
+        }
+    }
+    // Resizing the main window lays out the embedded panel synchronously. Measure again
+    // and reveal the table; on small screens the report remains vertically scrollable.
+    LayoutMonthlyPerformance(h);
+    ListView_EnsureVisible(GetDlgItem(h, kMonthlyTable), 0, FALSE);
+    ScrollMonthlyPanel(h, (std::max)(0, monthlyTableDocumentTop - MonthlyScale(h, 8)));
 }
 void PaintMonthlyPanel(HWND h, HDC dc) {
     RECT client{}; GetClientRect(h, &client);
@@ -139,6 +193,8 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
 }
 void InitializeMonthlyPanel(HWND h) {
     monthlyPreferences = LoadTradingPerformancePreferences();
+    monthlyShowAllRows = monthlyPreferences.showAllRows;
+    monthlyRowsFitQueued = false;
     const int dpi = MonthlyDpi(h);
     const auto font = [dpi](int points, int weight) {
         return CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
@@ -168,6 +224,8 @@ void InitializeMonthlyPanel(HWND h) {
     add(L"BUTTON", L"< Previous year", WS_TABSTOP, kMonthlyPrevious);
     add(L"BUTTON", L"Next year >", WS_TABSTOP, kMonthlyNext);
     add(L"STATIC", L"", 0, kMonthlyNote);
+    add(L"BUTTON", L"Show all rows", WS_TABSTOP | BS_AUTOCHECKBOX, kMonthlyShowAll);
+    SendDlgItemMessageW(h, kMonthlyShowAll, BM_SETCHECK, monthlyShowAllRows ? BST_CHECKED : BST_UNCHECKED, 0);
     add(L"MCSTMonthlyPnlChart", L"", WS_BORDER | WS_TABSTOP, kMonthlyChart);
     HWND list = add(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_OWNERDATA | LVS_SHOWSELALWAYS, kMonthlyTable);
     ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -235,7 +293,15 @@ void SaveMonthlyPreferences(HWND h) {
     next.from = text(h, 1); next.to = text(h, 2);
     next.profile = text(h, 6); next.account = text(h, 3);
     // Never replace a valid saved range with an unfinished date edit.
-    if (!mcst::ChartIsoDate(next.from) || !mcst::ChartIsoDate(next.to) || next.from > next.to) return;
+    if (!mcst::ChartIsoDate(next.from) || !mcst::ChartIsoDate(next.to) || next.from > next.to) {
+        if (monthlyShowAllRows != monthlyPreferences.showAllRows) {
+            monthlyPreferenceSaveFailed = !SaveTradingPerformanceShowAllRows(monthlyShowAllRows);
+            if (!monthlyPreferenceSaveFailed) monthlyPreferences.showAllRows = monthlyShowAllRows;
+            ChartButtons(h);
+        }
+        return;
+    }
+    next.showAllRows = monthlyShowAllRows;
     if (chartView.series < chartView.data.series.size()) {
         const auto& series = chartView.data.series[chartView.series];
         next.seriesProfile = series.profile; next.seriesAccount = series.account; next.currency = series.currency;
@@ -245,7 +311,8 @@ void SaveMonthlyPreferences(HWND h) {
     if (next.from == monthlyPreferences.from && next.to == monthlyPreferences.to && next.profile == monthlyPreferences.profile &&
         next.account == monthlyPreferences.account && next.seriesProfile == monthlyPreferences.seriesProfile &&
         next.seriesAccount == monthlyPreferences.seriesAccount && next.currency == monthlyPreferences.currency &&
-        next.selectedMonth == monthlyPreferences.selectedMonth && next.visibleMonth == monthlyPreferences.visibleMonth) return;
+        next.selectedMonth == monthlyPreferences.selectedMonth && next.visibleMonth == monthlyPreferences.visibleMonth &&
+        next.showAllRows == monthlyPreferences.showAllRows) return;
     monthlyPreferenceSaveFailed = !SaveTradingPerformancePreferences(next);
     if (!monthlyPreferenceSaveFailed) monthlyPreferences = std::move(next);
     ChartButtons(h);

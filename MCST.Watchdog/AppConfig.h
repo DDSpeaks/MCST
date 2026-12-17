@@ -109,6 +109,9 @@ struct TradingPerformancePreferences
 {
     std::wstring from, to, profile, account;
     std::wstring seriesProfile, seriesAccount, currency, selectedMonth, visibleMonth;
+    bool showAllRows = false;
 };
 TradingPerformancePreferences LoadTradingPerformancePreferences();
 bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& preferences);
+
+bool SaveTradingPerformanceShowAllRows(bool showAllRows);

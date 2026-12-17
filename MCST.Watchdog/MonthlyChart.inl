@@ -2,7 +2,7 @@
 constexpr int kMonthlyChart = 8, kMonthlyFull = 9, kMonthlySeries = 10;
 constexpr int kMonthlyPrevious = 11, kMonthlyNext = 12, kMonthlyNote = 13, kMonthlyTable = 14;
 constexpr int kMonthlyFromLabel = 20, kMonthlyToLabel = 21, kMonthlyAccountLabel = 22;
-constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24;
+constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowAll = 25;
 constexpr std::size_t kMonthlyPageSize=12;
 struct MonthlyChartView {
     mcst::MonthlyChartData data;
@@ -26,6 +26,11 @@ void SaveMonthlyPreferences(HWND h);
 void QueueMonthlyPreferences(HWND h) { SetTimer(h, kMonthlyPreferencesTimer, 500, nullptr); }
 HFONT monthlyBodyFont = nullptr, monthlyHeadingFont = nullptr, monthlyNumberFont = nullptr;
 int monthlyScroll = 0, monthlyContentHeight = 0, monthlyWheelRemainder = 0;
+bool monthlyShowAllRows = false, monthlyRowsFitQueued = false;
+int monthlyTableDocumentTop = 0;
+constexpr UINT kMonthlyFitRowsMessage = WM_APP + 135;
+void QueueMonthlyRowsFit(HWND h);
+void FitMonthlyRows(HWND h);
 RECT monthlyCards[3]{}, monthlyDetailsTitle{}, monthlyDetailsNote{}, monthlyTotalRect{};
 void LayoutMonthlyPerformance(HWND h);
 void UpdateMonthlyDetails(HWND h);

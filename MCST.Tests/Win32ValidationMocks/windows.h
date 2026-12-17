@@ -204,7 +204,8 @@ struct SCROLLINFO{UINT cbSize=0,fMask=0;int nMin=0,nMax=0;UINT nPage=0;int nPos=
 inline std::map<HWND,SCROLLINFO> mockScroll;
 inline HDC GetDC(HWND){return reinterpret_cast<HDC>(1);}
 inline int ReleaseDC(HWND,HDC){return 1;}
-inline int GetDeviceCaps(HDC,int){return 96;}
+inline int mockDpi=96;
+inline int GetDeviceCaps(HDC,int){return mockDpi;}
 inline int MulDiv(int a,int b,int c){return a*b/c;}
 inline HWND mockFocus=nullptr;
 inline HWND SetFocus(HWND h){auto before=mockFocus;mockFocus=h;return before;}
@@ -218,3 +219,22 @@ inline BOOL IsChild(HWND parent,HWND h){while(h){if(h->parent==parent)return TRU
 constexpr UINT DT_VCENTER=128;
 
 constexpr UINT WM_GETDLGCODE=2309,DLGC_WANTARROWS=1;
+
+constexpr int GA_ROOT=2,SM_CYBORDER=6;
+constexpr DWORD MONITOR_DEFAULTTONEAREST=2,SWP_NOZORDER=4,SWP_NOACTIVATE=16;
+using HMONITOR=void*;
+struct MONITORINFO{DWORD cbSize=0;RECT rcWork;};
+inline RECT mockWorkArea{0,0,1920,1080};
+inline bool mockMaximized=false;
+inline int mockWindowResizeCount=0;
+inline HWND mockResizePanel=nullptr;
+inline HWND GetAncestor(HWND h,int){while(h&&h->parent)h=h->parent;return h;}
+inline BOOL IsZoomed(HWND){return mockMaximized;}
+inline HMONITOR MonitorFromWindow(HWND,DWORD){return reinterpret_cast<HMONITOR>(1);}
+inline BOOL GetMonitorInfoW(HMONITOR,MONITORINFO* info){info->rcWork=mockWorkArea;return TRUE;}
+inline int GetSystemMetrics(int){return 1;}
+inline BOOL SetWindowPos(HWND h,HWND,int x,int y,int width,int height,UINT){
+    const int delta=height-h->height;h->x=x;h->y=y;h->width=width;h->height=height;++mockWindowResizeCount;
+    if(mockResizePanel&&mockResizePanel->parent==h)mockResizePanel->height+=delta;
+    return TRUE;
+}

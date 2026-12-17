@@ -9,6 +9,12 @@ std::wstring ReadString(const std::wstring&,const wchar_t*,const wchar_t* key,co
     const auto i=preferenceIni.find(key);return i==preferenceIni.end()?fallback:i->second;
 }
 }
+namespace {
+bool ReadBool(const std::wstring& path,const wchar_t* section,const wchar_t* key,bool fallback){
+    const auto value=ReadString(path,section,key,fallback?L"true":L"false");
+    return value==L"true"||value==L"1"||value==L"yes"||value==L"on";
+}
+}
 bool preferenceWriteFails=false;
 BOOL WritePrivateProfileStringW(const wchar_t*,const wchar_t* key,const wchar_t* value,const wchar_t*){
     if(preferenceWriteFails)return FALSE;
@@ -160,6 +166,47 @@ int main(){
  check(chartView.tableRows.size()==1&&chartView.tableRows[0][2]==L"Long"&&chartView.tableRows[0][3]==L"2"&&
  chartView.tableRows[0][4]==L"516.86 (native)"&&chartView.tableRows[0][5]==L"-22.98","Native month table did not recover pre-close Side/Quantity/Entry");
  check(chartView.detailReconciled&&chartView.buckets[0].cents==-2298,"Metadata recovery altered the result");
+ // Exercise the real checkbox, persistence, geometry and window-fit handlers.
+ MockWindow fitOwner;fitOwner.x=100;fitOwner.y=100;fitOwner.width=1100;fitOwner.height=1100;
+ window.parent=&fitOwner;window.visible=true;window.width=960;window.height=640;
+ mockResizePanel=&window;mockWorkArea=RECT{0,0,1920,2160};mockMaximized=false;
+ chartView.tableRows.resize(30,chartView.tableRows[0]);UpdateMonthlyDetails(&window);
+ const int compactHeight=GetDlgItem(&window,kMonthlyTable)->height;
+ SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_CHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
+ check(monthlyShowAllRows&&LoadTradingPerformancePreferences().showAllRows,"Show all rows was not saved by the checkbox");
+ check(GetDlgItem(&window,kMonthlyTable)->height>=30*mockListRowHeight+26+2&&GetDlgItem(&window,kMonthlyTable)->height>compactHeight,"Expanded table clips rows");
+ proc(&window,kMonthlyFitRowsMessage,0,0);
+ check(fitOwner.height>1100&&fitOwner.y+fitOwner.height<=2160,"Main window was not enlarged within the work area");
+ check(GetDlgItem(&window,kMonthlyTable)->y>=0&&monthlyTotalRect.bottom<=window.height,"All rows and total do not fit after enlargement");
+ check(mockListEnsureIndex==0,"Expanded view did not reveal the first row");
+ chartView.tableRows.resize(300,chartView.tableRows[0]);UpdateMonthlyDetails(&window);proc(&window,kMonthlyFitRowsMessage,0,0);
+ check(fitOwner.height==2160&&fitOwner.y==0,"Large result set exceeded the monitor work area");
+ check(GetDlgItem(&window,kMonthlyTable)->height>=300*mockListRowHeight+26,"Large table was truncated to its viewport");
+ ScrollMonthlyPanel(&window,monthlyContentHeight);
+ check(monthlyTotalRect.bottom<=window.height,"Bottom of expanded report cannot be reached");
+ const int resizeCount=mockWindowResizeCount;
+ SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_UNCHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
+ proc(&window,kMonthlyFitRowsMessage,0,0);
+ check(!monthlyShowAllRows&&!LoadTradingPerformancePreferences().showAllRows&&mockWindowResizeCount==resizeCount,"Turning expansion off was not saved or resized the window unexpectedly");
+ check(GetDlgItem(&window,kMonthlyTable)->height<300*mockListRowHeight,"Compact scrolling table was not restored");
+ SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_CHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
+ command(kMonthlyFull,BN_CLICKED);proc(&window,kMonthlyFitRowsMessage,0,0);
+ check(!GetDlgItem(&window,kMonthlyShowAll)->visible&&mockWindowResizeCount==resizeCount,"Full report unexpectedly used row expansion");
+ command(kMonthlyFull,BN_CLICKED);
+ check(GetDlgItem(&window,kMonthlyShowAll)->visible&&monthlyShowAllRows,"Full report toggle lost expansion choice");
+ SetDlgItemTextW(&window,1,L"unfinished");
+ SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_UNCHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
+ check(!LoadTradingPerformancePreferences().showAllRows,"Unfinished date prevented checkbox persistence");
+ SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_CHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
+ chartView=MonthlyChartView{};InitializeMonthlyPanel(&window);
+ check(monthlyShowAllRows&&SendDlgItemMessageW(&window,kMonthlyShowAll,BM_GETCHECK,0,0)==BST_CHECKED,"Restart did not restore the checkbox");
+ chartView.tableRows.resize(30);UpdateMonthlyDetails(&window);mockDpi=120;mockListRowHeight=25;LayoutMonthlyPerformance(&window);
+ check(GetDlgItem(&window,kMonthlyTable)->height>=30*25+26+2,"125 percent DPI rounding clipped a row");
+ const auto huge=mcst::MonthlyExpandedRowsHeight((std::numeric_limits<std::size_t>::max)(),26,22,2);
+ check(huge.capped&&huge.height==32000,"Huge row count overflowed native geometry");
+ mockMaximized=true;proc(&window,kMonthlyFitRowsMessage,0,0);
+ check(mockWindowResizeCount==resizeCount,"Already maximized window was resized");
+ mockMaximized=false;mockDpi=96;mockListRowHeight=20;mockResizePanel=nullptr;window.parent=nullptr;
  DestroyMonthlyPanel();
  const RECT embeddedBounds{28,492,868,712};
  SetTradingPerformanceVisible(&window,true,embeddedBounds);
