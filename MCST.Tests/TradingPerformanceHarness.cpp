@@ -105,7 +105,27 @@ int main(){
  std::ifstream savedMonth("MCST-Monthly-Events-2026-11.txt",std::ios::binary);std::string savedText((std::istreambuf_iterator<char>(savedMonth)),std::istreambuf_iterator<char>());
  check(savedText.substr(0,3)=="\xEF\xBB\xBF"&&savedText.find("MONTH EVENTS: 2026-11")!=std::string::npos&&savedText.find("USD 0.40")!=std::string::npos,"Save current view exported a full report instead of the selected month");
  savedMonth.close();std::filesystem::current_path(originalDirectory);
+ const auto selectedBeforeReport=chartView.selectedMonth;
+ const auto rowsBeforeReport=chartView.tableRows;
+ const auto orderBeforeReport=chartView.tableOrder;
+ const auto seriesBeforeReport=chartView.series;
  command(kMonthlyFull,BN_CLICKED);check(GetDlgItem(&window,5)->text==chartView.fullReport&&chartView.fullReportVisible&&!GetDlgItem(&window,kMonthlyTable)->visible,"Full report did not return from drill");
+ check(GetDlgItem(&window,kMonthlyReturn)->visible&&GetDlgItem(&window,kMonthlyFull)->text==L"Return to trade table","Diagnostic return controls are unclear or missing");
+ for(int repaint=0;repaint<40;++repaint){
+  mockBackgroundMode=TRANSPARENT;mockBackgroundColor=RGB(250,0,0);
+  const auto brush=proc(&window,WM_CTLCOLORSTATIC,reinterpret_cast<WPARAM>(reinterpret_cast<HDC>(1)),reinterpret_cast<LPARAM>(GetDlgItem(&window,5)));
+  check(mockBackgroundMode==OPAQUE&&mockBackgroundColor==GetSysColor(COLOR_WINDOW)&&brush==reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW)),"Report repaint used a transparent or mismatched background");
+ }
+ proc(&window,WM_CTLCOLORSTATIC,reinterpret_cast<WPARAM>(reinterpret_cast<HDC>(1)),reinterpret_cast<LPARAM>(GetDlgItem(&window,kMonthlyNote)));
+ check(mockBackgroundMode==TRANSPARENT,"Report background fix changed static label rendering");
+ command(kMonthlyReturn,BN_CLICKED);
+ check(!chartView.fullReportVisible&&GetDlgItem(&window,kMonthlyTable)->visible&&!GetDlgItem(&window,5)->visible&&!GetDlgItem(&window,kMonthlyReturn)->visible,"Explicit return did not restore the table");
+ check(chartView.selectedMonth==selectedBeforeReport&&chartView.series==seriesBeforeReport&&chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport,"Return changed month, series, rows or sorting");
+ check(GetDlgItem(&window,kMonthlyFull)->text==L"Show diagnostic report"&&GetFocus()==GetDlgItem(&window,kMonthlyTable),"Return did not restore table focus/button text");
+ for(int repeat=0;repeat<3;++repeat){command(kMonthlyFull,BN_CLICKED);command(kMonthlyReturn,BN_CLICKED);}
+ check(chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport&&!chartView.fullReportVisible,"Repeated report/table switches lost table state");
+ command(kMonthlyFull,BN_CLICKED);
+
  std::filesystem::current_path(GetApplicationDirectory());command(7,BN_CLICKED);
  std::ifstream savedFull("MCST-Monthly-Performance.txt",std::ios::binary);
  const std::string fullText((std::istreambuf_iterator<char>(savedFull)),std::istreambuf_iterator<char>());
@@ -192,8 +212,8 @@ int main(){
  SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_CHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
  command(kMonthlyFull,BN_CLICKED);proc(&window,kMonthlyFitRowsMessage,0,0);
  check(!GetDlgItem(&window,kMonthlyShowAll)->visible&&mockWindowResizeCount==resizeCount,"Full report unexpectedly used row expansion");
- command(kMonthlyFull,BN_CLICKED);
- check(GetDlgItem(&window,kMonthlyShowAll)->visible&&monthlyShowAllRows,"Full report toggle lost expansion choice");
+ command(kMonthlyReturn,BN_CLICKED);
+ check(GetDlgItem(&window,kMonthlyShowAll)->visible&&monthlyShowAllRows,"Report return lost expansion choice");
  SetDlgItemTextW(&window,1,L"unfinished");
  SendDlgItemMessageW(&window,kMonthlyShowAll,BM_SETCHECK,BST_UNCHECKED,0);command(kMonthlyShowAll,BN_CLICKED);
  check(!LoadTradingPerformancePreferences().showAllRows,"Unfinished date prevented checkbox persistence");

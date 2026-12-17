@@ -12,9 +12,13 @@ void UpdateMonthlyDetails(HWND h) {
     ShowWindow(GetDlgItem(h, 5), chartView.fullReportVisible ? SW_SHOW : SW_HIDE);
     SetDlgItemTextW(h, 5, chartView.fullReport.c_str());
     ShowWindow(GetDlgItem(h, kMonthlyShowAll), chartView.fullReportVisible ? SW_HIDE : SW_SHOW);
+    ShowWindow(GetDlgItem(h, kMonthlyReturn), chartView.fullReportVisible ? SW_SHOW : SW_HIDE);
     LayoutMonthlyPerformance(h);
     QueueMonthlyRowsFit(h);
-    InvalidateRect(GetDlgItem(h, kMonthlyTable), nullptr, FALSE);
+    // A view change replaces one native child control with another at the same bounds.
+    // Erase both control backgrounds so old table/report pixels are not retained.
+    InvalidateRect(GetDlgItem(h, kMonthlyTable), nullptr, TRUE);
+    InvalidateRect(GetDlgItem(h, 5), nullptr, TRUE);
     InvalidateRect(h, nullptr, FALSE);
 }
 int MonthlyAllRowsTableHeight(HWND h) {
@@ -66,10 +70,10 @@ void LayoutMonthlyPerformance(HWND h) {
     move(kMonthlyAccountLabel, 300 + profileWidth, 62, width - profileWidth - 316, 22);
     move(3, 300 + profileWidth, 86, width - profileWidth - 316, 28);
     move(kMonthlySeriesLabel, 16, 120, width - 32, 22);
-    const int seriesWidth = width - 478;
+    const int seriesWidth = width - 564;
     move(kMonthlySeries, 16, 144, seriesWidth, 270);
-    move(4, width - 450, 144, 158, 30); move(7, width - 280, 144, 138, 30);
-    move(kMonthlyFull, width - 130, 144, 114, 30);
+    move(4, width - 536, 144, 158, 30); move(7, width - 366, 144, 138, 30);
+    move(kMonthlyFull, width - 216, 144, 200, 30);
     move(kMonthlyNote, 16, 180, width - 32, 38);
     const int cardWidth = (width - 56) / 3;
     for (int i = 0; i < 3; ++i) monthlyCards[i] = {px(16 + i * (cardWidth + 12)), px(224) - monthlyScroll,
@@ -79,6 +83,7 @@ void LayoutMonthlyPerformance(HWND h) {
     monthlyDetailsTitle = {px(16), px(detailTop) - monthlyScroll, px(width - 228), px(detailTop + 26) - monthlyScroll};
     monthlyDetailsNote = {px(16), px(detailTop + 28) - monthlyScroll, px(width - 16), px(detailTop + 72) - monthlyScroll};
     move(kMonthlyShowAll, width - 212, detailTop - 2, 196, 26);
+    move(kMonthlyReturn, width - 212, detailTop - 2, 196, 26);
     const int tableHeight = (std::max)(1, monthlyContentHeight - px(tableTop + 62));
     MoveWindow(GetDlgItem(h, kMonthlyTable), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
     MoveWindow(GetDlgItem(h, 5), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
@@ -94,6 +99,14 @@ void ScrollMonthlyPanel(HWND h, int requested) {
     const int maximum = (std::max)(0, monthlyContentHeight - static_cast<int>(r.bottom));
     const int next = (std::max)(0, (std::min)(requested, maximum));
     if (next != monthlyScroll) { monthlyScroll = next; LayoutMonthlyPerformance(h); }
+}
+void SetMonthlyReportView(HWND h, bool diagnostic) {
+    chartView.fullReportVisible = diagnostic;
+    UpdateMonthlyDetails(h);
+    ChartButtons(h);
+    // Keep the detail heading and its explicit return button within reach.
+    ScrollMonthlyPanel(h, monthlyScroll + static_cast<int>(monthlyDetailsTitle.top) - MonthlyScale(h, 8));
+    SetFocus(GetDlgItem(h, diagnostic ? 5 : kMonthlyTable));
 }
 void FitMonthlyRows(HWND h) {
     if (!monthlyShowAllRows || chartView.fullReportVisible || chartView.tableRows.empty() || !IsWindowVisible(h)) return;
@@ -173,7 +186,7 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
     }
     SelectObject(dc, monthlyHeadingFont); SetTextColor(dc, RGB(26, 43, 62));
     MonthlyChartText(dc, L"Monthly result", RECT{px(16), px(314) - monthlyScroll, client.right - px(264), px(342) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    MonthlyChartText(dc, chartView.fullReportVisible ? L"Full report and stored history" : chartView.detailTitle,
+    MonthlyChartText(dc, chartView.fullReportVisible ? L"Diagnostic report and stored history" : chartView.detailTitle,
         monthlyDetailsTitle, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
     SelectObject(dc, monthlyBodyFont); SetTextColor(dc, RGB(91, 104, 120));
     MonthlyChartText(dc, chartView.fullReportVisible ? L"Complete diagnostic report, including excluded rows and account snapshots."
@@ -196,11 +209,12 @@ void InitializeMonthlyPanel(HWND h) {
     monthlyShowAllRows = monthlyPreferences.showAllRows;
     monthlyRowsFitQueued = false;
     const int dpi = MonthlyDpi(h);
-    const auto font = [dpi](int points, int weight) {
+    const auto font = [dpi](int points, int weight, const wchar_t* face = L"Segoe UI") {
         return CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
     };
     monthlyBodyFont = font(10, FW_NORMAL); monthlyHeadingFont = font(11, FW_SEMIBOLD); monthlyNumberFont = font(17, FW_SEMIBOLD);
+    monthlyReportFont = font(10, FW_NORMAL, L"Consolas");
     const auto add = [&](const wchar_t* cls, const wchar_t* title, DWORD style, int id) {
         HWND control = CreateWindowW(cls, title, WS_CHILD | WS_VISIBLE | style, 0, 0, 1, 1, h,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
@@ -220,7 +234,8 @@ void InitializeMonthlyPanel(HWND h) {
     add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, kMonthlySeries);
     add(L"BUTTON", L"Refresh / Calculate", WS_TABSTOP, 4);
     add(L"BUTTON", L"Save current view...", WS_TABSTOP, 7);
-    add(L"BUTTON", L"Full report", WS_TABSTOP, kMonthlyFull);
+    add(L"BUTTON", L"Show diagnostic report", WS_TABSTOP, kMonthlyFull);
+    add(L"BUTTON", L"Return to trade table", WS_TABSTOP, kMonthlyReturn);
     add(L"BUTTON", L"< Previous year", WS_TABSTOP, kMonthlyPrevious);
     add(L"BUTTON", L"Next year >", WS_TABSTOP, kMonthlyNext);
     add(L"STATIC", L"", 0, kMonthlyNote);
@@ -236,14 +251,15 @@ void InitializeMonthlyPanel(HWND h) {
         ListView_InsertColumn(list, i, &column);
     }
     HWND output = add(L"EDIT", L"", WS_BORDER | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP | ES_MULTILINE | ES_READONLY | ES_AUTOHSCROLL | ES_AUTOVSCROLL, 5);
+    SendMessageW(output, WM_SETFONT, reinterpret_cast<WPARAM>(monthlyReportFont), FALSE);
     SendMessageW(output, EM_SETLIMITTEXT, 0x7ffffffe, 0);
     monthlyScroll = 0; monthlyWheelRemainder = 0;
     LayoutMonthlyPerformance(h);
     UpdateMonthlyDetails(h);
 }
 void DestroyMonthlyPanel() {
-    for (HFONT font : {monthlyBodyFont, monthlyHeadingFont, monthlyNumberFont}) if (font) DeleteObject(font);
-    monthlyBodyFont = monthlyHeadingFont = monthlyNumberFont = nullptr;
+    for (HFONT font : {monthlyBodyFont, monthlyHeadingFont, monthlyNumberFont, monthlyReportFont}) if (font) DeleteObject(font);
+    monthlyBodyFont = monthlyHeadingFont = monthlyNumberFont = monthlyReportFont = nullptr;
 }
 LRESULT MonthlyTableNotify(HWND h, NMHDR* header) {
     if (header->code == LVN_GETDISPINFOW) {

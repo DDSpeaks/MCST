@@ -1,3 +1,9 @@
+# MCST-Watchdog 1.22.36
+
+Renamed report navigation to Show diagnostic report / Return to trade table; added a dedicated return button above the report. Return preserves the selected month, rows and sorting. Set the read-only report background to opaque matching system colors, request background erasure on view switches, and use a report-specific fixed-width font. Native Windows scroll rendering still requires confirmation. See UPDATE_1.22.36.md.
+
+---
+
 # MCST-Watchdog 1.22.35
 
 Added Show all rows above the month-event table. Measures native row/header heights, expands the table and grows the main window within monitor bounds; small screens retain scrolling. Persists both states across restarts, including when a date edit is unfinished. Source only; see UPDATE_1.22.35.md.

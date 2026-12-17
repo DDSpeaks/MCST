@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,35,0' in rc and 'PRODUCTVERSION 1,22,35,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,36,0' in rc and 'PRODUCTVERSION 1,22,36,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.35.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.36.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.35'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.35-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.36'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.36-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -279,7 +279,7 @@ require('MonthlyYearCount' in chart and 'PreviousMonthlyYear' in monthly and 'Ne
 require('bucket.HasValue()' in chart and 'bucket.Partial()' in chart and 'unknown currency' in chart, 'Missing-data/partial chart states missing')
 require('HitMonthlyChart' in chart and 'LayoutMonthlyChart' in chart_policy and 'MonthlyChartBuckets' in chart_policy, 'Chart layout/hit-test model missing')
 require("WHERE day>=? AND day<=?" in monthly and 'SQLite query parameter failed' in monthly, 'History chart query must bind date/account/profile filters')
-require('Save current view...' in read('MCST.Watchdog/MonthlyPanel.inl') and 'Full report' in chart and 'Filters changed' in chart, 'Chart drill navigation/export/dirty-filter feedback missing')
+require('Save current view...' in read('MCST.Watchdog/MonthlyPanel.inl') and 'Show diagnostic report' in chart and 'Return to trade table' in chart and 'Filters changed' in chart, 'Chart drill navigation/export/dirty-filter feedback missing')
 print(f'Monthly chart and drill checks: {checks}')
 
 main = read('MCST.Watchdog/main.cpp')
@@ -307,3 +307,8 @@ require('monthlyShowAllRows' in panel and 'MonthlyAllRowsTableHeight' in panel a
 require('GetMonitorInfoW' in panel and 'SetWindowPos' in panel and 'ListView_GetItemRect' in panel, 'Fit must measure rows and respect monitor bounds')
 require('show_all_rows' in read('MCST.Watchdog/TradingPerformancePreferences.inl') and 'EnsureBoolKey(path, L"TradingPerformance", L"show_all_rows"' in read('MCST.Watchdog/AppConfig.cpp'), 'Row display preference is not normalized and persistent')
 print(f'All-row layout and persistence checks: {checks}')
+
+require('SetBkMode(dc, OPAQUE)' in monthly and 'SetBkColor(dc, GetSysColor(COLOR_WINDOW))' in monthly and 'GetSysColorBrush(COLOR_WINDOW)' in monthly, 'Read-only report background must be opaque and consistent')
+require('kMonthlyReturn' in monthly and 'SetMonthlyReportView(h, false)' in monthly and 'Return to trade table' in panel, 'Explicit return-to-table action is missing')
+require('monthlyReportFont' in panel and 'Consolas' in panel, 'Report-specific readable font is missing')
+print(f'Diagnostic rendering/return source checks: {checks}')

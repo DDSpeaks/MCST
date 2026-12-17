@@ -2,7 +2,7 @@
 constexpr int kMonthlyChart = 8, kMonthlyFull = 9, kMonthlySeries = 10;
 constexpr int kMonthlyPrevious = 11, kMonthlyNext = 12, kMonthlyNote = 13, kMonthlyTable = 14;
 constexpr int kMonthlyFromLabel = 20, kMonthlyToLabel = 21, kMonthlyAccountLabel = 22;
-constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowAll = 25;
+constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowAll = 25, kMonthlyReturn = 26;
 constexpr std::size_t kMonthlyPageSize=12;
 struct MonthlyChartView {
     mcst::MonthlyChartData data;
@@ -24,7 +24,7 @@ bool monthlyRestoringPreferences = false, monthlyPreferenceSaveFailed = false;
 constexpr UINT_PTR kMonthlyPreferencesTimer = 2032;
 void SaveMonthlyPreferences(HWND h);
 void QueueMonthlyPreferences(HWND h) { SetTimer(h, kMonthlyPreferencesTimer, 500, nullptr); }
-HFONT monthlyBodyFont = nullptr, monthlyHeadingFont = nullptr, monthlyNumberFont = nullptr;
+HFONT monthlyBodyFont = nullptr, monthlyHeadingFont = nullptr, monthlyNumberFont = nullptr, monthlyReportFont = nullptr;
 int monthlyScroll = 0, monthlyContentHeight = 0, monthlyWheelRemainder = 0;
 bool monthlyShowAllRows = false, monthlyRowsFitQueued = false;
 int monthlyTableDocumentTop = 0;
@@ -60,7 +60,7 @@ void ChartButtons(HWND h) {
         : L"Reported P/L from stored History. * = partial result; grey = unavailable. Select a month to see its contributing events.";
     if (monthlyPreferenceSaveFailed) note = L"Could not save your selection. Check write access to the Watchdog INI. " + note;
     SetDlgItemTextW(h, kMonthlyNote, note.c_str());
-    SetDlgItemTextW(h, kMonthlyFull, chartView.fullReportVisible ? L"Show events" : L"Full report");
+    SetDlgItemTextW(h, kMonthlyFull, chartView.fullReportVisible ? L"Return to trade table" : L"Show diagnostic report");
 }
 void ShowMonthlyDrill(HWND h, std::size_t month) {
     if (chartView.series >= chartView.data.series.size() || month >= chartView.buckets.size()) return;
@@ -73,7 +73,7 @@ void ShowMonthlyDrill(HWND h, std::size_t month) {
     chartView.sortColumn = -1;
     chartView.detailTitle = bucket.month + L" - result-contributing events";
     chartView.detailNote = ChartSeriesLabel(series) + L"  |  " + chartView.data.from + L" to " + chartView.data.to;
-    if (bucket.Partial()) chartView.detailNote += L"  |  Partial result: some amounts could not be read. See Full report.";
+    if (bucket.Partial()) chartView.detailNote += L"  |  Partial result: some amounts could not be read. See diagnostic report.";
     if (!details.available) chartView.detailNote += bucket.overflow
         ? L"  |  Total withheld: amount overflow."
         : L"  |  No calculable result; missing data is not zero.";
@@ -112,7 +112,7 @@ void ShowMonthlyDrill(HWND h, std::size_t month) {
     if (details.reconciled) out << L"Total: " << series.currency << L" " << mcst::ReportedMoneyText(details.cents) << L"\r\n";
     else out << L"Total unavailable or withheld.\r\n";
     out << L"Reported P/L, not verified net profit. Full-month coverage and costs are not certified.\r\n";
-    if (bucket.Partial()) out << L"Partial result: unparsed amounts are excluded. See Full report for all stored rows.\r\n";
+    if (bucket.Partial()) out << L"Partial result: unparsed amounts are excluded. See diagnostic report for all stored rows.\r\n";
     chartView.detailText = out.str();
     UpdateMonthlyDetails(h);
     ChartButtons(h);

@@ -1,5 +1,5 @@
-MCST-Watchdog 1.22.35
-Source-only candidate based on 1.22.34. Adds persistent Show all rows and native table/window auto-fit.
+MCST-Watchdog 1.22.36
+Source-only candidate based on 1.22.35. Diagnostic report background rendering and explicit return-to-trade-table action.
 Bridge V195 / Protocol V2, trade metadata and P/L arithmetic unchanged.
 No EXE/MSVC build/native visual verification included.
-See UPDATE_1.22.35.md and BUILD_VALIDATION_1.22.35.txt.
+See UPDATE_1.22.36.md and BUILD_VALIDATION_1.22.36.txt.

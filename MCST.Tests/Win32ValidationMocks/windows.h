@@ -174,7 +174,8 @@ inline BOOL InvalidateRect(HWND,const RECT*,BOOL){return TRUE;}
 inline HWND GetParent(HWND h){return h->parent;}
 inline HGDIOBJ GetStockObject(int n){return reinterpret_cast<HGDIOBJ>(static_cast<std::uintptr_t>(n+1));}
 inline HGDIOBJ SelectObject(HDC,HGDIOBJ){return nullptr;}
-inline int SetBkMode(HDC,int){return 0;}
+inline int mockBackgroundMode=0;
+inline int SetBkMode(HDC,int mode){const int old=mockBackgroundMode;mockBackgroundMode=mode;return old;}
 inline COLORREF SetTextColor(HDC,COLORREF c){return c;}
 inline int DrawTextW(HDC,const wchar_t* text,int n,RECT*,UINT){mockDrawTexts.emplace_back(text,static_cast<std::size_t>(n));return n;}
 inline int FillRect(HDC,const RECT*,HBRUSH){return 1;}
@@ -238,3 +239,9 @@ inline BOOL SetWindowPos(HWND h,HWND,int x,int y,int width,int height,UINT){
     if(mockResizePanel&&mockResizePanel->parent==h)mockResizePanel->height+=delta;
     return TRUE;
 }
+
+constexpr int OPAQUE=2,COLOR_WINDOWTEXT=5001;
+inline COLORREF mockBackgroundColor=0;
+inline COLORREF SetBkColor(HDC,COLORREF color){const auto old=mockBackgroundColor;mockBackgroundColor=color;return old;}
+inline COLORREF GetSysColor(int index){return index==COLOR_WINDOW?RGB(255,255,255):RGB(0,0,0);}
+inline HBRUSH GetSysColorBrush(int index){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(index)+10000);}

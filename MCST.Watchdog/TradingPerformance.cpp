@@ -156,8 +156,12 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         if (id == kMonthlyFull && notice == BN_CLICKED) {
-            chartView.fullReportVisible = !chartView.fullReportVisible;
-            UpdateMonthlyDetails(h); ChartButtons(h); return 0;
+            SetMonthlyReportView(h, !chartView.fullReportVisible);
+            return 0;
+        }
+        if (id == kMonthlyReturn && notice == BN_CLICKED) {
+            SetMonthlyReportView(h, false);
+            return 0;
         }
         // Tab navigation can focus an offscreen control. Scroll it into the viewport.
         if (notice == EN_SETFOCUS || notice == CBN_SETFOCUS || notice == BN_SETFOCUS) {
@@ -210,6 +214,14 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_CTLCOLORSTATIC) {
         HDC dc = reinterpret_cast<HDC>(w);
+        if (reinterpret_cast<HWND>(l) == GetDlgItem(h, 5)) {
+            // Read-only EDIT controls also send WM_CTLCOLORSTATIC. Their text needs
+            // an opaque, matching background during native scrolling/repainting.
+            SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+            SetBkColor(dc, GetSysColor(COLOR_WINDOW));
+            SetBkMode(dc, OPAQUE);
+            return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+        }
         SetTextColor(dc, RGB(77, 91, 109)); SetBkMode(dc, TRANSPARENT);
         return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
     }

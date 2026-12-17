@@ -1,6 +1,6 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.35_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.36_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{
@@ -36,3 +36,13 @@ app.get('showAllRows').checked=false;app.get('showAllRows').onchange();
 check(app.get('tableWrap').style.maxHeight==='225px','Compact mode was not restored');
 app=context();check(app.get('showAllRows').checked===false,'Unchecked expansion state was not remembered');
 console.log('Show-all-rows checkbox, long-table expansion, report toggle and restart persistence passed (DOM substituted).');
+
+app=context();app.get('profile').value='TradeStation';app.get('refresh').onclick();app.run("year=2026;selectMonth('2026-11')");
+const monthBefore=app.run('month'),tableBefore=app.get('rows').innerHTML,totalBefore=app.get('total').textContent;
+app.get('full').onclick();
+check(app.get('full').textContent==='Return to trade table'&&!app.get('returnTrades').hidden&&!app.get('report').hidden,'Diagnostic return action missing');
+app.get('returnTrades').onclick();
+check(app.get('report').hidden&&!app.get('detailTable').hidden&&app.get('returnTrades').hidden,'Explicit return left report visible');
+check(app.run('month')===monthBefore&&app.get('rows').innerHTML===tableBefore&&app.get('total').textContent===totalBefore,'Return changed selected trades or result');
+check(app.get('full').textContent==='Show diagnostic report','Diagnostic button label was not restored');
+console.log('Explicit diagnostic-report return preserves the selected month, rows and total (DOM substituted).');
