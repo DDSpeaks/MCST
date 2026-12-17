@@ -1,3 +1,21 @@
+# MCST-Watchdog 1.22.34
+
+Restored Side using consistent chronological Position History state and signed quantities. Fixed Flat closure Quantity/Entry value by using the stored pre-close state, including pre-range context. Ambiguous same-timestamp transitions and missing data remain unavailable. Result totals and contributing-event filters are unchanged. See UPDATE_1.22.34.md.
+
+---
+
+# MCST-Watchdog 1.22.33
+
+Added Entry value immediately before Result in monthly contributing-event rows and month text exports. Uses absolute stock quantity × stored average entry price, rounded once at display precision. Preserves native currency/units and displays unavailable for unsafe inputs. Removed the misleading Side column from month details/exports; a stored Flat status is not converted into a guessed Long/Short direction. Other calculations and UI behavior are unchanged. Source-only candidate; see UPDATE_1.22.33.md.
+
+---
+
+# MCST-Watchdog 1.22.32
+
+Embedded Trading Performance tab with a centered year, calendar-year navigation, a concise table of result-contributing events, and persistent last selections. Source-only test candidate; no Windows binary or native Windows visual verification is included. See [update and test instructions](UPDATE_1.22.32.md). An offline interactive companion is in Preview/MCST_Watchdog_1.22.32_Preview.html.
+
+---
+
 # MCST-Watchdog 1.22.31 — monthly account chart and event drill-down
 
 Add a native Win32/GDI monthly reported P/L bar chart inside Trading Performance. Choose a broker/profile-account-currency series; account numbers reused across brokers and different currencies remain separate. Positive bars are green, losses red, actual calculated zero blue; unavailable data grey, excluded amounts marked *, overflow withheld. Missing months are represented explicitly and never inferred as zero. Exact integer hundredths use the existing money policy.

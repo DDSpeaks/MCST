@@ -16,6 +16,13 @@ int main(){
  auto buckets=mcst::MonthlyChartBuckets(data,usd);
  check(buckets.size()==4&&buckets[0].cents==30&&buckets[0].counted==2&&buckets[0].excluded==1&&buckets[0].otherCurrency==1,"Chart cents or exclusion counts wrong");
  check(buckets[0].Partial()&&buckets[1].cents==-500&&buckets[2].HasValue()&&buckets[2].cents==0&&!buckets[3].HasValue(),"Missing/zero/negative states collapsed");
+ const auto contributing=mcst::MonthlyContributingEvents(data,usd,buckets[0]);
+ check(contributing.events.size()==2&&contributing.reconciled&&contributing.cents==30,"Contributing rows include unrelated currency/unparsed amounts");
+ const auto zero=mcst::MonthlyContributingEvents(data,usd,buckets[2]);
+ check(zero.events.empty()&&zero.reconciled&&zero.cents==0,"Zero events shown or calculated zero lost");
+ const auto missing=mcst::MonthlyContributingEvents(data,usd,buckets[3]);
+ check(missing.events.empty()&&!missing.available&&!missing.reconciled,"Missing month shown as reconciled zero");
+ check(mcst::MonthlyContributingEvents(data,usd,buckets[1]).events[0]->cents==-500,"Negative contributor hidden");
  const auto drill=mcst::MonthlyChartDrillRows(data,usd,L"2026-01");
  check(drill.size()==4&&drill[0]->row[1]==L"A1","Month drill excluded context or mixed accounts");
  std::int64_t sum=0;for(const auto* e:drill)if(e->parsed&&e->currency==usd.currency)check(mcst::AddReportedMoney(sum,e->cents),"Drill sum overflow");check(sum==buckets[0].cents,"Drill does not reconcile with bar");
@@ -37,5 +44,14 @@ int main(){
  const auto later=mcst::LayoutMonthlyChart(buckets,2,2,800,300);check(later.minimum==buckets[1].cents&&later.maximum==buckets[0].cents,"Y scale changed when paging");
  auto overflowRows=std::vector<Row>{{L"Saxo",L"A1",L"2026-01-01",L"stamp",L"X",L"Long",L"1",L"1",L"USD 92233720368547758.07"},{L"Saxo",L"A1",L"2026-01-02",L"stamp",L"X",L"Long",L"1",L"1",L"USD 0.01"}};
  const auto over=mcst::BuildMonthlyChart(overflowRows,L"2026-01-01",L"2026-01-31",L"",L"");check(mcst::MonthlyChartBuckets(over,usd)[0].overflow,"Overflow shown as a real bar");
+ auto cancelled=rows;cancelled.push_back({L"Saxo",L"A1",L"2026-01-10",L"stamp",L"X",L"Short",L"1",L"1",L"USD -0.30"});
+ const auto cancellation=mcst::BuildMonthlyChart(cancelled,L"2026-01-01",L"2026-01-31",L"A1",L"Saxo");
+ const auto cancelledDetails=mcst::MonthlyContributingEvents(cancellation,usd,mcst::MonthlyChartBuckets(cancellation,usd)[0]);
+ check(cancelledDetails.events.size()==3&&cancelledDetails.reconciled&&cancelledDetails.cents==0,"Cancelling non-zero trades were hidden");
+ check(!mcst::MonthlyContributingEvents(over,usd,mcst::MonthlyChartBuckets(over,usd)[0]).reconciled,"Overflow reconciliation accepted");
+ const auto years=mcst::MonthlyChartBuckets(mcst::BuildMonthlyChart(rows,L"2025-03-01",L"2027-02-28",L"A1",L"Saxo"),usd);
+ check(mcst::MonthlyYearStart(years,years.size()-1)==22&&mcst::PreviousMonthlyYear(years,22)==10&&mcst::NextMonthlyYear(years,10)==22,"Calendar year paging failed");
+ check(mcst::MonthlyYearCount(years,0)==10&&mcst::MonthlyYearCount(years,10)==12&&mcst::MonthlyYearCount(years,22)==2,"Partial calendar years mixed");
+ check(mcst::MonthlyYearCaption(years,10)==L"2026","Year label incorrect");
  std::cout<<"Monthly chart model/geometry/drill tests passed.\n";
 }

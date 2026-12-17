@@ -36,4 +36,13 @@ history_query=re.search(r'db\.query\("(SELECT profile,account,day,[^"\n]+)"',sou
 assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
 assert not db.execute(history_query,('2026-12-01','2026-12-31','','','','')).fetchall()
 assert not db.execute(history_query,('2026-11-01','2026-11-30',"' OR 1=1 --","' OR 1=1 --",'','')).fetchall()
-print('Production monthly SQL migration/deduplication tests passed (real SQLite).')
+# Pre-range context must remain outside the selected P/L query and respect exact keys.
+context_query=re.search(r'contextRows=db\.query\("([^"\n]+)"',source).group(1)
+for day,stamp in [('2026-10-29','29/10/2026 16:00'),('2026-10-31','31/10/2026 16:00')]:
+ db.execute(history_insert,('Saxo','A1',day,stamp,'AAOI','Long','1','10.00','USD 0.00','1'))
+context=db.execute(context_query,('2026-11-30','A1','A1','Saxo','Saxo','2026-11-01','2026-11-01')).fetchall()
+assert any(r[2]=='2026-10-31' for r in context)
+assert not any(r[2]=='2026-10-29' for r in context)
+assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
+assert not db.execute(context_query,('2026-11-30','A1','A1','Missing','Missing','2026-11-01','2026-11-01')).fetchall()
+print('Production monthly SQL and pre-range context tests passed (real SQLite).')

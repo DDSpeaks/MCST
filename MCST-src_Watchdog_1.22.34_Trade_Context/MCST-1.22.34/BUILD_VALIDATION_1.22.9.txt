@@ -1,0 +1,16 @@
+MCST-Watchdog 1.22.9 validation status
+Date: 2026-11-28
+
+Passed in this environment:
+- Tools/Validate-Source.py: 226 source/package checks passed.
+- PortablePolicyTests.cpp: compiled with g++ C++17 and executed successfully.
+- ZIP package structure and required project files checked after packaging.
+- Static inspection confirms the production AutoTrading profile acceptance gate remains the existing unique, strictly verified candidate gate.
+
+Not performed in this environment:
+- Windows Visual Studio 2022 Release|x64 build.
+- MCST-LogicTests.exe on Windows.
+- MC17 live AutoTrading research and report inspection.
+- Visual UI regression and Tracker Bridge runtime test.
+
+This is a source package, not a verified production binary release. Do not deploy as production until the Windows checks above pass.

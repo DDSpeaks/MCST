@@ -1,0 +1,31 @@
+MCST 1.22.3 source validation
+Date: 2026-11-13
+
+PASSED: 154 portable source/package checks.
+PASSED: portable C++17 tests with -Wall -Wextra -Werror -pedantic -pthread.
+PASSED: same tests with AddressSanitizer + UndefinedBehaviorSanitizer.
+LeakSanitizer disabled because this traced container does not support it.
+New budget tests cover empty input, populations exceeding both former caps,
+last permitted complete object, object-data exhaustion, candidate exhaustion
+and size_t maximum counters without overflow. No large allocation is required
+for these deterministic boundary tests.
+Retained tests cover all eight learning-button visibility cases, controlled
+four-transition verification, ambiguity rejection and bounded retention.
+PASSED: Bridge implementation/resources unchanged byte-for-byte from 1.22.2.
+PASSED: controlled verification, active finish/profile-acceptance function and
+baseline reread function unchanged byte-for-byte.
+PASSED: Watchdog UI unchanged byte-for-byte except version labels.
+
+Object-prefix budget: 256 MiB per snapshot across all MC processes (was 8 MiB).
+Retained candidate cap: 65536 across all processes (was 4096).
+At most nine snapshots; normal guided flow uses five. Five allow up to 1.25 GiB
+raw retained prefixes, nine up to 2.25 GiB. Metadata, scans, temporary copies and
+analysis structures require additional memory. Data allocated as needed.
+Incomplete discovery still fails without accepting a profile. Initial scanner
+coverage limits and candidate population filters are unchanged.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 rebuild.
+NOT RUN: MCST-LogicTests.exe or Tools/Validate-Release.ps1 on Windows.
+NOT RUN: real five-instance MC17 discovery, native UI or live profile reuse.
+See Docs/UPGRADE_1.22.3.md for Windows acceptance.
+This records source preparation and portable checks, not a Windows build.

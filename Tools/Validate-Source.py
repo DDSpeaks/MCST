@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,31,0' in rc and 'PRODUCTVERSION 1,22,31,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,34,0' in rc and 'PRODUCTVERSION 1,22,34,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.31.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.34.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.31'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.31-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.34'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.34-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -273,11 +273,31 @@ print(f'History and monthly performance checks: {checks}')
 chart = read('MCST.Watchdog/MonthlyChart.inl')
 chart_policy = read('MCST.Shared/MonthlyChartPolicy.h')
 require('MonthlyChartProc' in monthly and 'MCSTMonthlyPnlChart' in monthly and 'WM_LBUTTONDOWN' in chart, 'Monthly chart is not wired to the native window/click path')
-require('MonthlyChartDrillRows' in chart and 'INCLUDED' in chart and 'other currency' in chart, 'Monthly drill is missing reconciliation/context')
+require('MonthlyContributingEvents' in chart and 'detailReconciled' in chart and 'event->cents == 0' in chart_policy, 'Monthly detail must filter and reconcile contributing events')
 require('ChartSeriesLabel' in chart and 'CBN_SELCHANGE' in monthly and 'series.currency' in chart, 'Chart account/currency series selector missing')
-require('kMonthlyPageSize=12' in chart and 'kMonthlyPrevious' in monthly and 'kMonthlyNext' in monthly, 'Monthly chart paging missing')
+require('MonthlyYearCount' in chart and 'PreviousMonthlyYear' in monthly and 'NextMonthlyYear' in monthly, 'Calendar year chart paging missing')
 require('bucket.HasValue()' in chart and 'bucket.Partial()' in chart and 'unknown currency' in chart, 'Missing-data/partial chart states missing')
 require('HitMonthlyChart' in chart and 'LayoutMonthlyChart' in chart_policy and 'MonthlyChartBuckets' in chart_policy, 'Chart layout/hit-test model missing')
 require("WHERE day>=? AND day<=?" in monthly and 'SQLite query parameter failed' in monthly, 'History chart query must bind date/account/profile filters')
-require('Save current view...' in monthly and 'Full report' in monthly and 'Filters changed' in chart, 'Chart drill navigation/export/dirty-filter feedback missing')
+require('Save current view...' in read('MCST.Watchdog/MonthlyPanel.inl') and 'Full report' in chart and 'Filters changed' in chart, 'Chart drill navigation/export/dirty-filter feedback missing')
 print(f'Monthly chart and drill checks: {checks}')
+
+main = read('MCST.Watchdog/main.cpp')
+panel = read('MCST.Watchdog/MonthlyPanel.inl')
+require('SetTradingPerformanceVisible' in main and 'HistoryTab::TradingPerformance' in main and 'OpenTradingPerformance' not in main, 'Performance must be an embedded tab')
+require('WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL' in monthly and 'WS_OVERLAPPEDWINDOW' not in monthly, 'Performance panel must not be a top-level window')
+require('MonthlyYearCaption' in chart and 'monthlyNumberFont' in chart, 'Prominent year heading missing')
+require('LVS_OWNERDATA' in panel and 'LVN_GETDISPINFOW' in panel and 'MonthlyTableNotify' in monthly, 'Native event table missing')
+require('LoadTradingPerformancePreferences' in panel and 'SaveTradingPerformancePreferences' in panel and 'TradingPerformance' in read('MCST.Watchdog/AppConfig.cpp'), 'Persistent performance selections missing')
+require('ScrollMonthlyPanel' in monthly and 'monthlyContentHeight' in panel, 'Small-screen embedded panel scrolling missing')
+print(f'Embedded performance source checks: {checks}')
+
+entry = read('MCST.Shared/EntryValuePolicy.h')
+require('quantity.magnitude * price.magnitude' in entry and 'std::numeric_limits' in entry and 'Unavailable' in entry, 'Entry value calculation or invalid/overflow handling is missing')
+print(f'Entry value source checks: {checks}')
+
+
+require('event->trade' in chart and 'L"Side"' in panel and 'contextRows' in monthly, 'Resolved Side/Entry context is not connected to the monthly view')
+require('history_position_day' in monthly and 'MAX(p.day)' in monthly, 'Pre-range position context query/index missing')
+require('ResolveHistoryTradeDetails' in chart_policy, 'History context resolution missing')
+print(f'History direction/context source checks: {checks}')

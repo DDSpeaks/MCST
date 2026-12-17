@@ -103,3 +103,12 @@ bool SaveAutoTradingSettings(bool enabled, int minimumActive, int intervalMinute
 bool SaveEmailSettings(bool enabled, const std::wstring& server, int port, bool useSsl, const std::wstring& user, const std::wstring& password, const std::wstring& from, const std::wstring& alertTo, const std::wstring& reportTo, std::wstring& errorOut);
 bool SaveHeartbeatSettings(bool enabled, int intervalMinutes, bool sendOnStartup, std::wstring& errorOut);
 bool SaveDeveloperModeEnabled(bool enabled, std::wstring& errorOut);
+
+/** Last valid performance filters and the exact selected broker/account/currency series. */
+struct TradingPerformancePreferences
+{
+    std::wstring from, to, profile, account;
+    std::wstring seriesProfile, seriesAccount, currency, selectedMonth, visibleMonth;
+};
+TradingPerformancePreferences LoadTradingPerformancePreferences();
+bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& preferences);

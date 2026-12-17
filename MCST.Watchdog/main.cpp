@@ -1,4 +1,4 @@
-﻿#define NOMINMAX
+#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -177,6 +177,7 @@ namespace
     {
         Activity,
         Emails,
+        TradingPerformance,
         DeveloperTools
     };
 
@@ -500,6 +501,8 @@ namespace
         if (g_statusMenuButton) MoveWindow(g_statusMenuButton, menuX, 368, 30, 24, TRUE);
         if (g_emailMenuButton) MoveWindow(g_emailMenuButton, menuX, 398, 30, 24, TRUE);
         if (g_heartbeatMenuButton) MoveWindow(g_heartbeatMenuButton, menuX, 428, 30, 24, TRUE);
+        const RECT performanceBounds{28, 492, client.right - 28, y - 10};
+        SetTradingPerformanceVisible(hwnd, g_historyTab == HistoryTab::TradingPerformance, performanceBounds);
     }
 
     void UpdateDeveloperControlVisibility(HWND hwnd)
@@ -2090,6 +2093,7 @@ namespace
         ClampHistoryScrollOffset(g_historyItemCount, g_historyVisibleRows);
 
         if (!g_historyScrollbar || g_historyTab == HistoryTab::DeveloperTools ||
+            g_historyTab == HistoryTab::TradingPerformance ||
             g_historyItemCount <= g_historyVisibleRows)
         {
             if (g_historyScrollbar)
@@ -2141,7 +2145,8 @@ namespace
         g_activityTabRect = { 28, tabTop, 184, tabTop + tabHeight };
         g_emailTabRect = { 190, tabTop, 346, tabTop + tabHeight };
         g_tradingTabRect = { 352, tabTop, 535, tabTop + tabHeight };
-        DrawHistoryTab(dc, g_tradingTabRect, L"Trading Performance", false);
+        DrawHistoryTab(dc, g_tradingTabRect, L"Trading Performance",
+            g_historyTab == HistoryTab::TradingPerformance);
         g_developerTabRect = kDeveloperBuild
             ? RECT{ width - 202, tabTop, width - 28, tabTop + tabHeight }
             : RECT{};
@@ -2168,6 +2173,12 @@ namespace
         const int visibleRows = (std::max)(1,
             (static_cast<int>(g_historyContentRect.bottom) -
              static_cast<int>(g_historyContentRect.top) - 8) / rowHeight);
+
+        if (g_historyTab == HistoryTab::TradingPerformance)
+        {
+            UpdateHistoryScrollbar(hwnd, 0, visibleRows);
+            return;
+        }
 
         if (g_historyTab == HistoryTab::DeveloperTools)
         {
@@ -2244,7 +2255,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.31", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.34", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2504,18 +2515,34 @@ namespace
                 static_cast<short>(LOWORD(lParam)),
                 static_cast<short>(HIWORD(lParam))
             };
-            if (PointInside(g_tradingTabRect, point)) { OpenTradingPerformance(hwnd); return 0; }
             HistoryTab requestedTab = g_historyTab;
             if (PointInside(g_activityTabRect, point))
                 requestedTab = HistoryTab::Activity;
             else if (PointInside(g_emailTabRect, point))
                 requestedTab = HistoryTab::Emails;
+            else if (PointInside(g_tradingTabRect, point))
+                requestedTab = HistoryTab::TradingPerformance;
             else if (IsDeveloperBuild() && PointInside(g_developerTabRect, point))
                 requestedTab = HistoryTab::DeveloperTools;
             if (requestedTab != g_historyTab)
             {
                 g_historyTab = requestedTab;
                 g_historyScrollOffset = 0;
+                if (requestedTab == HistoryTab::TradingPerformance)
+                {
+                    // Keep the tab strip in place and use more screen height when available.
+                    RECT area{}, work{};
+                    GetWindowRect(hwnd, &area);
+                    MONITORINFO monitor{}; monitor.cbSize = sizeof(monitor);
+                    if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) work = monitor.rcWork;
+                    else SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+                    const int targetHeight = (std::min)(1280, static_cast<int>(work.bottom - work.top));
+                    if (!IsZoomed(hwnd) && area.bottom - area.top < targetHeight)
+                    {
+                        const int top = (std::max)(static_cast<int>(work.top), (std::min)(static_cast<int>(area.top), static_cast<int>(work.bottom) - targetHeight));
+                        SetWindowPos(hwnd, nullptr, area.left, top, area.right - area.left, targetHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+                    }
+                }
                 UpdateDeveloperControlVisibility(hwnd);
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
@@ -2538,7 +2565,7 @@ namespace
             ScreenToClient(hwnd, &point);
             const bool overHistory = PointInside(g_historyContentRect, point) ||
                 PointInside(g_activityTabRect, point) || PointInside(g_emailTabRect, point);
-            if (g_historyTab != HistoryTab::DeveloperTools && overHistory)
+            if (g_historyTab != HistoryTab::DeveloperTools && g_historyTab != HistoryTab::TradingPerformance && overHistory)
             {
                 const int wheelDelta = GET_WHEEL_DELTA_WPARAM(wParam);
                 SetHistoryScrollOffset(hwnd,
@@ -2761,7 +2788,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.31", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.34", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3325,6 +3352,10 @@ namespace
             return 0;
         }
 
+        case WM_CLOSE:
+            SaveTradingPerformanceView();
+            break;
+
         case WM_DESTROY:
         {
             g_autoLearningCancel.store(true);
@@ -3357,7 +3388,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.31 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.34 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3441,8 +3472,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.31 - MC16 + MC17 AutoTrading",
-            WS_OVERLAPPEDWINDOW,
+            0, kWindowClass, L"MCST-Watchdog 1.22.34 - MC16 + MC17 AutoTrading",
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);
         if (!window)
@@ -3456,8 +3487,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         MSG message{};
         while (GetMessageW(&message, nullptr, 0, 0) > 0)
         {
-            TranslateMessage(&message);
-            DispatchMessageW(&message);
+            if (!HandleTradingPerformanceMessage(&message))
+            {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
         }
 
         AppendStartupLogSafe(L"Shutdown: normal message-loop exit");

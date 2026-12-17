@@ -2,6 +2,21 @@
 #include "../MCST.Watchdog/TradingPerformance.cpp"
 #include <iostream>
 std::wstring GetApplicationDirectory(){return L"/tmp/mcst-monthly-component";}
+std::map<std::wstring, std::wstring> preferenceIni;
+std::wstring GetConfigPath(){return L"test.ini";}
+namespace {
+std::wstring ReadString(const std::wstring&,const wchar_t*,const wchar_t* key,const wchar_t* fallback){
+    const auto i=preferenceIni.find(key);return i==preferenceIni.end()?fallback:i->second;
+}
+}
+bool preferenceWriteFails=false;
+BOOL WritePrivateProfileStringW(const wchar_t*,const wchar_t* key,const wchar_t* value,const wchar_t*){
+    if(preferenceWriteFails)return FALSE;
+    if(key)preferenceIni[key]=value;
+    return TRUE;
+}
+#include "../MCST.Watchdog/TradingPerformancePreferences.inl"
+
 namespace {
 struct sqlite3 {};
 struct sqlite3_stmt {std::string sql;std::vector<std::wstring> values;std::vector<std::vector<std::wstring>> rows;std::size_t position=0;};
@@ -37,7 +52,7 @@ int main(){
  mockProcAddresses={{"sqlite3_open16",reinterpret_cast<void*>(mockOpen)},{"sqlite3_close",reinterpret_cast<void*>(mockClose)},{"sqlite3_exec",reinterpret_cast<void*>(mockExec)},{"sqlite3_prepare_v2",reinterpret_cast<void*>(mockPrepare)},{"sqlite3_bind_text16",reinterpret_cast<void*>(mockBind)},{"sqlite3_step",reinterpret_cast<void*>(mockStep)},{"sqlite3_finalize",reinterpret_cast<void*>(mockFinalize)},{"sqlite3_column_text16",reinterpret_cast<void*>(mockColumn)}};
  TrackerStatusSnapshot snapshot;snapshot.accounts.ok=snapshot.positionHistory.ok=true;
  snapshot.accounts.rows={{L"Saxo",L"A1",L"EUR 1000",L"EUR 1001"},{L"Other",L"A1",L"USD 2000",L"USD 2001"}};
- const std::vector<std::wstring> trade={L"30/11/2026 12:00",L"Saxo",L"A1",L"AAOI",L"Long",L"1",L"10.00",L"USD 0.10"};
+ const std::vector<std::wstring> trade={L"30/11/2026 12:00",L"Saxo",L"A1",L"AAOI",L"Flat",L"1",L"10.00",L"USD 0.10"};
  snapshot.positionHistory.rows={trade,trade};auto row=trade;row[0]=L"30/11/2026 13:00";row[7]=L"USD 0.20";snapshot.positionHistory.rows.push_back(row);
  row[0]=L"30/11/2026 14:00";row[7]=L"EUR -20,00";snapshot.positionHistory.rows.push_back(row);
  row[0]=L"30/11/2026 15:00";row[7]=L"$5.00";snapshot.positionHistory.rows.push_back(row);
@@ -46,7 +61,7 @@ int main(){
  check(historyRows.size()==6,"Repeated snapshots double counted or collapsed identical trades");
  snapshot.accounts.rows[0][2]=L"EUR 1100";snapshot.accounts.rows[0][3]=L"EUR 1110";CollectTradingPerformance(snapshot,L"DMY");
  check(firstRows[{L"Saxo",L"A1",L"2026-11"}][4]==L"EUR 1000"&&lastRows[{L"Saxo",L"A1",L"2026-11"}][4]==L"EUR 1100","First/last monthly snapshot corrupted");
- MockWindow window;SetDlgItemTextW(&window,1,L"2026-11-01");SetDlgItemTextW(&window,2,L"2026-11-30");SetDlgItemTextW(&window,3,L"A1");SetDlgItemTextW(&window,6,L"Saxo");report(&window);
+ MockWindow window;InitializeMonthlyPanel(&window);SetDlgItemTextW(&window,1,L"2026-11-01");SetDlgItemTextW(&window,2,L"2026-11-30");SetDlgItemTextW(&window,3,L"A1");SetDlgItemTextW(&window,6,L"Saxo");report(&window);
  auto output=GetDlgItem(&window,5)->text;
  check(output.find(L"Saxo | A1 | USD | 0.40")!=std::wstring::npos&&output.find(L"Saxo | A1 | EUR | -20.00")!=std::wstring::npos,"Monthly cents/currency totals incorrect");
  check(output.find(L"PARTIAL TOTALS")!=std::wstring::npos&&output.find(L"EUR 1000")!=std::wstring::npos&&output.find(L"EUR 1100")!=std::wstring::npos,"Partial or account snapshot status missing");
@@ -61,25 +76,53 @@ int main(){
  check(!chartView.layout.bars.empty()&&std::find(mockDrawTexts.begin(),mockDrawTexts.end(),L"0.40*")!=mockDrawTexts.end(),"Chart paint omitted the exact partial bar value");
  const auto bar=chartView.layout.bars[0];const int x=(bar.hitLeft+bar.hitRight)/2,y=(bar.hitTop+bar.hitBottom)/2;
  MonthlyChartProc(child,WM_LBUTTONDOWN,0,static_cast<LPARAM>(x|(y<<16)));
- auto drillText=GetDlgItem(&window,5)->text;
- check(chartView.selectedMonth==L"2026-11"&&drillText.find(L"USD 0.40")!=std::wstring::npos&&drillText.find(L"Included rows: 3")!=std::wstring::npos,"Bar click did not reconcile with month events");
- check(drillText.find(L"EXCLUDED from this bar: other currency")!=std::wstring::npos&&drillText.find(L"EXCLUDED: unparsed")!=std::wstring::npos,"Month drill hid excluded event context");
+ auto drillText=chartView.detailText;
+ check(chartView.selectedMonth==L"2026-11"&&drillText.find(L"USD 0.40")!=std::wstring::npos&&chartView.tableRows.size()==3&&chartView.detailReconciled,"Bar click did not reconcile with month events");
+ check(drillText.find(L"EUR -20")==std::wstring::npos&&drillText.find(L"$5.00")==std::wstring::npos,"Month drill includes unrelated amounts");
+ check(chartView.tableRows[0][4]==L"Unavailable"&&chartView.tableRows[0][5]==L"+0.10","Entry value or result column moved incorrectly");
+ check(drillText.find(L"Entry value (native)")!=std::wstring::npos,"Month export lacks entry values");
+ check(drillText.find(L"\tSide\t")!=std::wstring::npos&&chartView.tableRows[0].size()==6,"Side column missing from table/export");
+ check(drillText.find(L"Flat")==std::wstring::npos,"Flat status leaked into the month table export");
+ check(chartView.tableRows[0][2]==L"Unavailable","Invalid Flat with nonzero quantity was assigned a direction");
+ check(GetDlgItem(&window,kMonthlyTable)->virtualCount==3&&!GetDlgItem(&window,5)->visible,"Native table is not the default detail view");
+ NMLVDISPINFOW display{};display.hdr.idFrom=kMonthlyTable;display.hdr.code=LVN_GETDISPINFOW;
+ display.item.mask=LVIF_TEXT;display.item.iItem=0;display.item.iSubItem=1;
+ proc(&window,WM_NOTIFY,0,reinterpret_cast<LPARAM>(&display));
+ check(display.item.pszText&&std::wstring(display.item.pszText)==L"AAOI","Virtual table did not return selected event");
+ NMLISTVIEW sort{};sort.hdr.idFrom=kMonthlyTable;sort.hdr.code=LVN_COLUMNCLICK;sort.iSubItem=5;
+ proc(&window,WM_NOTIFY,0,reinterpret_cast<LPARAM>(&sort));
+ check(chartView.tableCents[chartView.tableOrder.back()]==20,"Result sorting is not numeric");
+ PaintMonthlyPanel(&window,reinterpret_cast<HDC>(1));
+ check(std::find(mockDrawTexts.begin(),mockDrawTexts.end(),L"2026")!=mockDrawTexts.end(),"Large year caption missing");
  const auto originalDirectory=std::filesystem::current_path();std::filesystem::current_path(GetApplicationDirectory());
  command(7,BN_CLICKED);
  std::ifstream savedMonth("MCST-Monthly-Events-2026-11.txt",std::ios::binary);std::string savedText((std::istreambuf_iterator<char>(savedMonth)),std::istreambuf_iterator<char>());
  check(savedText.substr(0,3)=="\xEF\xBB\xBF"&&savedText.find("MONTH EVENTS: 2026-11")!=std::string::npos&&savedText.find("USD 0.40")!=std::string::npos,"Save current view exported a full report instead of the selected month");
  savedMonth.close();std::filesystem::current_path(originalDirectory);
- command(kMonthlyFull,BN_CLICKED);check(GetDlgItem(&window,5)->text==chartView.fullReport&&chartView.selectedMonth.empty(),"Full report did not return from drill");
+ command(kMonthlyFull,BN_CLICKED);check(GetDlgItem(&window,5)->text==chartView.fullReport&&chartView.fullReportVisible&&!GetDlgItem(&window,kMonthlyTable)->visible,"Full report did not return from drill");
+ std::filesystem::current_path(GetApplicationDirectory());command(7,BN_CLICKED);
+ std::ifstream savedFull("MCST-Monthly-Performance.txt",std::ios::binary);
+ const std::string fullText((std::istreambuf_iterator<char>(savedFull)),std::istreambuf_iterator<char>());
+ check(fullText.find("TRADING PERFORMANCE")!=std::string::npos&&fullText.find("MONTHLY ACCOUNT SNAPSHOTS")!=std::string::npos,"Full report export saved month detail instead");
+ savedFull.close();std::filesystem::current_path(originalDirectory);
+
  SetDlgItemTextW(&window,1,L"2026-10-01");command(1,EN_CHANGE);check(chartView.dirty,"Edited filters left an unmarked stale chart");
- ShowMonthlyDrill(&window,0);check(GetDlgItem(&window,5)->text.find(L"2026-11-01 through 2026-11-30")!=std::wstring::npos,"Drill mixed edited filters with old chart data");
+ ShowMonthlyDrill(&window,0);check(chartView.detailText.find(L"2026-11-01 through 2026-11-30")!=std::wstring::npos,"Drill mixed edited filters with old chart data");
  SetDlgItemTextW(&window,1,L"2026-11-01");
  Rows chartRows;for(const auto& row:historyRows)chartRows.emplace_back(row.begin(),row.begin()+9);
  SetMonthlyChartData(&window,chartRows,L"2025-01-01",L"2026-11-30",L"A1",L"Saxo",L"cached report");
- check(chartView.start==11&&GetDlgItem(&window,kMonthlyPrevious)->enabled,"Recent-page default/paging state wrong");
+ check(chartView.start==12&&GetDlgItem(&window,kMonthlyPrevious)->enabled,"Recent-page default/paging state wrong");
  command(kMonthlyPrevious,BN_CLICKED);check(chartView.start==0,"Previous month page failed");
- command(kMonthlyNext,BN_CLICKED);check(chartView.start==11&&!GetDlgItem(&window,kMonthlyNext)->enabled,"Next month page failed");
+ command(kMonthlyNext,BN_CLICKED);check(chartView.start==12&&!GetDlgItem(&window,kMonthlyNext)->enabled,"Next month page failed");
  window.width=960;window.height=640;LayoutMonthlyPerformance(&window);
- check(child->y+child->height<GetDlgItem(&window,5)->y&&GetDlgItem(&window,5)->y+GetDlgItem(&window,5)->height<=640,"Chart/report overlap at minimum size");
+ check(child->y+child->height<GetDlgItem(&window,5)->y&&monthlyContentHeight>=870,"Chart/report overlap or missing scroll extent");
+ ScrollMonthlyPanel(&window,100000);
+ check(monthlyScroll==monthlyContentHeight-640&&GetDlgItem(&window,kMonthlyTable)->y>=0&&monthlyTotalRect.bottom<=640,"Embedded bottom content is unreachable");
+ ScrollMonthlyPanel(&window,0);
+ check(monthlyScroll==0&&GetDlgItem(&window,1)->y>=0,"Cannot return to filters");
+ window.width=840;window.height=220;LayoutMonthlyPerformance(&window);ScrollMonthlyPanel(&window,100000);
+ check(monthlyTotalRect.bottom<=220&&GetDlgItem(&window,kMonthlyTable)->width<=840,"Small VPS viewport clips result content");
+ ScrollMonthlyPanel(&window,0);
  window.width=window.height=0;
 
  SetDlgItemTextW(&window,6,L"Other");report(&window);output=GetDlgItem(&window,5)->text;
@@ -90,6 +133,42 @@ int main(){
  snapshot.positionHistory.ok=false;snapshot.positionHistory.diagnostic=L"optional page offset missing";CollectTradingPerformance(snapshot,L"DMY");check(status.find(L"four pages")!=std::wstring::npos,"Missing History upgrade action omitted");
  snapshot.positionHistory.ok=true;snapshot.positionHistory.rows.clear();CollectTradingPerformance(snapshot,L"DMY");check(status.find(L"empty does not mean zero")!=std::wstring::npos,"Empty History state ambiguous");
  row[0]=L"01/02/2026";snapshot.positionHistory.rows={row};CollectTradingPerformance(snapshot,L"auto");check(status.find(L"date_order")!=std::wstring::npos&&historyRows.size()==6,"Ambiguous dates guessed or hidden");
+ SetDlgItemTextW(&window,1,L"2026-01-01");SetDlgItemTextW(&window,2,L"2026-11-30");
+ SetDlgItemTextW(&window,6,L"Saxo");SetDlgItemTextW(&window,3,L"A1");
+ chartView.series=0;SetMonthlyChartData(&window,chartRows,L"2026-01-01",L"2026-11-30",L"A1",L"Saxo",L"cached");
+ for(std::size_t i=0;i<chartView.data.series.size();++i)if(chartView.data.series[i].currency==L"USD")chartView.series=i;
+ ResetMonthlySeries(&window,false);SaveMonthlyPreferences(&window);
+ auto saved=LoadTradingPerformancePreferences();
+ check(saved.from==L"2026-01-01"&&saved.to==L"2026-11-30"&&saved.profile==L"Saxo"&&saved.account==L"A1"&&saved.currency==L"USD"&&saved.selectedMonth==L"2026-11"&&saved.visibleMonth==L"2026-01","Preference save/load lost filters or series");
+ SetDlgItemTextW(&window,1,L"unfinished");SaveMonthlyPreferences(&window);
+ check(LoadTradingPerformancePreferences().from==L"2026-01-01","Unfinished date overwrote last valid range");
+ SetDlgItemTextW(&window,1,L"2026-01-02");preferenceWriteFails=true;SaveMonthlyPreferences(&window);
+ check(monthlyPreferenceSaveFailed,"Failed preference writes were silently accepted");preferenceWriteFails=false;
+ monthlyRestoringPreferences=true;chartView=MonthlyChartView{};InitializeMonthlyPanel(&window);
+ SetMonthlyChartData(&window,chartRows,saved.from,saved.to,saved.account,saved.profile,L"cached");monthlyRestoringPreferences=false;
+ check(chartView.data.series[chartView.series].currency==L"USD"&&chartView.selectedMonth==L"2026-11"&&text(&window,1)==saved.from,"Reopening did not restore exact selection");
+ monthlyPreferences.seriesProfile=L"Missing broker";chartView=MonthlyChartView{};
+ SetMonthlyChartData(&window,chartRows,saved.from,saved.to,saved.account,saved.profile,L"cached");
+ check(chartView.series>=chartView.data.series.size()&&chartView.buckets.empty(),"Unavailable remembered series silently changed broker");
+ PaintMonthlyChart(child,reinterpret_cast<HDC>(1),800,300);
+ saved.from=L"invalid";check(!SaveTradingPerformancePreferences(saved),"Invalid persisted dates accepted");
+ preferenceIni[L"from"]=L"2026-02-30";check(LoadTradingPerformancePreferences().from.empty(),"Corrupt saved dates restored");
+ chartView=MonthlyChartView{};monthlyPreferences=TradingPerformancePreferences{};
+ const Rows positionContext={{L"Broker",L"Account",L"2026-10-31",L"31/10/2026 16.30.00",L"TEST",L"Long",L"2",L"258,43",L"EUR 0,00"},
+ {L"Broker",L"Account",L"2026-11-07",L"07/11/2026 17.30.00",L"TEST",L"Flat",L"0",L"",L"EUR -22,98"}};
+ SetMonthlyChartData(&window,{positionContext[1]},L"2026-11-01",L"2026-11-30",L"Account",L"Broker",L"context report",positionContext);
+ check(chartView.tableRows.size()==1&&chartView.tableRows[0][2]==L"Long"&&chartView.tableRows[0][3]==L"2"&&
+ chartView.tableRows[0][4]==L"516.86 (native)"&&chartView.tableRows[0][5]==L"-22.98","Native month table did not recover pre-close Side/Quantity/Entry");
+ check(chartView.detailReconciled&&chartView.buckets[0].cents==-2298,"Metadata recovery altered the result");
+ DestroyMonthlyPanel();
+ const RECT embeddedBounds{28,492,868,712};
+ SetTradingPerformanceVisible(&window,true,embeddedBounds);
+ HWND embedded=GetDlgItem(&window,0);
+ check(embedded->parent==&window&&embedded->visible&&embedded->x==28&&embedded->y==492,"Performance view is not an embedded child");
+ SetTradingPerformanceVisible(&window,false,embeddedBounds);
+ check(!embedded->visible,"Leaving tab did not hide child panel");
+ SetTradingPerformanceVisible(&window,true,embeddedBounds);
+ check(GetDlgItem(&window,0)==embedded&&embedded->visible,"Returning to tab recreated the panel");
  mockLoadLibrary=false;CollectTradingPerformance(snapshot,L"DMY");check(status.find(L"SQLite unavailable")!=std::wstring::npos,"SQLite failure hidden");
  std::filesystem::remove_all(GetApplicationDirectory());
  std::cout<<"Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).\n";

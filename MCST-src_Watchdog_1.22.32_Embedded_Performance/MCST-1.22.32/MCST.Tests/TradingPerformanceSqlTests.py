@@ -1,0 +1,39 @@
+"""Execute the production SQL statements against real SQLite, without Windows UI."""
+from pathlib import Path
+import re, sqlite3
+source=(Path(__file__).parents[1]/'MCST.Watchdog/TradingPerformance.cpp').read_text()
+schemas=re.findall(r' sql\("(CREATE TABLE[^"\n]+)"\);',source)
+statements=re.findall(r'db\.insert\("([^"\n]+)"',source)
+db=sqlite3.connect(':memory:');db.executescript(schemas[0])
+for index_sql in re.findall(r' sql\("(CREATE INDEX[^"\n]+)"\);',source):db.execute(index_sql)
+first=('Saxo','A1','2026-10','2026-10-01 12:00','EUR 1000','EUR 1001','old')
+db.execute('INSERT INTO monthly VALUES(?,?,?,?,?,?,?)',first)
+db.executescript(schemas[1])
+assert db.execute('SELECT * FROM monthly_latest').fetchone()==first
+monthly_insert=next(s for s in statements if s.startswith('INSERT OR IGNORE INTO monthly VALUES'))
+latest_insert=next(s for s in statements if s.startswith('INSERT OR IGNORE INTO monthly_latest'))
+latest_update=next(s for s in statements if s.startswith('UPDATE monthly_latest'))
+row=('Saxo','A1','2026-11','2026-11-01 12:00','EUR 1100','EUR 1101','new')
+for sql in (monthly_insert,latest_insert):db.execute(sql,row)
+last=('Saxo','A1','2026-11','2026-11-30 12:00','EUR 1200','EUR 1201','changed')
+db.execute(latest_update,(last[3],last[4],last[5],last[6],last[0],last[1],last[2],last[6],last[3][:10]))
+assert db.execute("SELECT balance FROM monthly WHERE month='2026-11'").fetchone()[0]=='EUR 1100'
+assert db.execute("SELECT balance FROM monthly_latest WHERE month='2026-11'").fetchone()[0]=='EUR 1200'
+unchanged=('2026-11-30 13:00',last[4],last[5],last[6],last[0],last[1],last[2],last[6],'2026-11-30')
+before=db.total_changes;db.execute(latest_update,unchanged);assert db.total_changes==before
+history_insert=next(s for s in statements if s.startswith('INSERT OR IGNORE INTO history'))
+trade=('Saxo','A1','2026-11-30','30/11/2026 12:00','AAOI','Long','1','10.00','USD 0.10','1')
+for _ in range(2):
+ for occurrence in ('1','2'):db.execute(history_insert,trade[:-1]+(occurrence,))
+assert db.execute('SELECT count(*) FROM history').fetchone()[0]==2
+# The migration is repeatable and must not overwrite last saved balances.
+db.executescript(schemas[1]);assert db.execute("SELECT balance FROM monthly_latest WHERE month='2026-11'").fetchone()[0]=='EUR 1200'
+db.commit();db.execute('BEGIN IMMEDIATE')
+draft=('Saxo','A1','2026-12','2026-12-01 12:00','EUR 0','EUR 0','draft')
+db.execute(monthly_insert,draft);db.rollback()
+assert db.execute("SELECT count(*) FROM monthly WHERE month='2026-12'").fetchone()[0]==0
+history_query=re.search(r'db\.query\("(SELECT profile,account,day,[^"\n]+)"',source).group(1)
+assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
+assert not db.execute(history_query,('2026-12-01','2026-12-31','','','','')).fetchall()
+assert not db.execute(history_query,('2026-11-01','2026-11-30',"' OR 1=1 --","' OR 1=1 --",'','')).fetchall()
+print('Production monthly SQL migration/deduplication tests passed (real SQLite).')

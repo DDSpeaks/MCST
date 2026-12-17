@@ -1,5 +1,6 @@
 #pragma once
 #include "TradingPerformancePolicy.h"
+#include "HistoryTradeContext.h"
 #include <algorithm>
 #include <map>
 #include <tuple>
@@ -15,6 +16,7 @@ struct MonthlyChartEvent {
     std::wstring currency;
     std::int64_t cents=0;
     bool parsed=false;
+    HistoryTradeDetails trade;
 };
 struct MonthlyChartData {
     std::wstring from,to,error;
@@ -32,7 +34,8 @@ inline bool ChartIsoDate(const std::wstring& s){
     return d>=1&&d<=limit;
 }
 inline MonthlyChartData BuildMonthlyChart(const std::vector<std::vector<std::wstring>>& rows,
-    const std::wstring& from,const std::wstring& to,const std::wstring& account,const std::wstring& profile){
+    const std::wstring& from,const std::wstring& to,const std::wstring& account,const std::wstring& profile,
+    const std::vector<std::vector<std::wstring>>& contextRows = {}){
     MonthlyChartData out;out.from=from;out.to=to;
     if(!ChartIsoDate(from)||!ChartIsoDate(to)||from>to){out.error=L"Use valid YYYY-MM-DD dates, From <= To.";return out;}
     int year=std::stoi(from.substr(0,4)),month=std::stoi(from.substr(5,2));
@@ -43,11 +46,15 @@ inline MonthlyChartData BuildMonthlyChart(const std::vector<std::vector<std::wst
         out.months.push_back(value);if(value==to.substr(0,7))break;
         if(++month>12){month=1;++year;}
     }
+    const auto tradeDetails = ResolveHistoryTradeDetails(contextRows.empty() ? rows : contextRows);
     std::map<MonthlyChartSeries,bool> known;
     std::map<std::pair<std::wstring,std::wstring>,bool> accounts;
     for(const auto& row:rows){
         if(row.size()<9||!ChartIsoDate(row[2])||row[2]<from||row[2]>to||(!account.empty()&&row[1]!=account)||(!profile.empty()&&row[0]!=profile))continue;
         MonthlyChartEvent e;e.row=row;e.parsed=ParseReportedMoney(row[8],e.currency,e.cents);
+        const std::vector<std::wstring> identity(row.begin(), row.begin()+9);
+        const auto detail = tradeDetails.find(identity);
+        if (detail != tradeDetails.end()) e.trade = detail->second;
         const auto key=std::make_pair(row[0],row[1]);accounts.emplace(key,false);
         if(e.parsed){known[{row[0],row[1],e.currency}]=true;accounts[key]=true;}
         out.events.push_back(std::move(e));
@@ -118,4 +125,55 @@ inline std::vector<const MonthlyChartEvent*> MonthlyChartDrillRows(const Monthly
     for(const auto& e:data.events)if(e.row[0]==series.profile&&e.row[1]==series.account&&e.row[2].substr(0,7)==month)out.push_back(&e);
     return out;
 }
+
+// A month detail contains only non-zero amounts in the selected bar's currency.
+// Keep the cached snapshot order so reconciliation uses exactly the bar's addition order.
+struct MonthlyResultDetails {
+    std::vector<const MonthlyChartEvent*> events;
+    std::int64_t cents = 0;
+    bool available = false;
+    bool reconciled = false;
+};
+inline MonthlyResultDetails MonthlyContributingEvents(const MonthlyChartData& data,
+    const MonthlyChartSeries& series, const MonthlyChartBucket& bucket) {
+    MonthlyResultDetails out;
+    out.available = bucket.HasValue();
+    bool valid = true;
+    for (const auto* event : MonthlyChartDrillRows(data, series, bucket.month)) {
+        if (!event->parsed || event->currency != series.currency || event->cents == 0) {
+            continue;
+        }
+        out.events.push_back(event);
+        if (valid && !AddReportedMoney(out.cents, event->cents)) {
+            valid = false;
+        }
+    }
+    out.reconciled = out.available && valid && out.cents == bucket.cents;
+    return out;
+}
+inline std::size_t MonthlyYearStart(const std::vector<MonthlyChartBucket>& buckets, std::size_t index) {
+    if (buckets.empty()) return 0;
+    index = (std::min)(index, buckets.size() - 1);
+    const auto year = buckets[index].month.substr(0, 4);
+    while (index > 0 && buckets[index - 1].month.substr(0, 4) == year) --index;
+    return index;
+}
+inline std::size_t MonthlyYearCount(const std::vector<MonthlyChartBucket>& buckets, std::size_t start) {
+    if (start >= buckets.size()) return 0;
+    const auto year = buckets[start].month.substr(0, 4);
+    std::size_t end = start;
+    while (end < buckets.size() && buckets[end].month.substr(0, 4) == year) ++end;
+    return end - start;
+}
+inline std::size_t PreviousMonthlyYear(const std::vector<MonthlyChartBucket>& buckets, std::size_t start) {
+    return start == 0 ? 0 : MonthlyYearStart(buckets, start - 1);
+}
+inline std::size_t NextMonthlyYear(const std::vector<MonthlyChartBucket>& buckets, std::size_t start) {
+    const auto next = start + MonthlyYearCount(buckets, start);
+    return next < buckets.size() ? next : start;
+}
+inline std::wstring MonthlyYearCaption(const std::vector<MonthlyChartBucket>& buckets, std::size_t start) {
+    return start < buckets.size() ? buckets[start].month.substr(0, 4) : L"";
+}
+
 }

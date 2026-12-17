@@ -11,7 +11,7 @@
 using DWORD=std::uint32_t;using UINT=unsigned;using BOOL=int;using ULONGLONG=std::uint64_t;
 using WPARAM=std::uintptr_t;using LPARAM=std::intptr_t;using LRESULT=std::intptr_t;using LONG_PTR=std::intptr_t;using INT_PTR=std::intptr_t;using UINT_PTR=std::uintptr_t;
 using HANDLE=void*;using HGLOBAL=void*;using HFONT=void*;using HBRUSH=void*;using HCURSOR=void*;using HINSTANCE=void*;using HMENU=void*;
-struct MockWindow {MockWindow* parent=nullptr;std::vector<std::wstring> items;std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
+struct MockWindow {bool visible=false;int virtualCount=0;std::map<int,int> columns;MockWindow* parent=nullptr;std::vector<std::wstring> items;std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
 using HWND=MockWindow*;
 inline std::map<int,MockWindow> mockControls;
 inline int mockClipboardBusy=0;inline bool mockClipboardSetFail=false,mockFilePartial=false,mockDialog=true;
@@ -25,7 +25,7 @@ inline bool mockGlobalAllocFail=false,mockFileCreateFail=false;
 #define TRUE 1
 #define FALSE 0
 struct POINT {long x=0,y=0;};struct RECT{long left=0,top=0,right=1060,bottom=820;};struct MINMAXINFO{POINT ptMinTrackSize;};
-struct CREATESTRUCTW {void* lpCreateParams;};struct MSG {WPARAM wParam=0;};
+struct CREATESTRUCTW {void* lpCreateParams;};struct MSG {WPARAM wParam=0;MockWindow* hwnd=nullptr;};
 struct WNDCLASSW {LRESULT (*lpfnWndProc)(HWND,UINT,WPARAM,LPARAM)=nullptr;HINSTANCE hInstance=nullptr;const wchar_t* lpszClassName=nullptr;HCURSOR hCursor=nullptr;HBRUSH hbrBackground=nullptr;};
 constexpr unsigned WM_APP=100;
 constexpr unsigned WM_NCCREATE=101;
@@ -131,8 +131,8 @@ inline HCURSOR LoadCursorW(HINSTANCE,const wchar_t*){return nullptr;}
 inline int RegisterClassW(WNDCLASSW*){return 1;}
 template<class... T> HFONT CreateFontW(T...){return nullptr;}
 inline BOOL DeleteObject(void*){return TRUE;}
-inline HWND CreateWindowExW(DWORD,const wchar_t*,const wchar_t*,DWORD,int,int,int,int,HWND,HMENU,HINSTANCE,void*){return nullptr;}
-inline BOOL ShowWindow(HWND,int){return TRUE;}
+inline HWND CreateWindowExW(DWORD,const wchar_t* cls,const wchar_t* title,DWORD style,int x,int y,int width,int height,HWND parent,HMENU id,HINSTANCE instance,void* data){return CreateWindowW(cls,title,style,x,y,width,height,parent,id,instance,data);}
+inline BOOL ShowWindow(HWND h,int command){h->visible=command!=0;return TRUE;}
 inline BOOL UpdateWindow(HWND){return TRUE;}
 inline BOOL IsWindow(HWND){return FALSE;}
 inline int GetMessageW(MSG*,HWND,UINT,UINT){return 0;}
@@ -190,3 +190,31 @@ inline HBITMAP CreateCompatibleBitmap(HDC,int,int){return reinterpret_cast<HBITM
 inline BOOL BitBlt(HDC,int,int,int,int,HDC,int,int,DWORD){return TRUE;}
 inline BOOL DeleteDC(HDC){return TRUE;}
 inline BOOL SystemParametersInfoW(UINT,UINT,void* p,UINT){*static_cast<RECT*>(p)=RECT{};return TRUE;}
+
+constexpr UINT WM_KEYDOWN=2301,WM_NOTIFY=2302,WM_MOUSEWHEEL=2303,WM_VSCROLL=2304,WM_CTLCOLORSTATIC=2305;
+constexpr UINT EN_SETFOCUS=2306,CBN_SETFOCUS=2307,BN_SETFOCUS=2308;
+constexpr WPARAM VK_LEFT=37,VK_RIGHT=39,VK_HOME=36,VK_END=35;
+constexpr DWORD WS_CLIPCHILDREN=0x1000000,WS_EX_CONTROLPARENT=0x2000000;
+constexpr int FW_SEMIBOLD=600,LOGPIXELSY=90,SW_HIDE=0,SB_VERT=1;
+constexpr int SB_LINEUP=0,SB_LINEDOWN=1,SB_PAGEUP=2,SB_PAGEDOWN=3,SB_THUMBPOSITION=4,SB_THUMBTRACK=5,SB_TOP=6,SB_BOTTOM=7;
+constexpr UINT SIF_RANGE=1,SIF_PAGE=2,SIF_POS=4,SIF_ALL=7;
+constexpr int WHEEL_DELTA=120;
+#define GET_WHEEL_DELTA_WPARAM(w) (static_cast<short>(HIWORD(w)))
+struct SCROLLINFO{UINT cbSize=0,fMask=0;int nMin=0,nMax=0;UINT nPage=0;int nPos=0,nTrackPos=0;};
+inline std::map<HWND,SCROLLINFO> mockScroll;
+inline HDC GetDC(HWND){return reinterpret_cast<HDC>(1);}
+inline int ReleaseDC(HWND,HDC){return 1;}
+inline int GetDeviceCaps(HDC,int){return 96;}
+inline int MulDiv(int a,int b,int c){return a*b/c;}
+inline HWND mockFocus=nullptr;
+inline HWND SetFocus(HWND h){auto before=mockFocus;mockFocus=h;return before;}
+inline HWND GetFocus(){return mockFocus;}
+inline BOOL GetWindowRect(HWND h,RECT* r){*r=RECT{h->x,h->y,h->x+h->width,h->y+h->height};return TRUE;}
+inline int MapWindowPoints(HWND,HWND,POINT*,UINT){return 0;}
+inline int SetScrollInfo(HWND h,int,const SCROLLINFO* info,BOOL){mockScroll[h]=*info;return info->nPos;}
+inline BOOL GetScrollInfo(HWND h,int,SCROLLINFO* info){*info=mockScroll[h];return TRUE;}
+inline BOOL IsWindowVisible(HWND h){return h&&h->visible;}
+inline BOOL IsChild(HWND parent,HWND h){while(h){if(h->parent==parent)return TRUE;h=h->parent;}return FALSE;}
+constexpr UINT DT_VCENTER=128;
+
+constexpr UINT WM_GETDLGCODE=2309,DLGC_WANTARROWS=1;

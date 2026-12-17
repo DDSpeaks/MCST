@@ -1,0 +1,2 @@
+1.22.18: Offline historical witness bootstrap; no unknown getter authorization.
+Windows build and live validation not performed. Historical DLL not supplied.

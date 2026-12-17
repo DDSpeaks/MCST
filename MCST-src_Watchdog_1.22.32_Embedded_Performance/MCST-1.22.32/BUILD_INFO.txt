@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.32
+Source-only candidate: embedded Trading Performance tab, centered year, contributing event table, persistent filters.
+Base: 1.22.31. Bridge V195/protocol V2 unchanged.
+No Windows EXE, MSVC build or native Windows rendering verification in this package.
+See UPDATE_1.22.32.md and BUILD_VALIDATION_1.22.32.txt.
