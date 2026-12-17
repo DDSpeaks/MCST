@@ -1,0 +1,46 @@
+# Visual Studio and C++ build output
+.vs/
+bin/
+obj/
+dist/
+x64/
+Debug/
+Release/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.ipch
+*.pch
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exp
+
+# Runtime configuration and credentials
+*.ini
+*.env
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+
+# MCST runtime reports, logs, and research captures
+*.log
+MCST-Watchdog-StatusReport.*
+MCST-Watchdog-LatestSnapshot.*
+MCST_Position_Currency_*
+MC_V*_Extractor_Execution_*
+
+# Temporary editor and operating-system files
+*.tmp
+*.bak
+*.swp
+~$*
+.DS_Store
+Thumbs.db
+
+# The safe documentation templates use .ini.example and remain tracked.
+!Examples/*.ini.example

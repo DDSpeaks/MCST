@@ -1,3 +1,9 @@
+# MCST-Watchdog 1.22.37
+
+Captures main-window placement before report enlargement and restores it when returning to ordinary tabs. Preserves normal/maximized state, avoids overwriting the baseline during report auto-fit, hides the panel before restore, and uses the ordinary placement for shutdown persistence. See UPDATE_1.22.37.md.
+
+---
+
 # MCST-Watchdog 1.22.36
 
 Renamed report navigation to Show diagnostic report / Return to trade table; added a dedicated return button above the report. Return preserves the selected month, rows and sorting. Set the read-only report background to opaque matching system colors, request background erasure on view switches, and use a report-specific fixed-width font. Native Windows scroll rendering still requires confirmation. See UPDATE_1.22.36.md.

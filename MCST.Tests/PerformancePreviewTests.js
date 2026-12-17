@@ -1,6 +1,6 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.36_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.37_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{

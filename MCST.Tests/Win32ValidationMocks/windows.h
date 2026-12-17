@@ -159,7 +159,7 @@ inline int GetDlgItemTextW(HWND w,int id,wchar_t* out,int n){return GetWindowTex
 inline HCURSOR LoadCursor(HINSTANCE h,const wchar_t* name){return LoadCursorW(h,name);}
 template<std::size_t N,class... Args>int swprintf_s(wchar_t (&buffer)[N],const wchar_t* format,Args... args){return std::swprintf(buffer,N,format,args...);}
 
-struct WINDOWPLACEMENT {};
+struct WINDOWPLACEMENT {UINT length=0,flags=0,showCmd=0;POINT ptMinPosition{},ptMaxPosition{};RECT rcNormalPosition{};};
 
 using HDC=void*;using HBITMAP=void*;using HGDIOBJ=void*;using HPEN=void*;using COLORREF=std::uint32_t;
 struct PAINTSTRUCT {};
@@ -245,3 +245,21 @@ inline COLORREF mockBackgroundColor=0;
 inline COLORREF SetBkColor(HDC,COLORREF color){const auto old=mockBackgroundColor;mockBackgroundColor=color;return old;}
 inline COLORREF GetSysColor(int index){return index==COLOR_WINDOW?RGB(255,255,255):RGB(0,0,0);}
 inline HBRUSH GetSysColorBrush(int index){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(index)+10000);}
+
+constexpr UINT SW_SHOWNORMAL=1,SW_SHOWMAXIMIZED=3;
+inline bool mockGetPlacementFailure=false,mockSetPlacementFailure=false;
+inline RECT mockNormalWindowRect{100,100,1000,900};
+inline BOOL GetWindowPlacement(HWND h,WINDOWPLACEMENT* placement){
+    if(mockGetPlacementFailure)return FALSE;
+    placement->length=sizeof(*placement);placement->flags=0;
+    placement->showCmd=mockMaximized?SW_SHOWMAXIMIZED:SW_SHOWNORMAL;
+    placement->rcNormalPosition=mockMaximized?mockNormalWindowRect:RECT{h->x,h->y,h->x+h->width,h->y+h->height};
+    return TRUE;
+}
+inline BOOL SetWindowPlacement(HWND h,const WINDOWPLACEMENT* placement){
+    if(mockSetPlacementFailure)return FALSE;
+    mockNormalWindowRect=placement->rcNormalPosition;mockMaximized=placement->showCmd==SW_SHOWMAXIMIZED;
+    const auto area=mockMaximized?mockWorkArea:placement->rcNormalPosition;
+    return SetWindowPos(h,nullptr,static_cast<int>(area.left),static_cast<int>(area.top),
+        static_cast<int>(area.right-area.left),static_cast<int>(area.bottom-area.top),0);
+}
