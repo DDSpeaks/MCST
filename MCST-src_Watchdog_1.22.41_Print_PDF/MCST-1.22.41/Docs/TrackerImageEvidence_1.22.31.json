@@ -1,0 +1,71 @@
+{
+  "getter_sha256": "fc9d62dd7e876f16af7d474b97a407a9a133a7099f6ea4027439ea245b257115",
+  "direct_calls": [
+    {
+      "call_rva": "0x13eeb9",
+      "target_rva": "0x16bb60",
+      "unwind_entry": [
+        1489760,
+        1490392,
+        2684448
+      ]
+    },
+    {
+      "call_rva": "0x13eece",
+      "target_rva": "0x8ce0",
+      "unwind_entry": null
+    },
+    {
+      "call_rva": "0x13eeec",
+      "target_rva": "0x12810",
+      "unwind_entry": [
+        75792,
+        76171,
+        2386960
+      ]
+    },
+    {
+      "call_rva": "0x13eef4",
+      "target_rva": "0x13a670",
+      "unwind_entry": [
+        1287792,
+        1287942,
+        2644632
+      ]
+    },
+    {
+      "call_rva": "0x13eef9",
+      "target_rva": "0x12810",
+      "unwind_entry": [
+        75792,
+        76171,
+        2386960
+      ]
+    },
+    {
+      "call_rva": "0x13ef32",
+      "target_rva": "0xe810",
+      "unwind_entry": [
+        59408,
+        59585,
+        2383280
+      ]
+    },
+    {
+      "call_rva": "0x13ef65",
+      "target_rva": "0x12780",
+      "unwind_entry": [
+        75648,
+        75786,
+        2386784
+      ]
+    },
+    {
+      "call_rva": "0x13ef84",
+      "target_rva": "0xc310",
+      "unwind_entry": null
+    }
+  ],
+  "production_authorized": false,
+  "limitations": "Partial direct-call inventory only; ABI, indirect calls and side effects not verified."
+}

@@ -3,6 +3,7 @@ TrackerStatusSnapshot openLatest;
 TrackerBridgeSection openLatestOrders;
 std::wstring openCaptured, openCollectionError;
 using OpenSeries = mcst::PerformanceSeries;
+#include "StrategyStopLogs.inl"
 mcst::InstrumentTermsMap OpenTerms(const TrackerStatusSnapshot& snapshot)
 {
     mcst::InstrumentTermsMap result;
@@ -36,7 +37,10 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& snapshot)
 }
 void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders)
 {
+    const auto logSettings = LoadStrategyStopLogSettings();
+    const auto logData = ReadStrategyStopFiles(snapshot, logSettings);
     std::lock_guard<std::mutex> lock(guard);
+    openLogSettings = logSettings; openStrategyLogs = logData;
     openLatest = snapshot; openLatestOrders = orders; openCaptured = now(); openCollectionError.clear();
     try {
         if (!snapshot.openPositions.ok) return;
@@ -46,7 +50,7 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
         const auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
         for (const auto& series : OpenSeriesList(snapshot)) {
             if (series.currency.empty()) continue;
-            const auto view = mcst::BuildOpenPerformance(snapshot.openPositions.rows, true, orders.rows, orders.ok, terms, series);
+            const auto view = BuildOpenViewWithLogs(snapshot, orders, terms, series);
             const auto realized = mcst::ReportedPerformanceRange(rows, series, month, today);
             // One durable sample per minute and scope. No historical curve is invented on first launch.
             db.insert("INSERT OR REPLACE INTO performance_samples VALUES(?,?,?,?,?,?,?,?)",
@@ -61,7 +65,7 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
     }
 }
 constexpr int kOpenSeries = 301, kOpenPeriod = 302, kOpenFrom = 303, kOpenTo = 304, kOpenRefresh = 305;
-constexpr int kOpenPrevious = 306, kOpenNext = 307, kOpenTable = 308, kOpenTerms = 309;
+constexpr int kOpenPrevious = 306, kOpenNext = 307, kOpenTable = 308, kOpenTerms = 309, kOpenLogSettings = 310, kOpenPrint = 311;
 constexpr UINT_PTR kOpenTimer = 2039;
 HWND openWindow = nullptr;
 HFONT openBody = nullptr, openHeading = nullptr, openNumber = nullptr;
@@ -74,7 +78,7 @@ mcst::OpenPerformanceData openView;
 mcst::PerformanceAmount openToday, openMonth;
 mcst::PerformanceRows openSamples;
 std::wstring openStatus = L"Waiting for first Tracker snapshot", openStamp;
-std::vector<std::array<std::wstring, 7>> openTableRows;
+std::vector<std::array<std::wstring, 8>> openTableRows;
 bool openSaveFailed = false, openHistoryDirty = false;
 std::int64_t openHistoryBucketMinutes = 1;
 int OpenScale(HWND windowHandle, int value) { return MonthlyScale(windowHandle, value); }
@@ -115,10 +119,9 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
         }
     }
     openStamp = openCaptured;
-    openView = mcst::BuildOpenPerformance(openLatest.openPositions.rows, openLatest.openPositions.ok,
-        openLatestOrders.rows, openLatestOrders.ok, OpenTerms(openLatest), openSelection);
+    openView = BuildOpenViewWithLogs(openLatest, openLatestOrders, OpenTerms(openLatest), openSelection);
     openStatus = openLatest.openPositions.ok ? L"Updated " + openCaptured : L"POSITIONS UNAVAILABLE: " + openLatest.openPositions.diagnostic;
-    if (!openLatestOrders.ok) openStatus += L" | Stops unavailable: expose the MC Orders grid with all active orders.";
+    if (!openLatestOrders.ok) openStatus += openLogSettings.enabled ? L" | " + openStrategyLogs.diagnostic : L" | Orders unavailable; enable MLRS logs for strategy stop levels.";
     if (!openCollectionError.empty()) openStatus += L" | " + openCollectionError;
     if (openSaveFailed) openStatus += L" | Could not save preferences.";
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
@@ -151,7 +154,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
         openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
             position.quantityText, position.entryText,
             position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
-            position.stopKnown ? SignedMonthlyMoney(position.stop) : L"Unavailable", position.stopStatus});
+            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : L"") : L"Unavailable", position.stopPriceText, position.stopStatus});
     }
     ListView_SetItemCountEx(GetDlgItem(h, kOpenTable), static_cast<int>(openTableRows.size()), 0);
     openPage = (std::min)(openPage, openView.positions.empty() ? std::size_t{0} : (openView.positions.size() - 1) / 6);
@@ -175,12 +178,13 @@ void LayoutOpenPanel(HWND h)
     const auto move = [&](int id, int x, int y, int w, int height) {
         MoveWindow(GetDlgItem(h, id), px(x), px(y) - openScroll, px((std::max)(1, w)), px(height), TRUE);
     };
-    move(kOpenSeries, 16, 56, width - 366, 260); move(kOpenRefresh, width - 338, 56, 106, 28);
-    move(kOpenTerms, width - 222, 56, 206, 28);
+    move(kOpenPrint, width - 196, 12, 180, 28);
+    move(kOpenSeries, 16, 56, width - 492, 260); move(kOpenRefresh, width - 464, 56, 92, 28);
+    move(kOpenTerms, width - 360, 56, 204, 28); move(kOpenLogSettings, width - 144, 56, 128, 28);
     move(kOpenPrevious, width - 246, 422, 110, 26); move(kOpenNext, width - 126, 422, 110, 26);
     move(kOpenTable, 16, 733, width - 32, 180);
-    const int fractions[] = {14, 8, 8, 14, 12, 12, 32};
-    for (int i = 0; i < 7; ++i) ListView_SetColumnWidth(GetDlgItem(h, kOpenTable), i, px(width - 54) * fractions[i] / 100);
+    const int fractions[] = {12, 7, 6, 12, 10, 10, 14, 29};
+    for (int i = 0; i < 8; ++i) ListView_SetColumnWidth(GetDlgItem(h, kOpenTable), i, px(width - 54) * fractions[i] / 100);
     move(kOpenPeriod, 16, 966, 170, 140);
     move(kOpenFrom, 196, 966, 124, 26); move(kOpenTo, 330, 966, 124, 26);
     EnableWindow(GetDlgItem(h, kOpenFrom), openPreferences.period == 2);
@@ -262,6 +266,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         auto room = current.cents;
         if (mcst::AddReportedMoney(room, -stop.cents)) coverage += L" | Room to stops: " + SignedMonthlyMoney(room) + L" " + openSelection.currency;
     } else coverage += L" | Missing/ambiguous protection excluded; totals may be partial";
+    if (std::any_of(openView.positions.begin(), openView.positions.end(), [](const auto& p) { return p.logStop; })) coverage += L" | LOG ESTIMATE: not broker-confirmed";
     label(coverage, 16, 390, width - 32, 26, openBody, muted);
     label(L"BY POSITION", 16, 424, width - 276, 28, openHeading, navy);
     const std::size_t begin = openPage * 6, end = (std::min)(begin + 6, openView.positions.size());
@@ -357,6 +362,67 @@ void PaintOpenPanel(HWND h, HDC dc)
     label(L"Navy: reported realized MTD   |   Green: reported realized MTD + open P/L   |   Sampled across selected range; gaps preserved", 16, 1252, width - 32, 24, openBody, muted);
     label(L"Snapshot history, not account return. Stop scenario assumes fills at stop prices; costs/FX excluded.", 16, 1280, width - 32, 24, openBody, muted);
 }
+HWND logSettingsWindow = nullptr;
+LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM l)
+{
+    if (message == WM_CREATE) {
+        auto settings = LoadStrategyStopLogSettings();
+        if (settings.profile.empty()) settings.profile = openSelection.profile;
+        const auto add = [&](const wchar_t* type, const std::wstring& value, DWORD style, int id, int x, int y, int width, int height) {
+            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+                h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+            SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
+        };
+        add(L"BUTTON", L"Use MLRS live logs when MC Orders cannot be read", WS_TABSTOP | BS_AUTOCHECKBOX, 1, 16, 16, 590, 28);
+        SendDlgItemMessageW(h, 1, BM_SETCHECK, settings.enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+        add(L"STATIC", L"Live log folder", 0, 0, 16, 58, 160, 24);
+        add(L"EDIT", settings.folder, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 2, 184, 56, 410, 28);
+        add(L"STATIC", L"MC broker/profile", 0, 0, 16, 98, 160, 24);
+        add(L"EDIT", settings.profile, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 3, 184, 96, 410, 28);
+        add(L"STATIC", L"Broker in log (blank = same)", 0, 0, 16, 138, 166, 32);
+        add(L"EDIT", settings.broker, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 4, 184, 136, 410, 28);
+        add(L"STATIC", L"Maximum stop age (hours)", 0, 0, 16, 182, 170, 24);
+        add(L"EDIT", std::to_wstring(settings.maximumAgeHours), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 5, 210, 178, 100, 28);
+        add(L"STATIC", L"Only LIVE TradesAndStops CSV files are read. Account, symbol, Long/Short, quantity and entry price must match. A log level is not broker-confirmed. Different price/P&L currencies are never added together; the stop price is still shown.", 0, 0, 16, 222, 578, 70);
+        add(L"STATIC", L"Confirmed V5 origin-bug TradeIDs (separate with |)", 0, 0, 16, 300, 578, 22);
+        add(L"EDIT", settings.confirmedTradeIds, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 8, 16, 326, 578, 28);
+        add(L"STATIC", L"Only list real live trades you have verified. This does not rewrite strategy logs.", 0, 0, 16, 362, 578, 30);
+        add(L"BUTTON", L"Save", WS_TABSTOP | BS_PUSHBUTTON, 6, 344, 402, 120, 32);
+        add(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 7, 474, 402, 120, 32);
+        return 0;
+    }
+    if (message == WM_COMMAND) {
+        if (LOWORD(w) == 7) { DestroyWindow(h); return 0; }
+        if (LOWORD(w) == 6) {
+            StrategyStopLogSettings settings;
+            settings.enabled = SendDlgItemMessageW(h, 1, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            settings.confirmedTradeIds = text(h, 8);
+            settings.folder = text(h, 2); settings.profile = text(h, 3); settings.broker = text(h, 4);
+            try { settings.maximumAgeHours = std::stoi(text(h, 5)); } catch (...) { settings.maximumAgeHours = 0; }
+            if (!SaveStrategyStopLogSettings(settings)) {
+                MessageBoxW(h, L"Check the folder/profile, age (1..720 hours) and INI write access.", L"MLRS live stop logs", MB_OK | MB_ICONERROR); return 0;
+            }
+            MessageBoxW(h, L"Saved. Logs will be read on the next normal Watchdog refresh. Native Orders keep priority.", L"MLRS live stop logs", MB_OK);
+            DestroyWindow(h); return 0;
+        }
+    }
+    if (message == WM_DESTROY) { logSettingsWindow = nullptr; return 0; }
+    return DefWindowProcW(h, message, w, l);
+}
+void ShowStrategyLogSettings(HWND parent)
+{
+    if (logSettingsWindow) { SetForegroundWindow(logSettingsWindow); return; }
+    WNDCLASSW type{}; type.lpfnWndProc = StrategyLogSettingsProc; type.hInstance = GetModuleHandleW(nullptr);
+    type.lpszClassName = L"MCSTStrategyLogSettings"; type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
+    RECT owner{}; GetWindowRect(GetAncestor(parent, GA_ROOT), &owner);
+    logSettingsWindow = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"MLRS live stop logs",
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, owner.left + 35, owner.top + 55, 640, 492,
+        GetAncestor(parent, GA_ROOT), nullptr, type.hInstance, nullptr);
+    if (logSettingsWindow) ShowWindow(logSettingsWindow, SW_SHOW);
+}
+
 HWND termsWindow = nullptr;
 mcst::InstrumentKey termsKey;
 LRESULT CALLBACK PerformanceTermsProc(HWND h, UINT message, WPARAM w, LPARAM l)
@@ -441,8 +507,10 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             return child;
         };
         add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kOpenSeries);
+        add(L"BUTTON", L"Print / PDF...", WS_TABSTOP | BS_PUSHBUTTON, kOpenPrint);
         add(L"BUTTON", L"Refresh", WS_TABSTOP | BS_PUSHBUTTON, kOpenRefresh);
         add(L"BUTTON", L"Instrument details...", WS_TABSTOP | BS_PUSHBUTTON, kOpenTerms);
+        add(L"BUTTON", L"MLRS logs...", WS_TABSTOP | BS_PUSHBUTTON, kOpenLogSettings);
         add(L"BUTTON", L"Previous", WS_TABSTOP | BS_PUSHBUTTON, kOpenPrevious);
         add(L"BUTTON", L"Next", WS_TABSTOP | BS_PUSHBUTTON, kOpenNext);
         add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, kOpenPeriod);
@@ -452,8 +520,8 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         add(L"EDIT", openPreferences.to.c_str(), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, kOpenTo);
         HWND table = add(WC_LISTVIEWW, L"", WS_BORDER | WS_TABSTOP | LVS_REPORT | LVS_OWNERDATA | LVS_SHOWSELALWAYS, kOpenTable);
         ListView_SetExtendedListViewStyle(table, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES);
-        const wchar_t* columns[] = {L"Instrument", L"Side", L"Qty", L"Avg entry", L"Open P/L", L"Stop P/L", L"Protection / data status"};
-        for (int i = 0; i < 7; ++i) {
+        const wchar_t* columns[] = {L"Instrument", L"Side", L"Qty", L"Avg entry", L"Open P/L", L"Stop P/L", L"Stop price", L"Protection / source"};
+        for (int i = 0; i < 8; ++i) {
             LVCOLUMNW column{}; column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
             column.pszText = const_cast<wchar_t*>(columns[i]); column.cx = 100; column.fmt = i >= 2 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT;
             ListView_InsertColumn(table, i, &column);
@@ -485,6 +553,8 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             }
             openHistoryDirty = false; SaveOpenView(); RefreshOpenView(h, true); return 0;
         }
+        if (id == kOpenPrint && notification == BN_CLICKED) { PrintOpenReport(h); return 0; }
+        if (id == kOpenLogSettings && notification == BN_CLICKED) { ShowStrategyLogSettings(h); return 0; }
         if (id == kOpenTerms && notification == BN_CLICKED) { ShowPerformanceTerms(h); return 0; }
         if ((id == kOpenPrevious || id == kOpenNext) && notification == BN_CLICKED) {
             if (id == kOpenPrevious && openPage) --openPage;
@@ -507,7 +577,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         if (header->idFrom == kOpenTable && header->code == LVN_GETDISPINFOW) {
             auto* info = reinterpret_cast<NMLVDISPINFOW*>(l);
             if ((info->item.mask & LVIF_TEXT) && info->item.iItem >= 0 && static_cast<std::size_t>(info->item.iItem) < openTableRows.size() &&
-                info->item.iSubItem >= 0 && info->item.iSubItem < 7)
+                info->item.iSubItem >= 0 && info->item.iSubItem < 8)
                 info->item.pszText = const_cast<wchar_t*>(openTableRows[static_cast<std::size_t>(info->item.iItem)][info->item.iSubItem].c_str());
             return 0;
         }
@@ -548,6 +618,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
     if (message == WM_DESTROY) {
         KillTimer(h, kOpenTimer);
         if (termsWindow) DestroyWindow(termsWindow);
+        if (logSettingsWindow) DestroyWindow(logSettingsWindow);
         for (HFONT font : {openBody, openHeading, openNumber}) if (font) DeleteObject(font);
         openBody = openHeading = openNumber = nullptr; openWindow = nullptr; return 0;
     }

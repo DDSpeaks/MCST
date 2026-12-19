@@ -100,7 +100,7 @@ inline MonthlyChartLayout LayoutMonthlyChart(const std::vector<MonthlyChartBucke
     const auto end=(std::min)(buckets.size(),start+count);
     for(std::size_t i=0;i<buckets.size();++i)if(buckets[i].HasValue()){out.minimum=(std::min)(out.minimum,buckets[i].cents);out.maximum=(std::max)(out.maximum,buckets[i].cents);}
     if(out.minimum==out.maximum)out.maximum=100;
-    const long double lo=out.minimum,hi=out.maximum;
+    const long double lo=static_cast<long double>(out.minimum),hi=static_cast<long double>(out.maximum);
     const auto y=[&](std::int64_t value){const auto p=out.top+(hi-static_cast<long double>(value))*(out.bottom-out.top)/(hi-lo);return (std::max)(out.top,(std::min)(out.bottom,static_cast<int>(p+0.5L)));};
     out.zero=y(0);
     const int n=static_cast<int>(end-start),plot=out.right-out.left;

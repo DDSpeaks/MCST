@@ -41,6 +41,36 @@ int main()
     snapshot.openPositions.ok = false; CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, false);
     check(!openView.current.Available(), "Failed fresh position read retained a live result");
     preferenceWriteFails = true; SaveOpenView(); check(openSaveFailed, "Preference failure hidden"); preferenceWriteFails = false;
+    // Execute file I/O and V5 fallback through the real collector and UI refresh.
+    const auto folder = std::filesystem::path(GetApplicationDirectory()) / L"live-logs";
+    std::filesystem::create_directories(folder);
+    const auto logFile = folder / L"_LIVE_TradesAndStops_ABC_1hr.csv";
+    const auto stamp = now();
+    const std::string narrowStamp(stamp.begin(), stamp.end());
+    std::ofstream(logFile) << "SchemaVersion;RunID;TradeID;TradeOrigin;Action;LogWriteDateTime;Symbol;EntryDateTime;ObservedQty;EntryPrice;SL;BrokerName;AccountNumber;PriceAndProfitCurrency;Direction\n"
+        << "5;RUN;TRADE;LIVE;POSITION_OPEN;" << narrowStamp << ";1hr-ABC;" << narrowStamp << ";10;100,00000000;;Broker;A1;USD;Long\n"
+        << "5;RUN;TRADE;LIVE;STOP_CHANGED;" << narrowStamp << ";1hr-ABC;;10;100,00000000;110,00;Broker;A1;USD;Long\n";
+    StrategyStopLogSettings logSettings; logSettings.enabled = true; logSettings.folder = folder.wstring(); logSettings.profile = L"Broker";
+    check(SaveStrategyStopLogSettings(logSettings), "Log settings failed to save");
+    snapshot.openPositions.ok = true; orders.ok = false;
+    CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, true);
+    check(openView.positions.size() == 1 && openView.positions[0].logStop && openView.positions[0].stopPriceText == L"110,00 USD", "Real V5 file did not reach Stop price column");
+    check(openView.stop.Complete() && openView.stop.cents == 10000, "Log-derived stop estimate did not enter same-currency aggregate");
+    const auto printedOpen=BuildOpenPrintDocument();
+    check(printedOpen.find(L"<h1>Open Positions</h1>")!=std::wstring::npos&&printedOpen.find(L"110,00 USD")!=std::wstring::npos&&printedOpen.find(L"MLRS log")!=std::wstring::npos,"Open print lost source/price data");
+    const auto originalPositions=openView.positions.size();
+    for(int i=0;i<14;++i){auto row=openView.positions.front();row.instrument=L"PRINT-"+std::to_wstring(i);openView.positions.push_back(row);openTableRows.push_back(openTableRows.front());}
+    const auto manyPositions=BuildOpenPrintDocument();
+    check(manyPositions.find(L"PRINT-13")!=std::wstring::npos,"Off-page position was omitted from printing");
+    openView.positions.resize(originalPositions);openTableRows.resize(originalPositions);
+    const int beforePrint=mockShellOpenCount;
+    OpenPerformanceProc(&panel,WM_COMMAND,kOpenPrint|(static_cast<WPARAM>(BN_CLICKED)<<16),0);
+    check(mockShellOpenCount==beforePrint+1,"Open print did not open its independent preview");
+    const auto savedLogSettings = LoadStrategyStopLogSettings();
+    check(savedLogSettings.enabled && savedLogSettings.folder == folder.wstring(), "Log settings did not survive reload");
+    std::ofstream(logFile, std::ios::app) << "partial";
+    CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, false);
+    check(!openView.stop.Available() && !openView.positions[0].logStop, "Incomplete newest write reused an old stop");
     OpenPerformanceProc(&panel, WM_DESTROY, 0, 0);
     std::filesystem::remove_all(GetApplicationDirectory());
     std::cout << "Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).\n";

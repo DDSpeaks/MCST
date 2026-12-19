@@ -50,6 +50,10 @@
     <ClInclude Include="TrackerAccessibility.h" />
     <ClInclude Include="OrdersAccessibility.h" />
     <ClInclude Include="OpenPerformance.inl" />
+    <ClInclude Include="PerformancePrinting.inl" />
+    <ClInclude Include="../MCST.Shared/PerformancePrintPolicy.h" />
+    <ClInclude Include="StrategyStopLogs.inl" />
+    <ClInclude Include="../MCST.Shared/StrategyStopLogPolicy.h" />
     <ClInclude Include="../MCST.Shared/OpenPerformancePolicy.h" />
     <ClInclude Include="..\MCST.Shared\CompatibilityLearningPolicy.h" />
     <ClInclude Include="AutoTradingReader.h" />

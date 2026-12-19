@@ -128,3 +128,13 @@ std::pair<std::wstring, std::wstring> LoadPerformanceInstrumentTerms(const std::
     const std::wstring& account, const std::wstring& instrument);
 bool SavePerformanceInstrumentTerms(const std::wstring& profile, const std::wstring& account,
     const std::wstring& instrument, const std::wstring& currency, const std::wstring& pointValue);
+
+struct StrategyStopLogSettings
+{
+    bool enabled = false;
+    std::wstring folder = L"C:\\MCExtras\\StrategyLogs\\", profile, broker;
+    int maximumAgeHours = 168;
+    std::wstring confirmedTradeIds;
+};
+StrategyStopLogSettings LoadStrategyStopLogSettings();
+bool SaveStrategyStopLogSettings(const StrategyStopLogSettings& settings);

@@ -1,0 +1,12 @@
+MCST-Watchdog 1.22.35 — source-only candidate
+
+PASS: 326 source/package checks.
+PASS: Actual month component harness (Win32/GDI/profile/SQLite dispatch substituted): checkbox handlers, measured row expansion, 30 and 300 rows, main-window growth within a 1920x2160 work area, reaching the report bottom on smaller viewports, restoring compact mode, Full report behavior, both stored checkbox states, saving while a date edit is unfinished, restart restoration, 125% DPI, maximized-window behavior and extreme-count geometry guard.
+PASS: Expanded-geometry component suite under AddressSanitizer/UndefinedBehaviorSanitizer (leak detection disabled).
+PASS: Offline companion actual JavaScript tests (DOM substituted), including a 20-row fictional January example, row expansion, Full report toggle and restart persistence for checked and unchecked states.
+
+The new preference is [TradingPerformance] show_all_rows, default false. Trade calculations, filters, Side/Entry context resolution, collector and database are unchanged.
+
+NOT RUN: Windows/MSVC Release x64 build, Tools/Validate-Release.ps1, native Windows/GDI/DPI visual and interaction checks.
+NOT RUN: HTML browser/pixel rendering. The preparation environment has no working browser executable. The HTML companion expands its browser page, not the operating-system browser window.
+No EXE included. Bridge V195 and protocol V2 are unchanged.

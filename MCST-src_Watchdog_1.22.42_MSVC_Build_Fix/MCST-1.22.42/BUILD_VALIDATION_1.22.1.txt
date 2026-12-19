@@ -1,0 +1,16 @@
+MCST 1.22.1 source validation
+Date: 2026-11-13
+
+Passed: portable C++17 controlled-learning and retention regression tests.
+Passed: the same tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+LeakSanitizer was disabled because it cannot run under this traced container.
+Compiler: GCC 14; -Wall -Wextra -Werror -pedantic, C++17, pthread.
+Passed: 130 source/package checks, including reported MSVC error regressions.
+
+NOT RUN: Tools/Validate-Release.ps1 (PowerShell unavailable here).
+NOT RUN: Visual Studio 2022 Release x64 rebuild.
+NOT RUN: MCST-LogicTests.exe on Windows.
+NOT RUN: live MC16/MC17 compatibility, email and visual UI checks.
+
+This file is a source-preparation record, not evidence of Windows validation.
+Before publishing binaries, perform all Windows checks in the upgrade guide.

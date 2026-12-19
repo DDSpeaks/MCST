@@ -1,0 +1,1 @@
+MCST-Watchdog 1.22.42 — source-only MSVC build fix. Native Windows rebuild required.

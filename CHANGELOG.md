@@ -1,3 +1,15 @@
+# MCST-Watchdog 1.22.41
+
+Adds separate Print / PDF controls for Closed Trades and Open Positions. Generates frozen standalone HTML/SVG reports with scoped charts and all selected table rows, opens the default browser for printing/PDF output, and preserves live view state. Includes source/missing-data qualifications and print pagination styles. No strategy or Bridge change; see UPDATE_1.22.41.md.
+
+---
+
+# MCST-Watchdog 1.22.40
+
+Clarifies current-card and selected chart/table periods. Adds optional MLRS V4/V5 live stop-log fallback, exact user-confirmed V5-origin exceptions, header-driven parsing and an independent Stop price column. Keeps native Orders priority and currency-safe scenario totals. Fixes false performance preference-save warnings caused by treating an INI cache flush's zero return as failure. No strategy changes; see UPDATE_1.22.40.md.
+
+---
+
 # MCST-Watchdog 1.22.39
 
 Renames the historical report to Closed Trades and adds general Open Positions. Both share shaded summaries and etched dividers. Adds current/conditional stop P/L, paired bars and position details, exact account/currency scope, verified per-instrument point values, independent read-only Orders UIA enrichment and persistent minute snapshot curves. Extends window restoration across both report tabs. No strategy dependency or Bridge/protocol change. Orders accessibility on the actual MC installation still requires verification; see UPDATE_1.22.39.md.

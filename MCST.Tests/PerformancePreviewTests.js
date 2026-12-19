@@ -1,6 +1,6 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.39_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.41_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{
@@ -64,3 +64,8 @@ check(app.get('openNow').textContent==='+4,250.00 USD','Missing stop changed cur
 app=context();check(app.get('openMissing').checked===true,'Open sample setting not persisted');
 app.tabs[2].onclick();check(app.get('open').hidden&&!app.get('trading').hidden,'Closed Trades failed to restore');
 console.log('Open/Closed preview navigation, current/stop/combined totals and partial-protection simulation passed (DOM substituted).');
+
+app=context();app.get('openMissing').checked=true;app.get('openLogFallback').checked=true;app.get('openLogFallback').onchange();
+check(app.get('openCoverage').textContent.includes('LOG ESTIMATE')&&app.get('openRows').innerHTML.includes('not broker-confirmed'),'Preview log fallback has no provenance');
+check(app.get('note').textContent.includes('Current cards:')&&app.get('note').textContent.includes('chart/table:'),'Different period scopes are not visible');
+console.log('Period-scope labels and explicitly marked sample log fallback passed.');

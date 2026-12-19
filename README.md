@@ -1,10 +1,5 @@
-# MCST-Watchdog 1.22.39
+# MCST-Watchdog 1.22.42
 
-Closed Trades and general Open Positions tabs with matching gray summaries and etched dividers. Open Positions adds current/conditional-stop P/L, quantity-aware long/short protection checks, saved scope/instrument terms and durable snapshot history.
+MSVC build fix: replaces deprecated codecvt/wstring_convert with checked Windows UTF-8 conversion APIs in the log reader and print exporter. Makes the monthly-chart integer-to-floating conversions explicit. Report behavior and strategy code are unchanged.
 
-- [Behavior, data availability, first-use setup and build](UPDATE_1.22.39.md)
-- [Portable test commands and native acceptance](Docs/TESTING_1.22.39.md)
-- [Validation results](BUILD_VALIDATION_1.22.39.txt)
-- [Interactive offline sample](Preview/MCST_Watchdog_1.22.39_Preview.html)
-
-Source only. No native Windows/MSVC build or live MC Orders accessibility verification is included. Stop results require accessible Orders data and verified instrument currency/point value; unavailable protection is identified explicitly. Keep Bridge V195, INI files, compatibility profiles and TradingData. No strategy changes required.
+Source-only candidate. Portable tests are recorded in BUILD_VALIDATION_1.22.42.txt. Native Windows/MSVC rebuild remains required. Keep INI, TradingData and Bridge V195. Printing instructions remain in UPDATE_1.22.41.md.

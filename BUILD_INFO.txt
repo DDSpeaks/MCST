@@ -1,6 +1,1 @@
-MCST-Watchdog 1.22.39
-Source-only candidate based on 1.22.38.
-Closed Trades styling and general Open Positions, conditional stop scenarios, scoped persistence and snapshot curves.
-Bridge V195 / Protocol V2 unchanged. No EXE or MSVC build included.
-Orders UI Automation accessibility requires a native live test. Instrument currency and point value require verification.
-See UPDATE_1.22.39.md and BUILD_VALIDATION_1.22.39.txt.
+MCST-Watchdog 1.22.42 — source-only MSVC build fix. Native Windows rebuild required.

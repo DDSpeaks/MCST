@@ -1,0 +1,14 @@
+MCST-Watchdog 1.22.33 — source-only candidate
+
+PASS: 320 source/package checks.
+PASS: Entry value exact-decimal tests: stock quantity times average entry price; negative/fractional quantities; precision and final rounding; explicit and unknown currency; invalid/ambiguous inputs; overflow. Also passed UndefinedBehaviorSanitizer.
+PASS: Production monthly component harness with Win32/GDI/profile/SQLite dispatch substituted: new Entry value and Result column placement, month export, absence of Side/Flat in the concise table export, unchanged result reconciliation, numeric Result sorting, filters, year navigation, persistent selections and embedded panel behavior.
+PASS: Existing monthly chart policy/model/geometry/drill tests.
+PASS: Production monthly SQLite migration, deduplication and filter tests against real SQLite.
+PASS: Offline companion actual JavaScript interaction tests, using a DOM substitute; entry values checked and Side absent from the sample table.
+
+NOT RUN: Windows/MSVC Release x64 build, Tools/Validate-Release.ps1, native Windows/GDI/DPI visual and interaction checks.
+NOT RUN: Offline HTML browser/pixel rendering. The preparation environment has no working browser binary.
+
+No EXE included. Bridge V195/protocol V2, collection behavior, database schema and monthly P/L calculations are unchanged.
+Entry value is a positive position-size amount. Trade direction is not inferred from that calculated amount or from a Flat status. Raw broker position status remains in the existing full diagnostic report only.

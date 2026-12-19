@@ -91,7 +91,8 @@ struct PositionPerformance
     std::wstring instrument, side, quantityText, entryText, update, currency, entryCurrency;
     long double quantity = 0, entry = 0;
     int direction = 0;
-    bool currentKnown = false, stopKnown = false;
+    bool currentKnown = false, stopKnown = false, logStop = false;
+    std::wstring stopPriceText, stopSource;
     std::int64_t current = 0, stop = 0;
     std::wstring stopStatus = L"Orders unavailable", stopPrices;
 };
@@ -180,6 +181,8 @@ inline void CalculatePositionStop(PositionPerformance& position, const Performan
     }
     if (!PerformanceCents(result, position.stop)) { position.stopStatus = L"Stop result exceeds supported amount"; return; }
     position.stopKnown = true;
+    position.stopPriceText = position.stopPrices;
+    position.stopSource = L"MultiCharts Orders";
     position.stopStatus = position.stopPrices + L" | full quantity; before costs";
 }
 struct OpenPerformanceData

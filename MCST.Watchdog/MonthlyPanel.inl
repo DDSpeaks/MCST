@@ -63,6 +63,7 @@ void LayoutMonthlyPerformance(HWND h) {
     const auto move = [&](int id, int x, int y, int w, int height) {
         MoveWindow(GetDlgItem(h, id), px(x), px(y) - monthlyScroll, px((std::max)(1, w)), px(height), TRUE);
     };
+    move(kMonthlyPrint, width - 196, 12, 180, 28);
     move(kMonthlyFromLabel, 16, 62, 128, 22); move(1, 16, 86, 124, 28);
     move(kMonthlyToLabel, 152, 62, 128, 22); move(2, 152, 86, 124, 28);
     const int profileWidth = (width - 312) / 2;
@@ -185,7 +186,8 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
     const auto amountText = [&](const mcst::PerformanceAmount& amount) {
         return amount.Available() ? SignedMonthlyMoney(amount.cents) + L" " + currency + (amount.missing ? L" *" : L"") : L"Unavailable";
     };
-    const wchar_t* labels[] = {L"Realized today *", L"Realized this month *", L"Reported P/L - range", L"Contributing events (month)"};
+    const auto asOf = now().substr(0, 10);
+    const std::wstring labels[] = {L"Today " + asOf + L" *", L"MTD to " + asOf + L" *", L"Selected date range", L"Contributing events (month)"};
     const std::wstring values[] = {amountText(todayAmount), amountText(monthAmount), rangeText, countText};
     for (int i = 0; i < 4; ++i) {
         auto fill = CreateSolidBrush(RGB(248, 250, 252));
@@ -250,6 +252,7 @@ void InitializeMonthlyPanel(HWND h) {
     add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, kMonthlySeries);
     add(L"BUTTON", L"Refresh / Calculate", WS_TABSTOP, 4);
     add(L"BUTTON", L"Save current view...", WS_TABSTOP, 7);
+    add(L"BUTTON", L"Print / PDF...", WS_TABSTOP, kMonthlyPrint);
     add(L"BUTTON", L"Show diagnostic report", WS_TABSTOP, kMonthlyFull);
     add(L"BUTTON", L"Return to trade table", WS_TABSTOP, kMonthlyReturn);
     add(L"BUTTON", L"< Previous year", WS_TABSTOP, kMonthlyPrevious);

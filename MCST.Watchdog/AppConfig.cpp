@@ -317,7 +317,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     // Version is owned by the program and is always updated to the current build.
-    WriteValue(path, L"General", L"version", L"1.22.39");
+    WriteValue(path, L"General", L"version", L"1.22.42");
 
     EnsureIntKey(path, L"Dashboard", L"refresh_seconds", 10, 2, 3600, changes);
     EnsureBoolKey(path, L"Developer", L"enabled", false, changes);
@@ -419,6 +419,12 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
     for (const auto* key : {L"profile", L"account", L"currency", L"from", L"to"})
         EnsureStringKey(path, L"OpenPerformance", key, L"", changes);
     EnsureIntKey(path, L"OpenPerformance", L"period", 1, 0, 2, changes);
+    EnsureBoolKey(path, L"StrategyStopLogs", L"enabled", false, changes);
+    EnsureStringKey(path, L"StrategyStopLogs", L"folder", L"C:\\MCExtras\\StrategyLogs\\", changes);
+    EnsureStringKey(path, L"StrategyStopLogs", L"profile", L"", changes);
+    EnsureStringKey(path, L"StrategyStopLogs", L"broker", L"", changes);
+    EnsureStringKey(path, L"StrategyStopLogs", L"confirmed_trade_ids", L"", changes);
+    EnsureIntKey(path, L"StrategyStopLogs", L"maximum_age_hours", 168, 1, 720, changes);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     AppendNormalizationLog(path, changes);
     return changes;

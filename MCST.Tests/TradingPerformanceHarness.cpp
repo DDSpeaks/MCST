@@ -18,7 +18,8 @@ bool ReadBool(const std::wstring& path,const wchar_t* section,const wchar_t* key
 bool preferenceWriteFails=false;
 BOOL WritePrivateProfileStringW(const wchar_t*,const wchar_t* key,const wchar_t* value,const wchar_t*){
     if(preferenceWriteFails)return FALSE;
-    if(key)preferenceIni[key]=value;
+    if (!key) return FALSE; // Successful cache flush has a zero result on Windows.
+    preferenceIni[key]=value;
     return TRUE;
 }
 #include "../MCST.Watchdog/TradingPerformancePreferences.inl"
@@ -138,6 +139,11 @@ int main(){
  check(!chartView.fullReportVisible&&GetDlgItem(&window,kMonthlyTable)->visible&&!GetDlgItem(&window,5)->visible&&!GetDlgItem(&window,kMonthlyReturn)->visible,"Explicit return did not restore the table");
  check(chartView.selectedMonth==selectedBeforeReport&&chartView.series==seriesBeforeReport&&chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport,"Return changed month, series, rows or sorting");
  check(GetDlgItem(&window,kMonthlyFull)->text==L"Show diagnostic report"&&GetFocus()==GetDlgItem(&window,kMonthlyTable),"Return did not restore table focus/button text");
+ const auto printDocument=BuildClosedPrintDocument();
+ check(printDocument.find(L"<h1>Closed Trades</h1>")!=std::wstring::npos&&printDocument.find(L"Selected month total:")!=std::wstring::npos,"Closed print report is incomplete");
+ const int beforePrint=mockShellOpenCount;
+ command(kMonthlyPrint,BN_CLICKED);
+ check(mockShellOpenCount==beforePrint+1&&chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport,"Closed print changed selection/order or did not open preview");
  for(int repeat=0;repeat<3;++repeat){command(kMonthlyFull,BN_CLICKED);command(kMonthlyReturn,BN_CLICKED);}
  check(chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport&&!chartView.fullReportVisible,"Repeated report/table switches lost table state");
  command(kMonthlyFull,BN_CLICKED);

@@ -14,9 +14,14 @@
 #include <fstream>
 #include <tuple>
 #include <commdlg.h>
+#include <shellapi.h>
+#include "../MCST.Shared/PerformancePrintPolicy.h"
 #include <commctrl.h>
 #include <array>
+#include <chrono>
+#include <locale>
 #include "../MCST.Shared/OpenPerformancePolicy.h"
+#include "../MCST.Shared/StrategyStopLogPolicy.h"
 #include "../MCST.Shared/TradingPerformancePolicy.h"
 #include "../MCST.Shared/MonthlyChartPolicy.h"
 #include "../MCST.Shared/EntryValuePolicy.h"
@@ -56,9 +61,12 @@ std::wstring raw(const std::vector<std::wstring>& r){std::wstring s;for(auto& c:
 std::wstring now(){SYSTEMTIME t{};GetLocalTime(&t);wchar_t b[32];swprintf_s(b,L"%04d-%02d-%02d %02d:%02d:%02d",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);return b;}
 HWND window=nullptr;
 std::wstring text(HWND h,int id){wchar_t b[256]{};GetDlgItemTextW(h,id,b,256);return b;}
+void PrintClosedReport(HWND owner);
+void PrintOpenReport(HWND owner);
 #include "MonthlyChart.inl"
 #include "MonthlyPanel.inl"
 #include "OpenPerformance.inl"
+#include "PerformancePrinting.inl"
 
 void report(HWND h){
  std::lock_guard<std::mutex> l(guard);std::wostringstream o;
@@ -134,6 +142,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_COMMAND) {
         const auto id = LOWORD(w), notice = HIWORD(w);
+        if (id == kMonthlyPrint && notice == BN_CLICKED) { PrintClosedReport(h); return 0; }
         if (id == 4 && notice == BN_CLICKED) { report(h); return 0; }
         if (id == 7 && notice == BN_CLICKED) { saveReport(h); return 0; }
         if (id == kMonthlyShowAll && notice == BN_CLICKED) {
@@ -364,12 +373,14 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
     } else if (IsWindowVisible(openWindow)) {
         SaveOpenView();
         if (termsWindow) DestroyWindow(termsWindow);
+        if (logSettingsWindow) DestroyWindow(logSettingsWindow);
         if (GetFocus() == openWindow || IsChild(openWindow, GetFocus())) SetFocus(owner);
     }
     if (IsWindowVisible(openWindow) != static_cast<BOOL>(visible)) ShowWindow(openWindow, visible ? SW_SHOW : SW_HIDE);
 }
 bool HandleOpenPerformanceMessage(MSG* message)
 {
+    if (logSettingsWindow && (message->hwnd == logSettingsWindow || IsChild(logSettingsWindow, message->hwnd))) return IsDialogMessageW(logSettingsWindow, message) != FALSE;
     if (termsWindow && (message->hwnd == termsWindow || IsChild(termsWindow, message->hwnd))) return IsDialogMessageW(termsWindow, message) != FALSE;
     if (!openWindow || !IsWindowVisible(openWindow) || !(message->hwnd == openWindow || IsChild(openWindow, message->hwnd))) return false;
     return IsDialogMessageW(openWindow, message) != FALSE;

@@ -2,7 +2,7 @@
 constexpr int kMonthlyChart = 8, kMonthlyFull = 9, kMonthlySeries = 10;
 constexpr int kMonthlyPrevious = 11, kMonthlyNext = 12, kMonthlyNote = 13, kMonthlyTable = 14;
 constexpr int kMonthlyFromLabel = 20, kMonthlyToLabel = 21, kMonthlyAccountLabel = 22;
-constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowAll = 25, kMonthlyReturn = 26;
+constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowAll = 25, kMonthlyReturn = 26, kMonthlyPrint = 27;
 constexpr std::size_t kMonthlyPageSize=12;
 struct MonthlyChartView {
     mcst::MonthlyChartData data;
@@ -60,6 +60,10 @@ void ChartButtons(HWND h) {
     std::wstring note = chartView.dirty
         ? L"Filters changed. Press Refresh / Calculate. Chart and details still use the previous filters."
         : L"Reported P/L from stored History. * = partial result; grey = unavailable. Select a month to see its contributing events.";
+    if (!chartView.dirty) {
+        const auto today = now().substr(0, 10);
+        note = L"Current cards: " + today.substr(0, 7) + L"-01 to " + today + L"; chart/table: " + chartView.data.from + L" to " + chartView.data.to + L". " + note;
+    }
     if (monthlyPreferenceSaveFailed) note = L"Could not save your selection. Check write access to the Watchdog INI. " + note;
     SetDlgItemTextW(h, kMonthlyNote, note.c_str());
     SetDlgItemTextW(h, kMonthlyFull, chartView.fullReportVisible ? L"Return to trade table" : L"Show diagnostic report");

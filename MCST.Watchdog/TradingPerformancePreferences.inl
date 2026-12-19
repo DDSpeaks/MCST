@@ -36,14 +36,16 @@ bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& pref
     bool ok = true;
     for (const auto& value : values)
         ok = WritePrivateProfileStringW(L"TradingPerformance", value.first, value.second.c_str(), path.c_str()) && ok;
-    return WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str()) && ok;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
 }
 
 bool SaveTradingPerformanceShowAllRows(bool showAllRows)
 {
     const auto path = GetConfigPath();
     const bool ok = WritePrivateProfileStringW(L"TradingPerformance", L"show_all_rows", showAllRows ? L"true" : L"false", path.c_str()) != FALSE;
-    return WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str()) && ok;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
 }
 
 OpenPerformancePreferences LoadOpenPerformancePreferences()
@@ -71,7 +73,8 @@ bool SaveOpenPerformancePreferences(const OpenPerformancePreferences& preference
         {L"to", preferences.to}, {L"period", std::to_wstring(preferences.period)}};
     for (const auto& field : fields) if (field.second.size() > 255 || field.second.find_first_of(L"\r\n") != std::wstring::npos) return false;
     for (const auto& field : fields) ok = WritePrivateProfileStringW(L"OpenPerformance", field.first, field.second.c_str(), path.c_str()) && ok;
-    return WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str()) && ok;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
 }
 std::wstring PerformanceInstrumentKey(const std::wstring& profile, const std::wstring& account, const std::wstring& instrument)
 {
@@ -103,6 +106,35 @@ bool SavePerformanceInstrumentTerms(const std::wstring& profile, const std::wstr
     const auto key = PerformanceInstrumentKey(profile, account, instrument);
     const auto value = currency + L"|" + pointValue;
     const auto path = GetConfigPath();
-    return WritePrivateProfileStringW(L"OpenPerformance.Instruments", key.c_str(), value.c_str(), path.c_str()) &&
-        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    const bool ok = WritePrivateProfileStringW(L"OpenPerformance.Instruments", key.c_str(), value.c_str(), path.c_str()) != FALSE;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
+}
+
+StrategyStopLogSettings LoadStrategyStopLogSettings()
+{
+    const auto path = GetConfigPath();
+    StrategyStopLogSettings result;
+    result.enabled = ReadBool(path, L"StrategyStopLogs", L"enabled", false);
+    result.folder = ReadString(path, L"StrategyStopLogs", L"folder", result.folder.c_str());
+    result.profile = ReadString(path, L"StrategyStopLogs", L"profile", L"");
+    result.broker = ReadString(path, L"StrategyStopLogs", L"broker", L"");
+    result.confirmedTradeIds = ReadString(path, L"StrategyStopLogs", L"confirmed_trade_ids", L"");
+    const auto age = ReadString(path, L"StrategyStopLogs", L"maximum_age_hours", L"168");
+    try { result.maximumAgeHours = std::stoi(age); } catch (...) { result.maximumAgeHours = 168; }
+    result.maximumAgeHours = (std::max)(1, (std::min)(720, result.maximumAgeHours));
+    return result;
+}
+bool SaveStrategyStopLogSettings(const StrategyStopLogSettings& settings)
+{
+    if (settings.enabled && (settings.folder.empty() || settings.profile.empty())) return false;
+    const std::pair<const wchar_t*, std::wstring> values[] = {{L"enabled", settings.enabled ? L"true" : L"false"},
+        {L"folder", settings.folder}, {L"profile", settings.profile}, {L"broker", settings.broker},
+        {L"maximum_age_hours", std::to_wstring(settings.maximumAgeHours)}, {L"confirmed_trade_ids", settings.confirmedTradeIds}};
+    const auto path = GetConfigPath();
+    bool ok = settings.maximumAgeHours >= 1 && settings.maximumAgeHours <= 720;
+    for (const auto& value : values) if (value.second.size() > 1024 || value.second.find_first_of(L"\r\n") != std::wstring::npos) return false;
+    for (const auto& value : values) ok = WritePrivateProfileStringW(L"StrategyStopLogs", value.first, value.second.c_str(), path.c_str()) && ok;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
 }
