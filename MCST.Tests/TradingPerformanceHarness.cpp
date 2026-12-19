@@ -256,8 +256,13 @@ int main(){
  check(embedded->parent==&window&&embedded->visible&&embedded->x==28&&embedded->y==492,"Performance view is not an embedded child");
  SetTradingPerformanceVisible(&window,false,embeddedBounds);
  check(!embedded->visible,"Leaving tab did not hide child panel");
+ monthlyScroll=120;monthlyWheelRemainder=60;
  SetTradingPerformanceVisible(&window,true,embeddedBounds);
  check(GetDlgItem(&window,0)==embedded&&embedded->visible,"Returning to tab recreated the panel");
+ check(monthlyScroll==0&&monthlyWheelRemainder==0,"Reopened Closed Trades did not start at the top");
+ proc(embedded,kMonthlyFitRowsMessage,0,0);
+ check(monthlyScroll==0,"Deferred all-row fitting moved the report away from its header");
+ check((mockReportRedrawFlags&RDW_ALLCHILDREN)!=0,"Report relayout did not repaint its children");
  mockLoadLibrary=false;CollectTradingPerformance(snapshot,L"DMY");check(status.find(L"SQLite unavailable")!=std::wstring::npos,"SQLite failure hidden");
  std::filesystem::remove_all(GetApplicationDirectory());
  std::cout<<"Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).\n";

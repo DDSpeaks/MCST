@@ -271,3 +271,8 @@ constexpr int HS_BDIAGONAL=3, FW_BOLD=700;
 constexpr DWORD WS_OVERLAPPED=0, WS_CAPTION=0x00c00000, WS_SYSMENU=0x00080000;
 inline HBRUSH CreateHatchBrush(int,COLORREF color){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(color));}
 
+
+constexpr DWORD WS_CLIPSIBLINGS = 0x04000000;
+constexpr UINT RDW_INVALIDATE = 1, RDW_ERASE = 4, RDW_ALLCHILDREN = 128;
+inline UINT mockReportRedrawFlags = 0;
+inline BOOL RedrawWindow(HWND, const RECT*, void*, UINT flags) { mockReportRedrawFlags = flags; return TRUE; }

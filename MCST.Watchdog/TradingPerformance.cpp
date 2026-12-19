@@ -329,6 +329,13 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         if (!window) MessageBoxW(owner, L"Could not create the performance panel.", L"Closed Trades", MB_OK | MB_ICONERROR);
     }
     if (!window) return;
+    const bool becomingVisible = visible && !IsWindowVisible(window);
+    if (becomingVisible)
+    {
+        monthlyScroll = 0;
+        monthlyWheelRemainder = 0;
+        LayoutMonthlyPerformance(window);
+    }
     if (visible) {
         RECT current{}; GetWindowRect(window, &current);
         MapWindowPoints(nullptr, owner, reinterpret_cast<POINT*>(&current), 2);
@@ -340,7 +347,6 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         SaveMonthlyPreferences(window);
         if (GetFocus() == window || IsChild(window, GetFocus())) SetFocus(owner);
     }
-    const bool becomingVisible = visible && !IsWindowVisible(window);
     if (IsWindowVisible(window) != static_cast<BOOL>(visible)) ShowWindow(window, visible ? SW_SHOW : SW_HIDE);
     if (becomingVisible) QueueMonthlyRowsFit(window);
 }
@@ -388,6 +394,13 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
         if (!openWindow) MessageBoxW(owner, L"Could not create Open Positions.", L"Open Positions", MB_OK | MB_ICONERROR);
     }
     if (!openWindow) return;
+    const bool becomingVisible = visible && !IsWindowVisible(openWindow);
+    if (becomingVisible)
+    {
+        openScroll = 0;
+        openWheel = 0;
+        LayoutOpenPanel(openWindow);
+    }
     if (visible) {
         MoveWindow(openWindow, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, TRUE);
         if (!IsWindowVisible(openWindow)) RefreshOpenView(openWindow, true);

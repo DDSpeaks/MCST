@@ -31,6 +31,18 @@ int main()
     check(openTableRows[0][1] == L"Long" && openTableRows[0][5] == L"+100.00", "Position side or stop table incorrect");
     OpenPerformanceProc(&panel, WM_MOUSEWHEEL, static_cast<WPARAM>(static_cast<std::uint16_t>(-120)) << 16, 0);
     check(openScroll > 0, "Open report wheel did not scroll");
+    MockWindow owner;
+    const RECT reportBounds{0, 0, 920, 640};
+    SetOpenPerformanceVisible(&owner, false, reportBounds);
+    openWheel = 60;
+    SetOpenPerformanceVisible(&owner, true, reportBounds);
+    check(openScroll == 0 && openWheel == 0, "Reopened Open Positions did not start at the top");
+    ScrollOpenPanel(&panel, 120);
+    const int activeOffset = openScroll;
+    SetOpenPerformanceVisible(&owner, true, reportBounds);
+    check(openScroll == activeOffset, "Normal active-panel relayout reset the user's scroll position");
+    check((mockReportRedrawFlags & RDW_ALLCHILDREN) != 0, "Open relayout did not repaint its children");
+
     SetDlgItemTextW(&panel, kOpenFrom, L"2026-11-01"); SetDlgItemTextW(&panel, kOpenTo, L"2026-11-30");
     openPreferences.period = 2; openHistoryDirty = false; SaveOpenView();
     const auto restored = LoadOpenPerformancePreferences();

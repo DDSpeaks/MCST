@@ -141,7 +141,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
     if (!selectionPresent || openSelection.currency.empty()) {
         openView.current = {}; openView.stop = {};
-        openStatus += L" | Selected account/currency unavailable. Choose a fresh scope; saved filters are retained.";
+        openStatus += L" | Currency unresolved: click P/L currency... and verify USD, then select the current account/series.";
     }
     openToday = {}; openMonth = {}; openSamples.clear();
     try {
@@ -190,7 +190,7 @@ void LayoutOpenPanel(HWND h)
     GetClientRect(h, &client);
     const int width = MulDiv(static_cast<int>(client.right), 96, dpi);
     const auto move = [&](int id, int x, int y, int w, int height) {
-        MoveWindow(GetDlgItem(h, id), px(x), px(y) - openScroll, px((std::max)(1, w)), px(height), TRUE);
+        MoveWindow(GetDlgItem(h, id), px(x), px(y) - openScroll, px((std::max)(1, w)), px(height), FALSE);
     };
     move(kOpenCurrency, width - 352, 12, 144, 28);
     move(kOpenPrint, width - 196, 12, 180, 28);
@@ -204,7 +204,7 @@ void LayoutOpenPanel(HWND h)
     move(kOpenFrom, 196, 966, 124, 26); move(kOpenTo, 330, 966, 124, 26);
     EnableWindow(GetDlgItem(h, kOpenFrom), openPreferences.period == 2);
     EnableWindow(GetDlgItem(h, kOpenTo), openPreferences.period == 2);
-    InvalidateRect(h, nullptr, FALSE);
+    RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 void OpenText(HDC dc, std::wstring value, RECT bounds, HFONT font, COLORREF color, UINT flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
 {
@@ -384,7 +384,7 @@ LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM 
         auto settings = LoadStrategyStopLogSettings();
         if (settings.profile.empty()) settings.profile = openSelection.profile;
         const auto add = [&](const wchar_t* type, const std::wstring& value, DWORD style, int id, int x, int y, int width, int height) {
-            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, x, y, width, height,
                 h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
         };
@@ -445,7 +445,7 @@ LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
     if (message == WM_CREATE)
     {
         const auto add = [&](const wchar_t* type, const std::wstring& value, DWORD style, int id, int x, int y, int width, int height) {
-            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, x, y, width, height,
                 h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
         };
@@ -499,7 +499,7 @@ LRESULT CALLBACK PerformanceTermsProc(HWND h, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_CREATE) {
         const auto add = [&](const wchar_t* type, const std::wstring& value, DWORD style, int id, int x, int y, int width, int height) {
-            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, x, y, width, height,
                 h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
         };
@@ -571,7 +571,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         const auto today = now().substr(0, 10);
         if (openPreferences.from.empty()) { openPreferences.from = today.substr(0, 7) + L"-01"; openPreferences.to = today; }
         const auto add = [&](const wchar_t* type, const wchar_t* caption, DWORD style, int id) {
-            HWND child = CreateWindowExW(0, type, caption, WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10,
+            HWND child = CreateWindowExW(0, type, caption, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 10, 10,
                 h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
             return child;

@@ -1,0 +1,4 @@
+Source/package checks passed (228 checks). Windows build/live validation still required.
+Total checks including staged validation: 231
+
+New UIA path: source review only; no MSVC or live validation.

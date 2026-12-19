@@ -61,7 +61,7 @@ void LayoutMonthlyPerformance(HWND h) {
     GetClientRect(h, &client);
     const int width = MulDiv(static_cast<int>(client.right), 96, dpi);
     const auto move = [&](int id, int x, int y, int w, int height) {
-        MoveWindow(GetDlgItem(h, id), px(x), px(y) - monthlyScroll, px((std::max)(1, w)), px(height), TRUE);
+        MoveWindow(GetDlgItem(h, id), px(x), px(y) - monthlyScroll, px((std::max)(1, w)), px(height), FALSE);
     };
     move(kMonthlyPrint, width - 196, 12, 180, 28);
     move(kMonthlyFromLabel, 16, 62, 128, 22); move(1, 16, 86, 124, 28);
@@ -86,14 +86,16 @@ void LayoutMonthlyPerformance(HWND h) {
     move(kMonthlyShowAll, width - 212, detailTop - 2, 196, 26);
     move(kMonthlyReturn, width - 212, detailTop - 2, 196, 26);
     const int tableHeight = (std::max)(1, monthlyContentHeight - px(tableTop + 62));
-    MoveWindow(GetDlgItem(h, kMonthlyTable), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
-    MoveWindow(GetDlgItem(h, 5), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, TRUE);
+    MoveWindow(GetDlgItem(h, kMonthlyTable), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, FALSE);
+    MoveWindow(GetDlgItem(h, 5), px(16), px(tableTop) - monthlyScroll, px(width - 32), tableHeight, FALSE);
     monthlyTotalRect = {px(16), monthlyContentHeight - px(52) - monthlyScroll, px(width - 16), monthlyContentHeight - px(24) - monthlyScroll};
     // Reserve room for the list's own scrollbar; never clip the result column.
     const int tableWidth = px(width - 52);
     const int fractions[] = {26, 18, 11, 10, 19, 16};
     for (int i = 0; i < 6; ++i) ListView_SetColumnWidth(GetDlgItem(h, kMonthlyTable), i, tableWidth * fractions[i] / 100);
-    InvalidateRect(h, nullptr, FALSE);
+    // Repaint after every child has reached its final position. This prevents
+    // chart/list pixels copied during a move from surviving in a sibling.
+    RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 void ScrollMonthlyPanel(HWND h, int requested) {
     RECT r{}; GetClientRect(h, &r);
@@ -131,11 +133,10 @@ void FitMonthlyRows(HWND h) {
             }
         }
     }
-    // Resizing the main window lays out the embedded panel synchronously. Measure again
-    // and reveal the table; on small screens the report remains vertically scrollable.
+    // Re-measure after resizing without moving the reader away from the report header.
     LayoutMonthlyPerformance(h);
     ListView_EnsureVisible(GetDlgItem(h, kMonthlyTable), 0, FALSE);
-    ScrollMonthlyPanel(h, (std::max)(0, monthlyTableDocumentTop - MonthlyScale(h, 8)));
+
 }
 void PaintMonthlyPanel(HWND h, HDC dc) {
     RECT client{}; GetClientRect(h, &client);
@@ -234,7 +235,7 @@ void InitializeMonthlyPanel(HWND h) {
     monthlyBodyFont = font(10, FW_NORMAL); monthlyHeadingFont = font(11, FW_SEMIBOLD); monthlyNumberFont = font(17, FW_SEMIBOLD);
     monthlyReportFont = font(10, FW_NORMAL, L"Consolas");
     const auto add = [&](const wchar_t* cls, const wchar_t* title, DWORD style, int id) {
-        HWND control = CreateWindowW(cls, title, WS_CHILD | WS_VISIBLE | style, 0, 0, 1, 1, h,
+        HWND control = CreateWindowW(cls, title, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 1, 1, h,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(monthlyBodyFont), FALSE);
         return control;
