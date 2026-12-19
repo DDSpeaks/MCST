@@ -1,4 +1,4 @@
-#define NOMINMAX
+﻿#define NOMINMAX
 #include "TradingPerformance.h"
 #include "AppConfig.h"
 #include "TrackerDateParser.h"
@@ -28,6 +28,7 @@
 #include "../MCST.Shared/MonthlyRowsLayoutPolicy.h"
 namespace {
 std::mutex guard;
+HBRUSH monthlyLabelBackground = nullptr;
 std::wstring status=L"Waiting for first fresh Tracker snapshot";
 struct sqlite3; struct sqlite3_stmt;
 struct DB {
@@ -236,20 +237,40 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetBkMode(dc, OPAQUE);
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
         }
-        SetTextColor(dc, RGB(77, 91, 109)); SetBkMode(dc, TRANSPARENT);
+        const HWND control = reinterpret_cast<HWND>(l);
+        const bool summaryLabel = control == GetDlgItem(h, kMonthlyFromLabel)
+            || control == GetDlgItem(h, kMonthlyToLabel)
+            || control == GetDlgItem(h, kMonthlyProfileLabel)
+            || control == GetDlgItem(h, kMonthlyAccountLabel)
+            || control == GetDlgItem(h, kMonthlySeriesLabel)
+            || control == GetDlgItem(h, kMonthlyNote);
+        SetTextColor(dc, RGB(77, 91, 109));
+        SetBkMode(dc, TRANSPARENT);
+        if (summaryLabel)
+        {
+            if (!monthlyLabelBackground) monthlyLabelBackground = CreateSolidBrush(RGB(225, 229, 235));
+            SetBkColor(dc, RGB(225, 229, 235));
+            return reinterpret_cast<LRESULT>(monthlyLabelBackground);
+        }
         return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
     }
     if (m == WM_DESTROY) {
         KillTimer(h, kMonthlyPreferencesTimer);
         monthlyRowsFitQueued = false;
+        if (monthlyLabelBackground)
+        {
+            DeleteObject(monthlyLabelBackground);
+            monthlyLabelBackground = nullptr;
+        }
         chartView = MonthlyChartView{}; DestroyMonthlyPanel(); window = nullptr; return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }
 
 }
-void CollectTradingPerformance(const TrackerStatusSnapshot& s,const std::wstring& configured) noexcept {
+void CollectTradingPerformance(const TrackerStatusSnapshot& original,const std::wstring& configured) noexcept {
  try{
+  const auto s = ReportCurrencySnapshot(original);
   std::lock_guard<std::mutex> l(guard);
   if(!s.accounts.ok&&!s.positionHistory.ok){status=L"Accounts unavailable: "+s.accounts.diagnostic+L" | Position History unavailable: "+s.positionHistory.diagnostic+L". Run Test Tracker and confirm all four pages to enable History. Existing stored records remain available.";return;}
   DB db;const auto stamp=now();db.sql("BEGIN IMMEDIATE");std::size_t skipped=0,accounts=0,history=0;
@@ -373,6 +394,7 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
     } else if (IsWindowVisible(openWindow)) {
         SaveOpenView();
         if (termsWindow) DestroyWindow(termsWindow);
+        if (reportCurrencyWindow) DestroyWindow(reportCurrencyWindow);
         if (logSettingsWindow) DestroyWindow(logSettingsWindow);
         if (GetFocus() == openWindow || IsChild(openWindow, GetFocus())) SetFocus(owner);
     }
@@ -380,6 +402,7 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
 }
 bool HandleOpenPerformanceMessage(MSG* message)
 {
+    if (reportCurrencyWindow && (message->hwnd == reportCurrencyWindow || IsChild(reportCurrencyWindow, message->hwnd))) return IsDialogMessageW(reportCurrencyWindow, message) != FALSE;
     if (logSettingsWindow && (message->hwnd == logSettingsWindow || IsChild(logSettingsWindow, message->hwnd))) return IsDialogMessageW(logSettingsWindow, message) != FALSE;
     if (termsWindow && (message->hwnd == termsWindow || IsChild(termsWindow, message->hwnd))) return IsDialogMessageW(termsWindow, message) != FALSE;
     if (!openWindow || !IsWindowVisible(openWindow) || !(message->hwnd == openWindow || IsChild(openWindow, message->hwnd))) return false;

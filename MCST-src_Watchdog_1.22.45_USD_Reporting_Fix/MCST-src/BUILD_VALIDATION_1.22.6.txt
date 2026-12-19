@@ -1,0 +1,32 @@
+MCST 1.22.6 quiet startup / informational no-window process validation
+Date: 2026-11-13
+
+PASSED: 218 source/package checks, including project-reference GUID structure,
+confirmed-compatibility-only learning visibility and no-window health policy wiring.
+PASSED: portable C++17 tests, GCC -Wall -Wextra -Werror -pedantic -pthread.
+PASSED: the same tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+LeakSanitizer disabled because unsupported in this traced environment.
+
+New/updated tests verify:
+- learning stays hidden for empty, Waiting, Checking, UNKNOWN, Read unavailable,
+  Verified, Auto-adapted, Limited and Disabled compatibility values;
+- explicit Update required shows the button;
+- no-window observations remain Healthy at each sample and after 100 repetitions;
+- a stale unresponsive count cannot warn for a missing or recovered window;
+- real unresponsive windows retain the three-sample Critical threshold;
+- independent histories, PID grouping, counts, resource budgets and controlled
+  learning acceptance regressions remain covered.
+
+PASSED byte comparison to 1.22.5: AutoTradingReader.cpp, CompatibilityManager.cpp,
+ControlledLearning.h, LearningResourceBudget.h, queue readers, Bridge C/C++/header/
+resource implementations and all vcxproj files are unchanged.
+No process is removed from discovery, monitoring or PID/report classification.
+Only missing-window-caused severity is removed; other real health checks remain.
+The learning button now reads only compatibility value, not initial AT UNKNOWN.
+
+NOT RUN: Visual Studio 2022 Release/ReleaseDeveloper x64 rebuild.
+NOT RUN: Windows MCST-LogicTests.exe or PowerShell release validation.
+NOT RUN: native startup rendering, real four-window/five-process monitoring,
+email behavior or actual unsupported-build guided learning.
+Windows acceptance: Docs/UPGRADE_1.22.6.md.
+This records source and portable validation, not an MSVC build.

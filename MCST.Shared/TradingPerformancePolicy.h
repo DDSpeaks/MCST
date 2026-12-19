@@ -54,6 +54,22 @@ inline bool ParseReportedMoney(std::wstring text,std::wstring& currency,std::int
     if(amount>(maximum-minor)/100)return false;
     cents=static_cast<std::int64_t>(amount*100+minor);if(negative)cents=-cents;return true;
 }
+// A bare dollar sign is accepted only with an explicitly verified USD reporting currency.
+inline std::wstring ResolveReportedDollar(std::wstring text, const std::wstring& verifiedCurrency)
+{
+    if (verifiedCurrency != L"USD" || text.find(L'$') == std::wstring::npos
+        || text.find(L'$', text.find(L'$') + 1) != std::wstring::npos) return text;
+    std::wstring candidate = text;
+    for (auto& ch : candidate) if (ch == L'$') ch = L' ';
+    const auto first = candidate.find_first_not_of(L" \t\u00A0\u202F");
+    const auto last = candidate.find_last_not_of(L" \t\u00A0\u202F");
+    if (first != std::wstring::npos && candidate[first] == L'(' && candidate[last] == L')')
+        candidate.insert(last, L" USD");
+    else candidate += L" USD";
+    std::wstring currency;
+    std::int64_t amount = 0;
+    return ParseReportedMoney(candidate, currency, amount) && currency == L"USD" ? candidate : text;
+}
 inline bool AddReportedMoney(std::int64_t& total,std::int64_t value) {
     if((value>0&&total>(std::numeric_limits<std::int64_t>::max)()-value)||(value<0&&total<(std::numeric_limits<std::int64_t>::min)()-value))return false;
     total+=value;return true;

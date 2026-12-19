@@ -3,6 +3,19 @@ TrackerStatusSnapshot openLatest;
 TrackerBridgeSection openLatestOrders;
 std::wstring openCaptured, openCollectionError;
 using OpenSeries = mcst::PerformanceSeries;
+TrackerStatusSnapshot ReportCurrencySnapshot(TrackerStatusSnapshot snapshot)
+{
+    for (auto& row : snapshot.openPositions.rows)
+        if (row.size() >= 8) row[6] = mcst::ResolveReportedDollar(row[6], LoadPerformanceReportCurrency(row[0], row[1]));
+    for (auto& row : snapshot.accounts.rows)
+        if (row.size() >= 4)
+            for (std::size_t column = 2; column < (std::min)(row.size(), std::size_t{5}); ++column)
+                row[column] = mcst::ResolveReportedDollar(row[column], LoadPerformanceReportCurrency(row[0], row[1]));
+    for (auto& row : snapshot.positionHistory.rows)
+        if (row.size() >= 9) row[8] = mcst::ResolveReportedDollar(row[8], LoadPerformanceReportCurrency(row[1], row[2]));
+    return snapshot;
+}
+
 #include "StrategyStopLogs.inl"
 mcst::InstrumentTermsMap OpenTerms(const TrackerStatusSnapshot& snapshot)
 {
@@ -16,8 +29,9 @@ mcst::InstrumentTermsMap OpenTerms(const TrackerStatusSnapshot& snapshot)
     }
     return result;
 }
-std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& snapshot)
+std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
 {
+    const auto snapshot = ReportCurrencySnapshot(original);
     std::set<OpenSeries> found;
     for (const auto& row : snapshot.openPositions.rows) {
         if (row.size() < 8) continue;
@@ -65,7 +79,7 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
     }
 }
 constexpr int kOpenSeries = 301, kOpenPeriod = 302, kOpenFrom = 303, kOpenTo = 304, kOpenRefresh = 305;
-constexpr int kOpenPrevious = 306, kOpenNext = 307, kOpenTable = 308, kOpenTerms = 309, kOpenLogSettings = 310, kOpenPrint = 311;
+constexpr int kOpenPrevious = 306, kOpenNext = 307, kOpenTable = 308, kOpenTerms = 309, kOpenLogSettings = 310, kOpenPrint = 311, kOpenCurrency = 312;
 constexpr UINT_PTR kOpenTimer = 2039;
 HWND openWindow = nullptr;
 HFONT openBody = nullptr, openHeading = nullptr, openNumber = nullptr;
@@ -178,6 +192,7 @@ void LayoutOpenPanel(HWND h)
     const auto move = [&](int id, int x, int y, int w, int height) {
         MoveWindow(GetDlgItem(h, id), px(x), px(y) - openScroll, px((std::max)(1, w)), px(height), TRUE);
     };
+    move(kOpenCurrency, width - 352, 12, 144, 28);
     move(kOpenPrint, width - 196, 12, 180, 28);
     move(kOpenSeries, 16, 56, width - 492, 260); move(kOpenRefresh, width - 464, 56, 92, 28);
     move(kOpenTerms, width - 360, 56, 204, 28); move(kOpenLogSettings, width - 144, 56, 128, 28);
@@ -423,6 +438,61 @@ void ShowStrategyLogSettings(HWND parent)
     if (logSettingsWindow) ShowWindow(logSettingsWindow, SW_SHOW);
 }
 
+HWND reportCurrencyWindow = nullptr;
+OpenSeries reportCurrencyScope;
+LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
+{
+    if (message == WM_CREATE)
+    {
+        const auto add = [&](const wchar_t* type, const std::wstring& value, DWORD style, int id, int x, int y, int width, int height) {
+            HWND child = CreateWindowExW(0, type, value.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, width, height,
+                h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+            SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
+        };
+        add(L"STATIC", reportCurrencyScope.profile + L" / " + reportCurrencyScope.account, 0, 0, 16, 12, 500, 28);
+        add(L"STATIC", L"Enter USD only after verifying that MultiCharts reports this account in USD. Blank disables dollar-symbol resolution. This does not convert currency or rewrite stored history.", 0, 0, 16, 48, 500, 80);
+        add(L"EDIT", LoadPerformanceReportCurrency(reportCurrencyScope.profile, reportCurrencyScope.account), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 1, 16, 138, 150, 28);
+        add(L"BUTTON", L"Save", WS_TABSTOP | BS_PUSHBUTTON, 2, 266, 182, 116, 30);
+        add(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 3, 396, 182, 116, 30);
+        return 0;
+    }
+    if (message == WM_COMMAND)
+    {
+        if (LOWORD(w) == 3) { DestroyWindow(h); return 0; }
+        if (LOWORD(w) == 2)
+        {
+            auto currency = text(h, 1);
+            for (auto& ch : currency) ch = static_cast<wchar_t>(towupper(ch));
+            if (!SavePerformanceReportCurrency(reportCurrencyScope.profile, reportCurrencyScope.account, currency))
+            {
+                MessageBoxW(h, L"Enter USD or leave blank. Check INI write access.", L"P/L reporting currency", MB_OK | MB_ICONERROR);
+                return 0;
+            }
+            openSelection = reportCurrencyScope;
+            openSelection.currency = currency;
+            RefreshOpenView(openWindow, true); SaveOpenView();
+            DestroyWindow(h); return 0;
+        }
+    }
+    if (message == WM_DESTROY) { reportCurrencyWindow = nullptr; return 0; }
+    return DefWindowProcW(h, message, w, l);
+}
+void ShowReportCurrency(HWND parent)
+{
+    if (reportCurrencyWindow) { SetForegroundWindow(reportCurrencyWindow); return; }
+    if (openSelection.profile.empty() || openSelection.account.empty()) return;
+    reportCurrencyScope = openSelection;
+    WNDCLASSW type{}; type.lpfnWndProc = ReportCurrencyProc; type.hInstance = GetModuleHandleW(nullptr);
+    type.lpszClassName = L"MCSTReportCurrency"; type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
+    RECT owner{}; GetWindowRect(GetAncestor(parent, GA_ROOT), &owner);
+    reportCurrencyWindow = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"Verify P/L reporting currency",
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, owner.left + 40, owner.top + 60, 552, 274,
+        GetAncestor(parent, GA_ROOT), nullptr, type.hInstance, nullptr);
+    if (reportCurrencyWindow) ShowWindow(reportCurrencyWindow, SW_SHOW);
+}
+
 HWND termsWindow = nullptr;
 mcst::InstrumentKey termsKey;
 LRESULT CALLBACK PerformanceTermsProc(HWND h, UINT message, WPARAM w, LPARAM l)
@@ -507,6 +577,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             return child;
         };
         add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kOpenSeries);
+        add(L"BUTTON", L"P/L currency...", WS_TABSTOP | BS_PUSHBUTTON, kOpenCurrency);
         add(L"BUTTON", L"Print / PDF...", WS_TABSTOP | BS_PUSHBUTTON, kOpenPrint);
         add(L"BUTTON", L"Refresh", WS_TABSTOP | BS_PUSHBUTTON, kOpenRefresh);
         add(L"BUTTON", L"Instrument details...", WS_TABSTOP | BS_PUSHBUTTON, kOpenTerms);
@@ -555,6 +626,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         }
         if (id == kOpenPrint && notification == BN_CLICKED) { PrintOpenReport(h); return 0; }
         if (id == kOpenLogSettings && notification == BN_CLICKED) { ShowStrategyLogSettings(h); return 0; }
+        if (id == kOpenCurrency && notification == BN_CLICKED) { ShowReportCurrency(h); return 0; }
         if (id == kOpenTerms && notification == BN_CLICKED) { ShowPerformanceTerms(h); return 0; }
         if ((id == kOpenPrevious || id == kOpenNext) && notification == BN_CLICKED) {
             if (id == kOpenPrevious && openPage) --openPage;
@@ -618,6 +690,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
     if (message == WM_DESTROY) {
         KillTimer(h, kOpenTimer);
         if (termsWindow) DestroyWindow(termsWindow);
+        if (reportCurrencyWindow) DestroyWindow(reportCurrencyWindow);
         if (logSettingsWindow) DestroyWindow(logSettingsWindow);
         for (HFONT font : {openBody, openHeading, openNumber}) if (font) DeleteObject(font);
         openBody = openHeading = openNumber = nullptr; openWindow = nullptr; return 0;

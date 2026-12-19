@@ -1,0 +1,105 @@
+// Reuse existing Win32/SQLite substitutes and execute the real new panel/collector paths.
+#define main RunClosedPerformanceHarness
+#include "TradingPerformanceHarness.cpp"
+#undef main
+int main()
+{
+    const auto check = [](bool ok, const char* message) { if (!ok) throw std::runtime_error(message); };
+    RunClosedPerformanceHarness();
+    mockLoadLibrary = true; preferenceIni.clear(); performanceSampleRows.clear(); historyRows.clear();
+    check(SavePerformanceInstrumentTerms(L"Broker", L"A1", L"ABC", L"USD", L"1"), "Instrument metadata save failed");
+    TrackerStatusSnapshot snapshot;
+    snapshot.openPositions.ok = snapshot.accounts.ok = true;
+    snapshot.accounts.rows = {{L"Broker", L"A1", L"10000.00 USD", L"10150.00 USD"}};
+    snapshot.openPositions.rows = {{L"Broker", L"A1", L"ABC", L"Long", L"10", L"100.00", L"150.00 USD", now()}};
+    TrackerBridgeSection orders; orders.ok = true;
+    orders.rows = {{L"Broker", L"A1", L"ABC", L"Sell", L"Stop", L"Working", L"10", L"110.00", L"ID", L""}};
+    historyRows = {{L"Broker", L"A1", now().substr(0,10), now(), L"XYZ", L"Flat", L"0", L"0", L"50.00 USD", L"1"}};
+    CollectOpenPerformance(snapshot, orders);
+    CollectOpenPerformance(snapshot, orders);
+    check(performanceSampleRows.size() == 1, "A second poll duplicated the same minute sample");
+    const auto& sample = performanceSampleRows.begin()->second;
+    check(sample[4] == L"150.00" && sample[5] == L"100.00" && sample[6] == L"50.00", "Collector stored incorrect scope values");
+    MockWindow panel; panel.visible = true; openWindow = &panel;
+    OpenPerformanceProc(&panel, WM_CREATE, 0, 0);
+    check(openView.current.Complete() && openView.stop.Complete(), "New panel did not use captured state");
+    check(GetDlgItem(&panel, kOpenTable)->virtualCount == 1, "Position detail rows missing");
+    check(openToday.cents == 5000 && openMonth.cents == 5000 && openSamples.size() == 1, "Panel totals/history missing");
+    mockDrawTexts.clear(); PaintOpenPanel(&panel, reinterpret_cast<HDC>(1));
+    const auto has = [&](const std::wstring& value) { return std::find(mockDrawTexts.begin(), mockDrawTexts.end(), value) != mockDrawTexts.end(); };
+    check(has(L"Open Positions") && has(L"+200.00 USD") && has(L"+100.00 USD"), "Header/combined/stop amounts not painted");
+    check(openTableRows[0][1] == L"Long" && openTableRows[0][5] == L"+100.00", "Position side or stop table incorrect");
+    OpenPerformanceProc(&panel, WM_MOUSEWHEEL, static_cast<WPARAM>(static_cast<std::uint16_t>(-120)) << 16, 0);
+    check(openScroll > 0, "Open report wheel did not scroll");
+    SetDlgItemTextW(&panel, kOpenFrom, L"2026-11-01"); SetDlgItemTextW(&panel, kOpenTo, L"2026-11-30");
+    openPreferences.period = 2; openHistoryDirty = false; SaveOpenView();
+    const auto restored = LoadOpenPerformancePreferences();
+    check(restored.profile == L"Broker" && restored.account == L"A1" && restored.currency == L"USD" && restored.period == 2 && restored.from == L"2026-11-01", "Restart lost open-panel scope/range");
+    orders.ok = false; CollectOpenPerformance(snapshot, orders);
+    RefreshOpenView(&panel, false);
+    check(!openView.stop.Available() && openView.current.Available(), "Missing Orders hid current P/L or invented stop P/L");
+    snapshot.openPositions.ok = false; CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, false);
+    check(!openView.current.Available(), "Failed fresh position read retained a live result");
+    preferenceWriteFails = true; SaveOpenView(); check(openSaveFailed, "Preference failure hidden"); preferenceWriteFails = false;
+    // Execute file I/O and V5 fallback through the real collector and UI refresh.
+    const auto folder = std::filesystem::path(GetApplicationDirectory()) / L"live-logs";
+    std::filesystem::create_directories(folder);
+    const auto logFile = folder / L"_LIVE_TradesAndStops_ABC_1hr.csv";
+    const auto stamp = now();
+    const std::string narrowStamp(stamp.begin(), stamp.end());
+    std::ofstream(logFile) << "SchemaVersion;RunID;TradeID;TradeOrigin;Action;LogWriteDateTime;Symbol;EntryDateTime;ObservedQty;EntryPrice;SL;BrokerName;AccountNumber;PriceAndProfitCurrency;Direction\n"
+        << "5;RUN;TRADE;LIVE;POSITION_OPEN;" << narrowStamp << ";1hr-ABC;" << narrowStamp << ";10;100,00000000;;Broker;A1;USD;Long\n"
+        << "5;RUN;TRADE;LIVE;STOP_CHANGED;" << narrowStamp << ";1hr-ABC;;10;100,00000000;110,00;Broker;A1;USD;Long\n";
+    StrategyStopLogSettings logSettings; logSettings.enabled = true; logSettings.folder = folder.wstring(); logSettings.profile = L"Broker";
+    check(SaveStrategyStopLogSettings(logSettings), "Log settings failed to save");
+    snapshot.openPositions.ok = true; orders.ok = false;
+    CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, true);
+    check(openView.positions.size() == 1 && openView.positions[0].logStop && openView.positions[0].stopPriceText == L"110,00 USD", "Real V5 file did not reach Stop price column");
+    check(openView.stop.Complete() && openView.stop.cents == 10000, "Log-derived stop estimate did not enter same-currency aggregate");
+    const auto printedOpen=BuildOpenPrintDocument();
+    check(printedOpen.find(L"<h1>Open Positions</h1>")!=std::wstring::npos&&printedOpen.find(L"110,00 USD")!=std::wstring::npos&&printedOpen.find(L"MLRS log")!=std::wstring::npos,"Open print lost source/price data");
+    const auto originalPositions=openView.positions.size();
+    for(int i=0;i<14;++i){auto row=openView.positions.front();row.instrument=L"PRINT-"+std::to_wstring(i);openView.positions.push_back(row);openTableRows.push_back(openTableRows.front());}
+    const auto manyPositions=BuildOpenPrintDocument();
+    check(manyPositions.find(L"PRINT-13")!=std::wstring::npos,"Off-page position was omitted from printing");
+    openView.positions.resize(originalPositions);openTableRows.resize(originalPositions);
+    const int beforePrint=mockShellOpenCount;
+    OpenPerformanceProc(&panel,WM_COMMAND,kOpenPrint|(static_cast<WPARAM>(BN_CLICKED)<<16),0);
+    check(mockShellOpenCount==beforePrint+1,"Open print did not open its independent preview");
+    const auto savedLogSettings = LoadStrategyStopLogSettings();
+    check(savedLogSettings.enabled && savedLogSettings.folder == folder.wstring(), "Log settings did not survive reload");
+    std::ofstream(logFile, std::ios::app) << "partial";
+    CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, false);
+    check(!openView.stop.Available() && !openView.positions[0].logStop, "Incomplete newest write reused an old stop");
+    // Reproduce the reported USD-symbol regression through the real collector/view paths.
+    TrackerStatusSnapshot dollarSnapshot;
+    dollarSnapshot.accounts.ok = dollarSnapshot.openPositions.ok = true;
+    dollarSnapshot.accounts.rows = {{L"DollarBroker", L"D1", L"$ 3 254,55", L"$ 4 807,91", L"$ 182,99"}};
+    dollarSnapshot.openPositions.rows = {{L"DollarBroker", L"D1", L"IONQ", L"Long", L"14", L"32,470", L"$ 54,40", now()}};
+    const auto unresolved = OpenSeriesList(dollarSnapshot);
+    check(unresolved.size() == 1 && unresolved[0].currency.empty(), "Dollar currency guessed without confirmation");
+    check(SavePerformanceReportCurrency(L"DollarBroker", L"D1", L"USD"), "Reporting currency save failed");
+    check(LoadPerformanceReportCurrency(L"DollarBroker", L"D1") == L"USD", "Reporting currency did not persist");
+    check(LoadPerformanceReportCurrency(L"DollarBroker", L"OTHER").empty(), "Reporting currency leaked to another account");
+    const auto choices = OpenSeriesList(dollarSnapshot);
+    check(choices.size() == 1 && choices[0].currency == L"USD", "Verified dollar scope unavailable");
+    const auto reported = ReportCurrencySnapshot(dollarSnapshot);
+    std::wstring parsedCurrency; std::int64_t parsedAmount = 0;
+    check(mcst::ParseReportedMoney(reported.accounts.rows[0][4], parsedCurrency, parsedAmount) && parsedAmount == 18299, "Localized account dollars failed");
+    check(dollarSnapshot.accounts.rows[0][4] == L"$ 182,99", "Raw input was rewritten");
+    check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"($ 12,50)", L"USD"), parsedCurrency, parsedAmount) && parsedAmount == -1250, "Negative dollar amount failed");
+    check(mcst::ResolveReportedDollar(L"$1$2", L"USD") == L"$1$2", "Malformed dollar amount accepted");
+    check(mcst::ResolveReportedDollar(L"EUR 12,50", L"USD") == L"EUR 12,50", "Explicit EUR relabeled");
+    check(mcst::ResolveReportedDollar(L"CAD $ 12,50", L"USD") == L"CAD $ 12,50", "Conflicting dollar currency accepted");
+    openLogSettings.enabled = false;
+    const auto dollarView = BuildOpenViewWithLogs(dollarSnapshot, {}, {}, choices[0]);
+    check(dollarView.current.Complete() && dollarView.current.cents == 5440, "Dollar position result unavailable");
+    openLatest = dollarSnapshot; openChoices.clear(); openSelection = choices[0];
+    RefreshOpenView(&panel, true);
+    check(openView.current.Complete() && openTableRows[0][4] == L"+54.40", "Dollar result missing from real panel");
+    check(!openView.stop.Available(), "Unverified stop was fabricated");
+    std::cout << "Verified USD symbol regression: localized amounts, account isolation, persistence, no relabeling and actual panel passed.\n";
+    OpenPerformanceProc(&panel, WM_DESTROY, 0, 0);
+    std::filesystem::remove_all(GetApplicationDirectory());
+    std::cout << "Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).\n";
+}

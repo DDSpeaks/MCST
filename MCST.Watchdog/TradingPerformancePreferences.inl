@@ -138,3 +138,18 @@ bool SaveStrategyStopLogSettings(const StrategyStopLogSettings& settings)
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     return ok;
 }
+
+std::wstring LoadPerformanceReportCurrency(const std::wstring& profile, const std::wstring& account)
+{
+    const auto key = PerformanceInstrumentKey(profile, account, L"");
+    return ReadString(GetConfigPath(), L"PerformanceReportCurrency", key.c_str(), L"");
+}
+bool SavePerformanceReportCurrency(const std::wstring& profile, const std::wstring& account, const std::wstring& currency)
+{
+    if (profile.empty() || account.empty() || (!currency.empty() && currency != L"USD")) return false;
+    const auto key = PerformanceInstrumentKey(profile, account, L"");
+    const auto path = GetConfigPath();
+    const bool ok = WritePrivateProfileStringW(L"PerformanceReportCurrency", key.c_str(), currency.c_str(), path.c_str()) != FALSE;
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
+    return ok;
+}

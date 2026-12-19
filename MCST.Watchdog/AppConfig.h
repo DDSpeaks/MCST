@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <windows.h>
 
@@ -138,3 +138,7 @@ struct StrategyStopLogSettings
 };
 StrategyStopLogSettings LoadStrategyStopLogSettings();
 bool SaveStrategyStopLogSettings(const StrategyStopLogSettings& settings);
+
+// Verified reporting currency used to resolve ambiguous dollar symbols, not an FX conversion.
+std::wstring LoadPerformanceReportCurrency(const std::wstring& profile, const std::wstring& account);
+bool SavePerformanceReportCurrency(const std::wstring& profile, const std::wstring& account, const std::wstring& currency);

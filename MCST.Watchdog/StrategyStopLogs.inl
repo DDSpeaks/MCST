@@ -71,7 +71,8 @@ mcst::StrategyStopRead ReadStrategyStopFiles(const TrackerStatusSnapshot& snapsh
 mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders,
     const mcst::InstrumentTermsMap& terms, const OpenSeries& series)
 {
-    auto view = mcst::BuildOpenPerformance(snapshot.openPositions.rows, snapshot.openPositions.ok, orders.rows, orders.ok, terms, series);
+    const auto reported = ReportCurrencySnapshot(snapshot);
+    auto view = mcst::BuildOpenPerformance(reported.openPositions.rows, snapshot.openPositions.ok, orders.rows, orders.ok, terms, series);
     if (snapshot.openPositions.ok && openLogSettings.enabled && mcst::StopIdentity(series.profile) == mcst::StopIdentity(openLogSettings.profile)) {
         std::int64_t minute = 0;
         if (mcst::PerformanceMinute(now(), minute))
