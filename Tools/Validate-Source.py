@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,38,0' in rc and 'PRODUCTVERSION 1,22,38,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,39,0' in rc and 'PRODUCTVERSION 1,22,39,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.38.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.39.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.38'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.38-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.39'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.39-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -322,3 +322,21 @@ print(f'Report tab window restoration checks: {checks}')
 require('CalculateHistoryTabsLayout' in main and 'DrawHistorySeparator(dc, layout.separator)' in main and 'historyLayout.content' in main, 'Tab groove and report bounds must use shared geometry')
 require('SignedMonthlyMoney(bucket.cents)' in chart and 'SetTextColor(dc, labelColor)' in chart, 'Bar labels must show signed, colored values')
 print(f'Tab groove and colored chart label checks: {checks}')
+
+# General performance tabs are independent of any particular strategy.
+open_policy = (root / "MCST.Shared/OpenPerformancePolicy.h").read_text(encoding="utf-8-sig")
+open_panel = (root / "MCST.Watchdog/OpenPerformance.inl").read_text(encoding="utf-8-sig")
+orders_access = (root / "MCST.Watchdog/OrdersAccessibility.h").read_text(encoding="utf-8-sig")
+require('L"Closed Trades"' in main and 'L"Open Positions"' in main, "Open performance integration invariant")
+require('SetOpenPerformanceVisible' in main and 'HandleOpenPerformanceMessage' in main, "Open performance integration invariant")
+require('CollectOpenPerformance(performanceSnapshot, performanceOrders)' in main, "Open performance integration invariant")
+require('ReadPerformanceOrders' in main and 'trackerCompatibilityProfile.find' in main, "Open performance integration invariant")
+require('Protocol' not in orders_access and 'GetCurrentPatternAs' in orders_access, "Open performance integration invariant")
+require('first != second' in orders_access and 'GetTickCount64() >= deadline' in orders_access, "Open performance integration invariant")
+require('rows > 2000' in orders_access and 'matches != 1' in orders_access, "Open performance integration invariant")
+require('current.Complete()' in open_panel and 'performance_samples' in open_panel, "Open performance integration invariant")
+require('position.quantity' in open_policy and 'pointValue' in open_policy and 'ocoGroups' in open_policy, "Open performance integration invariant")
+require('Price/P&L currency mismatch' in open_policy and 'Duplicate position key' in open_policy, "Open performance integration invariant")
+require('CreateHatchBrush' in open_panel and 'RGB(225, 229, 235)' in open_panel, "Open performance integration invariant")
+print("Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).")
+print(f"Final performance source/package checks: {checks}")

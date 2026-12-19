@@ -6,6 +6,7 @@ constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowA
 constexpr std::size_t kMonthlyPageSize=12;
 struct MonthlyChartView {
     mcst::MonthlyChartData data;
+    mcst::PerformanceRows currentHistory;
     std::vector<mcst::MonthlyChartBucket> buckets;
     mcst::MonthlyChartLayout layout;
     std::wstring fullReport, selectedMonth, detailText, detailTitle, detailNote;
@@ -31,10 +32,11 @@ int monthlyTableDocumentTop = 0;
 constexpr UINT kMonthlyFitRowsMessage = WM_APP + 135;
 void QueueMonthlyRowsFit(HWND h);
 void FitMonthlyRows(HWND h);
-RECT monthlyCards[3]{}, monthlyDetailsTitle{}, monthlyDetailsNote{}, monthlyTotalRect{};
+RECT monthlyCards[4]{}, monthlyDetailsTitle{}, monthlyDetailsNote{}, monthlyTotalRect{};
 void LayoutMonthlyPerformance(HWND h);
 void UpdateMonthlyDetails(HWND h);
 void PaintMonthlyPanel(HWND h, HDC dc);
+void OpenGroove(HDC dc, RECT area);
 void InitializeMonthlyPanel(HWND h);
 void DestroyMonthlyPanel();
 std::wstring ChartSeriesLabel(const mcst::MonthlyChartSeries& series) {
@@ -150,7 +152,9 @@ void ResetMonthlySeries(HWND h, bool keepPage) {
 }
 void SetMonthlyChartData(HWND h, const std::vector<std::vector<std::wstring>>& rows, const std::wstring& from,
     const std::wstring& to, const std::wstring& account, const std::wstring& profile, const std::wstring& fullReport,
-    const std::vector<std::vector<std::wstring>>& contextRows = {}) {
+    const std::vector<std::vector<std::wstring>>& contextRows = {},
+    const mcst::PerformanceRows& currentHistory = {}) {
+    chartView.currentHistory = currentHistory;
     mcst::MonthlyChartSeries previous;
     bool hadPrevious = chartView.series < chartView.data.series.size();
     if (hadPrevious) previous = chartView.data.series[chartView.series];

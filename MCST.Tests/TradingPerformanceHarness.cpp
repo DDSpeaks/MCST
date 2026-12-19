@@ -29,6 +29,7 @@ struct sqlite3_stmt {std::string sql;std::vector<std::wstring> values;std::vecto
 using Rows=std::vector<std::vector<std::wstring>>;
 std::map<std::vector<std::wstring>,std::vector<std::wstring>> firstRows,lastRows;
 Rows historyRows;
+std::map<std::vector<std::wstring>, std::vector<std::wstring>> performanceSampleRows;
 int mockOpen(const void*,sqlite3** db){*db=new sqlite3;return 0;}
 int mockClose(sqlite3* db){delete db;return 0;}
 int mockExec(sqlite3*,const char* sql,int(*)(void*,int,char**,char**),void*,char**){if(std::string(sql).find("SELECT * FROM monthly")!=std::string::npos)for(const auto& r:firstRows)lastRows.emplace(r);return 0;}
@@ -38,7 +39,14 @@ int mockStep(sqlite3_stmt* q){
  const auto& sql=q->sql;const auto& v=q->values;
  if(sql.find("SELECT ")==0){
   if(q->position==0){
-   if(sql.find("FROM history")!=std::string::npos)for(const auto& row:historyRows)q->rows.emplace_back(row.begin(),row.begin()+9);
+   if(sql.find("FROM performance_samples")!=std::string::npos) {
+    for(const auto& item:performanceSampleRows) {
+     const auto& row=item.second;
+     if(v.size()>=5 && row[0]==v[0]&&row[1]==v[1]&&row[2]==v[2]&&row[3]>=v[3]&&row[3]<v[4])
+      q->rows.push_back({row[3],row[4],row[5],row[6]});
+    }
+   }
+   else if(sql.find("FROM history")!=std::string::npos)for(const auto& row:historyRows)q->rows.emplace_back(row.begin(),row.begin()+9);
    else {const auto& source=sql.find("monthly_latest")!=std::string::npos?lastRows:firstRows;for(const auto& row:source)q->rows.emplace_back(row.second.begin(),row.second.begin()+6);}
   }
   if(q->position>=q->rows.size())return 101;
@@ -46,6 +54,7 @@ int mockStep(sqlite3_stmt* q){
  }
  if(sql.find("INSERT OR IGNORE INTO monthly") == 0){auto& dest=sql.find("monthly_latest")!=std::string::npos?lastRows:firstRows;dest.emplace(std::vector<std::wstring>{v[0],v[1],v[2]},v);}
  else if(sql.find("UPDATE monthly_latest")==0){auto& old=lastRows[{v[4],v[5],v[6]}];if(old[6]!=v[7]||old[3].substr(0,10)!=v[8])old={v[4],v[5],v[6],v[0],v[1],v[2],v[3]};}
+ else if(sql.find("INSERT OR REPLACE INTO performance_samples")==0)performanceSampleRows[{v[0],v[1],v[2],v[3]}]=v;
  else if(sql.find("INSERT OR IGNORE INTO history")==0&&std::find(historyRows.begin(),historyRows.end(),v)==historyRows.end())historyRows.push_back(v);
  return 101;
 }
@@ -136,7 +145,7 @@ int main(){
  std::filesystem::current_path(GetApplicationDirectory());command(7,BN_CLICKED);
  std::ifstream savedFull("MCST-Monthly-Performance.txt",std::ios::binary);
  const std::string fullText((std::istreambuf_iterator<char>(savedFull)),std::istreambuf_iterator<char>());
- check(fullText.find("TRADING PERFORMANCE")!=std::string::npos&&fullText.find("MONTHLY ACCOUNT SNAPSHOTS")!=std::string::npos,"Full report export saved month detail instead");
+ check(fullText.find("CLOSED TRADES")!=std::string::npos&&fullText.find("MONTHLY ACCOUNT SNAPSHOTS")!=std::string::npos,"Full report export saved month detail instead");
  savedFull.close();std::filesystem::current_path(originalDirectory);
 
  SetDlgItemTextW(&window,1,L"2026-10-01");command(1,EN_CHANGE);check(chartView.dirty,"Edited filters left an unmarked stale chart");
@@ -246,4 +255,5 @@ int main(){
  mockLoadLibrary=false;CollectTradingPerformance(snapshot,L"DMY");check(status.find(L"SQLite unavailable")!=std::wstring::npos,"SQLite failure hidden");
  std::filesystem::remove_all(GetApplicationDirectory());
  std::cout<<"Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).\n";
+ return 0;
 }

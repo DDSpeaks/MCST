@@ -51,7 +51,8 @@ HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dp
     const int grooveHeight = (std::max)(4, MulDiv(8, dpi, 96));
     layout.activity = {28, tabTop, 184, tabBottom};
     layout.emails = {190, tabTop, 346, tabBottom};
-    layout.trading = {352, tabTop, 535, tabBottom};
+    layout.trading = {352, tabTop, 496, tabBottom};
+    layout.open = {502, tabTop, 656, tabBottom};
     layout.developer = {clientWidth - 202, tabTop, clientWidth - 28, tabBottom};
     layout.separator = {28, tabBottom, clientWidth - 28, tabBottom + grooveHeight};
     layout.content = {28, layout.separator.bottom, clientWidth - 28, bottom};

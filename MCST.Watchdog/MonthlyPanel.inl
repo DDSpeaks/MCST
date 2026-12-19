@@ -75,8 +75,8 @@ void LayoutMonthlyPerformance(HWND h) {
     move(4, width - 536, 144, 158, 30); move(7, width - 366, 144, 138, 30);
     move(kMonthlyFull, width - 216, 144, 200, 30);
     move(kMonthlyNote, 16, 180, width - 32, 38);
-    const int cardWidth = (width - 56) / 3;
-    for (int i = 0; i < 3; ++i) monthlyCards[i] = {px(16 + i * (cardWidth + 12)), px(224) - monthlyScroll,
+    const int cardWidth = (width - 68) / 4;
+    for (int i = 0; i < 4; ++i) monthlyCards[i] = {px(16 + i * (cardWidth + 12)), px(224) - monthlyScroll,
         px(16 + i * (cardWidth + 12) + cardWidth), px(300) - monthlyScroll};
     move(kMonthlyPrevious, width - 254, 314, 114, 28); move(kMonthlyNext, width - 130, 314, 114, 28);
     move(kMonthlyChart, 16, 350, width - 32, chartHeight);
@@ -141,13 +141,19 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
     FillRect(dc, &client, reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
     SetBkMode(dc, TRANSPARENT);
     const auto px = [h](int value) { return MonthlyScale(h, value); };
+    RECT summary{0, -monthlyScroll, client.right, px(306) - monthlyScroll};
+    const auto background = CreateSolidBrush(RGB(225, 229, 235));
+    FillRect(dc, &summary, background); DeleteObject(background);
+    OpenGroove(dc, RECT{0, px(306) - monthlyScroll, client.right, px(314) - monthlyScroll});
+    const int detailDivider = static_cast<int>(monthlyDetailsTitle.top) - px(12);
+    OpenGroove(dc, RECT{0, detailDivider, client.right, detailDivider + px(8)});
     auto oldFont = SelectObject(dc, monthlyHeadingFont);
     SetTextColor(dc, RGB(26, 43, 62));
-    MonthlyChartText(dc, L"Trading performance", RECT{px(16), px(10) - monthlyScroll, client.right - px(16), px(38) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    MonthlyChartText(dc, L"Closed Trades", RECT{px(16), px(10) - monthlyScroll, client.right - px(16), px(38) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, monthlyBodyFont);
     SetTextColor(dc, RGB(97, 109, 124));
     MonthlyChartText(dc, L"Monthly results and contributing events", RECT{px(16), px(38) - monthlyScroll, client.right - px(16), px(60) - monthlyScroll}, DT_LEFT | DT_SINGLELINE);
-    std::wstring currency, rangeText = L"Unavailable", selectedText = L"Select a month", countText = L"0";
+    std::wstring currency, rangeText = L"Unavailable", countText = L"0";
     bool rangeValid = false, rangePartial = false;
     std::int64_t rangeCents = 0;
     const auto* bucket = SelectedMonthlyBucket();
@@ -165,22 +171,32 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
         rangeValid = rangeValid && sumOk;
         if (rangeValid) rangeText = SignedMonthlyMoney(rangeCents) + L" " + currency + (rangePartial ? L" *" : L"");
         if (bucket) {
-            selectedText = bucket->HasValue() ? SignedMonthlyMoney(bucket->cents) + L" " + currency + (bucket->Partial() ? L" *" : L"") : L"Unavailable";
             countText = std::to_wstring(chartView.tableRows.size());
         }
     }
-    const wchar_t* labels[] = {L"Reported P/L - selected range", L"Selected month", L"Contributing events"};
-    const std::wstring values[] = {rangeText, selectedText, countText};
-    for (int i = 0; i < 3; ++i) {
-        auto fill = CreateSolidBrush(RGB(245, 248, 251));
+    mcst::PerformanceAmount todayAmount, monthAmount;
+    if (chartView.series < chartView.data.series.size()) {
+        const auto& selected = chartView.data.series[chartView.series];
+        const mcst::PerformanceSeries scope{selected.profile, selected.account, selected.currency};
+        const auto today = now().substr(0, 10);
+        todayAmount = mcst::ReportedPerformanceRange(chartView.currentHistory, scope, today, today);
+        monthAmount = mcst::ReportedPerformanceRange(chartView.currentHistory, scope, today.substr(0, 7) + L"-01", today);
+    }
+    const auto amountText = [&](const mcst::PerformanceAmount& amount) {
+        return amount.Available() ? SignedMonthlyMoney(amount.cents) + L" " + currency + (amount.missing ? L" *" : L"") : L"Unavailable";
+    };
+    const wchar_t* labels[] = {L"Realized today *", L"Realized this month *", L"Reported P/L - range", L"Contributing events (month)"};
+    const std::wstring values[] = {amountText(todayAmount), amountText(monthAmount), rangeText, countText};
+    for (int i = 0; i < 4; ++i) {
+        auto fill = CreateSolidBrush(RGB(248, 250, 252));
         FillRect(dc, &monthlyCards[i], fill); DeleteObject(fill);
         RECT label = monthlyCards[i]; label.left += px(14); label.top += px(10); label.right -= px(12); label.bottom = label.top + px(22);
         SelectObject(dc, monthlyBodyFont); SetTextColor(dc, RGB(77, 91, 109));
         MonthlyChartText(dc, labels[i], label, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
         RECT number = label; number.top += px(24); number.bottom = monthlyCards[i].bottom - px(8);
         SelectObject(dc, monthlyNumberFont);
-        const bool valid = i == 0 ? rangeValid : i == 1 && bucket && bucket->HasValue();
-        const auto value = i == 0 ? rangeCents : bucket ? bucket->cents : 0;
+        const bool valid = i == 0 ? todayAmount.Available() : i == 1 ? monthAmount.Available() : i == 2 && rangeValid;
+        const auto value = i == 0 ? todayAmount.cents : i == 1 ? monthAmount.cents : i == 2 ? rangeCents : 0;
         SetTextColor(dc, valid && value != 0 ? (value < 0 ? RGB(176, 59, 53) : RGB(36, 117, 68)) : RGB(26, 43, 62));
         MonthlyChartText(dc, values[i], number, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
     }

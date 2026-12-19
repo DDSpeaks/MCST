@@ -317,7 +317,7 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     // Version is owned by the program and is always updated to the current build.
-    WriteValue(path, L"General", L"version", L"1.22.38");
+    WriteValue(path, L"General", L"version", L"1.22.39");
 
     EnsureIntKey(path, L"Dashboard", L"refresh_seconds", 10, 2, 3600, changes);
     EnsureBoolKey(path, L"Developer", L"enabled", false, changes);
@@ -416,6 +416,9 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         EnsureStringKey(path, L"TradingPerformance", key, L"", changes);
 
     EnsureBoolKey(path, L"TradingPerformance", L"show_all_rows", false, changes);
+    for (const auto* key : {L"profile", L"account", L"currency", L"from", L"to"})
+        EnsureStringKey(path, L"OpenPerformance", key, L"", changes);
+    EnsureIntKey(path, L"OpenPerformance", L"period", 1, 0, 2, changes);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     AppendNormalizationLog(path, changes);
     return changes;
@@ -649,4 +652,5 @@ bool SaveHeartbeatSettings(bool enabled, int intervalMinutes, bool sendOnStartup
     return ok;
 }
 
+#include <iomanip>
 #include "TradingPerformancePreferences.inl"

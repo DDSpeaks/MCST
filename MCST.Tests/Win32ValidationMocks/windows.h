@@ -266,3 +266,8 @@ inline BOOL SetWindowPlacement(HWND h,const WINDOWPLACEMENT* placement){
     return SetWindowPos(h,nullptr,static_cast<int>(area.left),static_cast<int>(area.top),
         static_cast<int>(area.right-area.left),static_cast<int>(area.bottom-area.top),0);
 }
+
+constexpr int HS_BDIAGONAL=3, FW_BOLD=700;
+constexpr DWORD WS_OVERLAPPED=0, WS_CAPTION=0x00c00000, WS_SYSMENU=0x00080000;
+inline HBRUSH CreateHatchBrush(int,COLORREF color){return reinterpret_cast<HBRUSH>(static_cast<std::uintptr_t>(color));}
+

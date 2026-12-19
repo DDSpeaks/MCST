@@ -4,6 +4,7 @@
 
 #include <string>
 #include <vector>
+#include <utility>
 
 
 struct BrokerAuthProfile
@@ -115,3 +116,15 @@ TradingPerformancePreferences LoadTradingPerformancePreferences();
 bool SaveTradingPerformancePreferences(const TradingPerformancePreferences& preferences);
 
 bool SaveTradingPerformanceShowAllRows(bool showAllRows);
+
+struct OpenPerformancePreferences
+{
+    std::wstring profile, account, currency, from, to;
+    int period = 1; // 0 today, 1 month-to-date, 2 custom snapshot range
+};
+OpenPerformancePreferences LoadOpenPerformancePreferences();
+bool SaveOpenPerformancePreferences(const OpenPerformancePreferences& preferences);
+std::pair<std::wstring, std::wstring> LoadPerformanceInstrumentTerms(const std::wstring& profile,
+    const std::wstring& account, const std::wstring& instrument);
+bool SavePerformanceInstrumentTerms(const std::wstring& profile, const std::wstring& account,
+    const std::wstring& instrument, const std::wstring& currency, const std::wstring& pointValue);

@@ -16,6 +16,7 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <array>
+#include "../MCST.Shared/OpenPerformancePolicy.h"
 #include "../MCST.Shared/TradingPerformancePolicy.h"
 #include "../MCST.Shared/MonthlyChartPolicy.h"
 #include "../MCST.Shared/EntryValuePolicy.h"
@@ -39,6 +40,7 @@ struct DB {
  load(open,"sqlite3_open16");load(close,"sqlite3_close");load(exec,"sqlite3_exec");load(prepare,"sqlite3_prepare_v2");load(bind,"sqlite3_bind_text16");load(step,"sqlite3_step");load(finalize,"sqlite3_finalize");load(column,"sqlite3_column_text16");
  auto dir=std::filesystem::path(GetApplicationDirectory())/L"TradingData";std::filesystem::create_directories(dir);if(open((dir/L"TradingPerformance.db").c_str(),&db))throw std::runtime_error("Database open failed");
  sql("CREATE TABLE IF NOT EXISTS monthly(profile TEXT, account TEXT, month TEXT, captured TEXT, balance TEXT, equity TEXT, raw TEXT, PRIMARY KEY(profile,account,month)); CREATE TABLE IF NOT EXISTS history(profile TEXT,account TEXT,day TEXT,stamp TEXT,instrument TEXT,position TEXT,quantity TEXT,price TEXT,pl TEXT,occurrence TEXT,PRIMARY KEY(profile,account,stamp,instrument,position,quantity,price,pl,occurrence));");
+ sql("CREATE TABLE IF NOT EXISTS performance_samples(profile TEXT,account TEXT,currency TEXT,stamp TEXT,open_pl TEXT,stop_pl TEXT,realized_pl TEXT,source_utc TEXT,PRIMARY KEY(profile,account,currency,stamp));");
  sql("CREATE INDEX IF NOT EXISTS history_day_stamp ON history(day,stamp);");
  sql("CREATE INDEX IF NOT EXISTS history_position_day ON history(profile,account,instrument,day);");
  sql("CREATE TABLE IF NOT EXISTS monthly_latest(profile TEXT,account TEXT,month TEXT,captured TEXT,balance TEXT,equity TEXT,raw TEXT,PRIMARY KEY(profile,account,month)); INSERT OR IGNORE INTO monthly_latest SELECT * FROM monthly;");
@@ -56,11 +58,12 @@ HWND window=nullptr;
 std::wstring text(HWND h,int id){wchar_t b[256]{};GetDlgItemTextW(h,id,b,256);return b;}
 #include "MonthlyChart.inl"
 #include "MonthlyPanel.inl"
+#include "OpenPerformance.inl"
 
 void report(HWND h){
  std::lock_guard<std::mutex> l(guard);std::wostringstream o;
- std::vector<std::vector<std::wstring>> chartRows, contextRows;std::wstring chartFrom,chartTo,chartAccount,chartProfile;bool chartReady=false;
- o<<L"TRADING PERFORMANCE\r\n"<<status<<L"\r\n\r\n";
+ std::vector<std::vector<std::wstring>> chartRows, contextRows, currentRows;std::wstring chartFrom,chartTo,chartAccount,chartProfile;bool chartReady=false;
+ o<<L"CLOSED TRADES\r\n"<<status<<L"\r\n\r\n";
  o<<L"Reported Position History P/L is provisional, not verified net profit. No FX conversion. Costs and event semantics are unverified.\r\nOnly history exposed by MC and collected by Watchdog is included. Check the MC history date filter; complete monthly coverage is not certified.\r\n";
  try{
   DB db;auto from=text(h,1),to=text(h,2),account=text(h,3),profile=text(h,6);TrackerCalendarDate a{},b{};
@@ -73,6 +76,8 @@ void report(HWND h){
   // Context-only query: include the latest stored day before From per exact position key.
   // These rows enrich Side/Entry only; they never enter the selected P/L sum.
   contextRows=db.query("SELECT h.profile,h.account,h.day,h.stamp,h.instrument,h.position,h.quantity,h.price,h.pl FROM history h WHERE h.day<=? AND (?='' OR h.account=?) AND (?='' OR h.profile=?) AND (h.day>=? OR h.day=(SELECT MAX(p.day) FROM history p WHERE p.profile=h.profile AND p.account=h.account AND p.instrument=h.instrument AND p.day<?)) ORDER BY h.day,h.stamp",9,{to,account,account,profile,profile,from,from});
+  const auto today=now().substr(0,10);
+  currentRows=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND (?='' OR account=?) AND (?='' OR profile=?) ORDER BY day,stamp",9,{today.substr(0,7)+L"-01",today,account,account,profile,profile});
   chartFrom=from;chartTo=to;chartAccount=account;chartProfile=profile;chartReady=true;
   for(const auto& r:chartRows){
    if(r[2]<from||r[2]>to||!matches(r[0],r[1]))continue;
@@ -103,19 +108,19 @@ void report(HWND h){
   o<<L"\r\nDatabase: "<<(std::filesystem::path(GetApplicationDirectory())/L"TradingData"/L"TradingPerformance.db").wstring()<<L"\r\n";
  }catch(const std::exception& e){o<<L"\r\nError: "<<e.what();}
  const auto rendered=o.str();SetDlgItemTextW(h,5,rendered.c_str());
- if(chartReady)SetMonthlyChartData(h,chartRows,chartFrom,chartTo,chartAccount,chartProfile,rendered,contextRows);
+ if(chartReady)SetMonthlyChartData(h,chartRows,chartFrom,chartTo,chartAccount,chartProfile,rendered,contextRows,currentRows);
  else ClearMonthlyChart(h,L"Chart unavailable. Correct the error in the report below and refresh.",rendered);
 }
 void saveReport(HWND h){
  std::wstring path(32768,L'\0');const std::wstring name=(chartView.fullReportVisible||chartView.selectedMonth.empty())?L"MCST-Monthly-Performance.txt":L"MCST-Monthly-Events-"+chartView.selectedMonth+L".txt";std::copy(name.begin(),name.end(),path.begin());
  OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=h;dialog.lpstrFile=path.data();dialog.nMaxFile=static_cast<DWORD>(path.size());dialog.lpstrDefExt=L"txt";dialog.lpstrFilter=L"Text files\0*.txt\0All files\0*.*\0\0";dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
- if(!GetSaveFileNameW(&dialog)){if(CommDlgExtendedError())MessageBoxW(h,L"Could not open the save dialog.",L"Trading Performance",MB_OK|MB_ICONERROR);return;}
+ if(!GetSaveFileNameW(&dialog)){if(CommDlgExtendedError())MessageBoxW(h,L"Could not open the save dialog.",L"Closed Trades",MB_OK|MB_ICONERROR);return;}
  const std::wstring value=chartView.fullReportVisible?chartView.fullReport:chartView.detailText;const int n=static_cast<int>(value.size());
  const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),n,nullptr,0,nullptr,nullptr);
- if(n&&bytes<=0){MessageBoxW(h,L"Could not encode report as UTF-8.",L"Trading Performance",MB_OK|MB_ICONERROR);return;}
+ if(n&&bytes<=0){MessageBoxW(h,L"Could not encode report as UTF-8.",L"Closed Trades",MB_OK|MB_ICONERROR);return;}
  std::string encoded(static_cast<std::size_t>(bytes),'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),n,encoded.data(),bytes,nullptr,nullptr);
  std::ofstream file(std::filesystem::path(path.c_str()),std::ios::binary|std::ios::trunc);file.write("\xEF\xBB\xBF",3);file.write(encoded.data(),encoded.size());file.flush();const bool good=static_cast<bool>(file);file.close();
- MessageBoxW(h,good&&!file.fail()?L"Monthly report saved.":L"Report write failed or was incomplete. Try another location.",L"Trading Performance",MB_OK);
+ MessageBoxW(h,good&&!file.fail()?L"Monthly report saved.":L"Report write failed or was incomplete. Try another location.",L"Closed Trades",MB_OK);
 }
 
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -264,7 +269,7 @@ void CollectTradingPerformance(const TrackerStatusSnapshot& s,const std::wstring
   else if(s.positionHistory.rows.empty())status+=L"\r\nHistory was read successfully but is empty. Check the selected history period in MC; empty does not mean zero P/L.";
   if(skipped)status+=L"\r\nSome history dates/rows could not be parsed. Check [Tracker] date_order=DMY, MDY or YMD in the INI if automatic date order is ambiguous; no date order is guessed.";
   if(!s.accounts.ok)status+=L"\r\nAccount snapshots unavailable: "+s.accounts.diagnostic;
-  status+=L"\r\nOrders reader is not implemented. Account snapshots update when values or the local date change.";
+  status+=L"\r\nOpen Positions reads Orders independently through UI Automation when available. Account snapshots update when values or the local date change.";
  }catch(const std::exception& e){std::lock_guard<std::mutex> l(guard);const std::string error=e.what();status=L"Trading database collection failed: "+std::wstring(error.begin(),error.end())+L". Existing monitoring is unaffected.";}
  catch(...){std::lock_guard<std::mutex> l(guard);status=L"Trading database collection failed; existing monitoring unaffected";}
 }
@@ -274,7 +279,7 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         INITCOMMONCONTROLSEX controls{};
         controls.dwSize = sizeof(controls); controls.dwICC = ICC_LISTVIEW_CLASSES;
         if (!InitCommonControlsEx(&controls)) {
-            MessageBoxW(owner, L"Could not initialize the performance table.", L"Trading Performance", MB_OK | MB_ICONERROR);
+            MessageBoxW(owner, L"Could not initialize the performance table.", L"Closed Trades", MB_OK | MB_ICONERROR);
             return;
         }
         WNDCLASSW chart{};
@@ -288,10 +293,10 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         panel.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         if (!RegisterClassW(&panel) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
         // A genuine child panel: no taskbar entry, title bar or independent top-level window.
-        window = CreateWindowExW(WS_EX_CONTROLPARENT, panel.lpszClassName, L"Trading Performance",
+        window = CreateWindowExW(WS_EX_CONTROLPARENT, panel.lpszClassName, L"Closed Trades",
             WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL, bounds.left, bounds.top,
             bounds.right - bounds.left, bounds.bottom - bounds.top, owner, nullptr, panel.hInstance, nullptr);
-        if (!window) MessageBoxW(owner, L"Could not create the performance panel.", L"Trading Performance", MB_OK | MB_ICONERROR);
+        if (!window) MessageBoxW(owner, L"Could not create the performance panel.", L"Closed Trades", MB_OK | MB_ICONERROR);
     }
     if (!window) return;
     if (visible) {
@@ -327,3 +332,46 @@ bool HandleTradingPerformanceMessage(MSG* message) {
 void SaveTradingPerformanceView() {
     if (window) SaveMonthlyPreferences(window);
 }
+
+void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders) noexcept
+{
+    try { CollectOpenSnapshot(snapshot, orders); }
+    catch (...) {
+        std::lock_guard<std::mutex> lock(guard);
+        openLatest.openPositions.ok = false;
+        openLatest.openPositions.diagnostic = L"Performance collection failed";
+        openLatestOrders.ok = false;
+        openCollectionError = L"Open performance collection failed; monitoring is unaffected";
+    }
+}
+void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
+{
+    if (!openWindow && visible) {
+        INITCOMMONCONTROLSEX controls{}; controls.dwSize = sizeof(controls); controls.dwICC = ICC_LISTVIEW_CLASSES;
+        if (!InitCommonControlsEx(&controls)) return;
+        WNDCLASSW type{}; type.lpfnWndProc = OpenPerformanceProc; type.hInstance = GetModuleHandleW(nullptr);
+        type.lpszClassName = L"MCSTOpenPerformance"; type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
+        openWindow = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"Open Positions", WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL,
+            bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, owner, nullptr, type.hInstance, nullptr);
+        if (!openWindow) MessageBoxW(owner, L"Could not create Open Positions.", L"Open Positions", MB_OK | MB_ICONERROR);
+    }
+    if (!openWindow) return;
+    if (visible) {
+        MoveWindow(openWindow, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, TRUE);
+        if (!IsWindowVisible(openWindow)) RefreshOpenView(openWindow, true);
+    } else if (IsWindowVisible(openWindow)) {
+        SaveOpenView();
+        if (termsWindow) DestroyWindow(termsWindow);
+        if (GetFocus() == openWindow || IsChild(openWindow, GetFocus())) SetFocus(owner);
+    }
+    if (IsWindowVisible(openWindow) != static_cast<BOOL>(visible)) ShowWindow(openWindow, visible ? SW_SHOW : SW_HIDE);
+}
+bool HandleOpenPerformanceMessage(MSG* message)
+{
+    if (termsWindow && (message->hwnd == termsWindow || IsChild(termsWindow, message->hwnd))) return IsDialogMessageW(termsWindow, message) != FALSE;
+    if (!openWindow || !IsWindowVisible(openWindow) || !(message->hwnd == openWindow || IsChild(openWindow, message->hwnd))) return false;
+    return IsDialogMessageW(openWindow, message) != FALSE;
+}
+void SaveOpenPerformanceView() { if (openWindow) SaveOpenView(); }

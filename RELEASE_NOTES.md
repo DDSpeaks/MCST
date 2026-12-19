@@ -1,3 +1,9 @@
+# MCST-Watchdog 1.22.39
+
+Renames the historical report to Closed Trades and adds general Open Positions. Both share shaded summaries and etched dividers. Adds current/conditional stop P/L, paired bars and position details, exact account/currency scope, verified per-instrument point values, independent read-only Orders UIA enrichment and persistent minute snapshot curves. Extends window restoration across both report tabs. No strategy dependency or Bridge/protocol change. Orders accessibility on the actual MC installation still requires verification; see UPDATE_1.22.39.md.
+
+---
+
 # MCST-Watchdog 1.22.38
 
 Adds a full-width gray etched divider attached to the tab bottoms and whitespace above the tabs. Shares tab/content geometry between painting and the embedded report panel. Shows signed monthly P/L labels in green/red, preserving neutral zero, gray unavailable and partial markers. See UPDATE_1.22.38.md.

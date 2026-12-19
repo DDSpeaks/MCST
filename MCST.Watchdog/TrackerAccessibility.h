@@ -84,7 +84,7 @@ inline void TryFallback(TrackerStatusSnapshot& s) {
     if(FAILED(CoCreateInstance(CLSID_CUIAutomation8,nullptr,CLSCTX_INPROC_SERVER,__uuidof(IUIAutomation2),reinterpret_cast<void**>(&automation))) || !automation) return;
     if(FAILED(automation->put_ConnectionTimeout(500)) || FAILED(automation->put_TransactionTimeout(500))) return;
     const ULONGLONG deadline=GetTickCount64()+3500;
-    Windows windows{ s.processId, {} }; EnumWindows(Collect,reinterpret_cast<LPARAM>(&windows));
+    Windows windows{ static_cast<DWORD>(s.processId), {} }; EnumWindows(Collect,reinterpret_cast<LPARAM>(&windows));
     ComPtr<IUIAutomationCondition> condition;
     VARIANT v; VariantInit(&v); v.vt=VT_BOOL; v.boolVal=VARIANT_TRUE;
     if(FAILED(automation->CreatePropertyCondition(UIA_IsGridPatternAvailablePropertyId,v,&condition)) || !condition) return;

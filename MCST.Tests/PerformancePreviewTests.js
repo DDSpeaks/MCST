@@ -1,6 +1,6 @@
 // Actual offline preview JavaScript with a minimal DOM substitute; not a pixel test.
 const fs=require('fs'),path=require('path'),vm=require('vm');
-const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.38_Preview.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Preview/MCST_Watchdog_1.22.39_Preview.html'),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],saved=new Map();
 function context(){
  class Element{
@@ -11,7 +11,7 @@ function context(){
  }
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id);};
  get('from').value='2026-01-01';get('to').value='2026-12-31';
- const tabs=['activity','email','trading'].map(tab=>{const e=new Element();e.dataset.tab=tab;return e;});
+ const tabs=['activity','email','trading','open'].map(tab=>{const e=new Element();e.dataset.tab=tab;return e;});
  const headers=['stamp','symbol','side','cents'].map(col=>{const e=new Element();e.dataset.col=col;return e;});
  const runtime=vm.createContext({console,Blob,URL,setTimeout(){},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)},document:{getElementById:get,createElement:()=>new Element(),querySelectorAll:s=>s==='[data-tab]'?tabs:headers}});
  vm.runInContext(script,runtime);return{get,tabs,run:c=>vm.runInContext(c,runtime)};
@@ -54,3 +54,13 @@ check(/class="bar-value" style="fill:#b03b35"[^>]*>-430\.00<\/text>/.test(painte
 check(/class="bar-value" style="fill:#1f2d41"[^>]*>0\.00<\/text>/.test(paintedChart),'Zero chart value is not neutral');
 check(html.includes('class="tab-divider"')&&html.includes('margin-top:16px')&&html.includes('.tab-divider{height:8px;margin:0 28px'),'Attached groove or whitespace above tabs missing');
 console.log('Tab groove/spacing and signed colored chart labels passed (DOM substituted).');
+
+app=context();app.tabs[3].onclick();
+check(!app.get('open').hidden&&app.get('trading').hidden,'Open Positions did not switch inside the same window');
+check(app.get('openNow').textContent==='+4,250.00 USD'&&app.get('openCombined').textContent==='+6,650.00 USD','Open or combined sample total wrong');
+app.get('openMissing').checked=true;app.get('openMissing').onchange();
+check(app.get('openCoverage').textContent.includes('PARTIAL')&&app.get('openRows').innerHTML.includes('Unavailable'),'Missing stop was concealed');
+check(app.get('openNow').textContent==='+4,250.00 USD','Missing stop changed current P/L');
+app=context();check(app.get('openMissing').checked===true,'Open sample setting not persisted');
+app.tabs[2].onclick();check(app.get('open').hidden&&!app.get('trading').hidden,'Closed Trades failed to restore');
+console.log('Open/Closed preview navigation, current/stop/combined totals and partial-protection simulation passed (DOM substituted).');

@@ -31,3 +31,8 @@ inline BOOL ListView_GetItemRect(HWND h,int index,RECT* rect,int){
 }
 inline HWND ListView_GetHeader(HWND){mockListHeader.height=26;return &mockListHeader;}
 inline BOOL ListView_EnsureVisible(HWND,int index,BOOL){mockListEnsureIndex=index;return TRUE;}
+
+constexpr int LVNI_SELECTED=2;
+constexpr DWORD LVS_EX_GRIDLINES=1;
+inline int mockSelectedRow=-1;
+inline int ListView_GetNextItem(HWND,int,UINT){return mockSelectedRow;}

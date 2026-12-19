@@ -1,0 +1,11 @@
+MCST-Watchdog 1.22.36 — source-only candidate
+
+PASS: 329 source/package checks.
+PASS: Actual month component harness (Win32/GDI/profile/SQLite dispatch substituted): diagnostic/return button labels, explicit return button, report/table visibility, focus, selected month/series/rows/sorting preservation and repeated round trips.
+PASS: Actual report color handler exercised 40 times with an initially transparent/incorrect background: opaque matching system background and brush applied; ordinary static labels retain transparent text drawing.
+PASS: Existing component export, collection, Side/Entry context, Show all rows, persistence and work-area geometry tests.
+PASS: Offline companion JavaScript tests (DOM substituted), including explicit return without changes to selected month, rows or total.
+
+NOT RUN: Windows/MSVC Release x64 build; Tools/Validate-Release.ps1; native Windows/GDI/RDP/DPI scroll and repaint verification. The reported text-overlap symptom was not reproduced in a native Windows runtime here.
+NOT RUN: Offline HTML browser/pixel rendering.
+No EXE included. Bridge V195/protocol V2, collection, stored preferences and trade calculations are unchanged.

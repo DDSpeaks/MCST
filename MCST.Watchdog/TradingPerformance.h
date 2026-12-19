@@ -9,3 +9,9 @@ bool HandleTradingPerformanceMessage(MSG* message);
 
 /** Flushes the last selection before the main window destroys child controls. */
 void SaveTradingPerformanceView();
+
+/** General account-level open P/L and conditional stop scenarios; no strategy dependency. */
+void CollectOpenPerformance(const TrackerStatusSnapshot&, const TrackerBridgeSection& orders) noexcept;
+void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds);
+bool HandleOpenPerformanceMessage(MSG* message);
+void SaveOpenPerformanceView();

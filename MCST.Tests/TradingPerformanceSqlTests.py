@@ -8,7 +8,7 @@ db=sqlite3.connect(':memory:');db.executescript(schemas[0])
 for index_sql in re.findall(r' sql\("(CREATE INDEX[^"\n]+)"\);',source):db.execute(index_sql)
 first=('Saxo','A1','2026-10','2026-10-01 12:00','EUR 1000','EUR 1001','old')
 db.execute('INSERT INTO monthly VALUES(?,?,?,?,?,?,?)',first)
-db.executescript(schemas[1])
+db.executescript(next(s for s in schemas if "monthly_latest" in s))
 assert db.execute('SELECT * FROM monthly_latest').fetchone()==first
 monthly_insert=next(s for s in statements if s.startswith('INSERT OR IGNORE INTO monthly VALUES'))
 latest_insert=next(s for s in statements if s.startswith('INSERT OR IGNORE INTO monthly_latest'))
@@ -27,7 +27,7 @@ for _ in range(2):
  for occurrence in ('1','2'):db.execute(history_insert,trade[:-1]+(occurrence,))
 assert db.execute('SELECT count(*) FROM history').fetchone()[0]==2
 # The migration is repeatable and must not overwrite last saved balances.
-db.executescript(schemas[1]);assert db.execute("SELECT balance FROM monthly_latest WHERE month='2026-11'").fetchone()[0]=='EUR 1200'
+db.executescript(next(s for s in schemas if "monthly_latest" in s));assert db.execute("SELECT balance FROM monthly_latest WHERE month='2026-11'").fetchone()[0]=='EUR 1200'
 db.commit();db.execute('BEGIN IMMEDIATE')
 draft=('Saxo','A1','2026-12','2026-12-01 12:00','EUR 0','EUR 0','draft')
 db.execute(monthly_insert,draft);db.rollback()
@@ -46,3 +46,26 @@ assert not any(r[2]=='2026-10-29' for r in context)
 assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
 assert not db.execute(context_query,('2026-11-30','A1','A1','Missing','Missing','2026-11-01','2026-11-01')).fetchall()
 print('Production monthly SQL and pre-range context tests passed (real SQLite).')
+
+# Execute new production snapshot schema and queries against real SQLite; migration preserves old history.
+open_source=(Path(__file__).parents[1]/'MCST.Watchdog/OpenPerformance.inl').read_text()
+for schema in schemas: db.executescript(schema)
+insert_sample=re.search(r'db\.insert\("(INSERT OR REPLACE INTO performance_samples[^"\n]+)"',open_source).group(1)
+for stamp,amount in [('2026-12-01 09:00','10.00'),('2026-12-01 09:01','20.00'),('2026-12-19 14:32','4250.00')]:
+ db.execute(insert_sample,('Saxo','A1','USD',stamp,amount,'2800.00','2400.00','source'))
+db.execute(insert_sample,('Saxo','A1','USD','2026-12-19 14:32','4260.00','2800.00','2400.00','later'))
+assert db.execute('SELECT COUNT(*) FROM performance_samples').fetchone()[0]==3
+sample_query=re.search(r'openSamples = db\.query\("([^"\n]+)"',open_source).group(1)
+args=('Saxo','A1','USD','2026-12-01','2026-12-19~','120','Saxo','A1','USD')
+selected=db.execute(sample_query,args).fetchall()
+assert selected[0][0]=='2026-12-01 09:01' and selected[-1][1]=='4260.00'
+assert not db.execute(sample_query,('Saxo','OTHER','USD',*args[3:6],'Saxo','OTHER','USD')).fetchall()
+assert not db.execute(sample_query,('Saxo','A1','EUR',*args[3:6],'Saxo','A1','EUR')).fetchall()
+# All-range sampling retains both early and latest periods; no FX/scope contamination.
+db.execute(insert_sample,('Other','A1','USD','2026-12-19 14:32','999.00','','','source'))
+assert len(db.execute(sample_query,args).fetchall())==2
+assert db.execute('SELECT COUNT(*) FROM history').fetchone()[0]==4
+db.commit()
+backup=sqlite3.connect(':memory:');db.backup(backup)
+assert backup.execute(sample_query,args).fetchall()==selected
+print('Production open-performance migration, minute upsert, scoped whole-range sampling and database reopen passed (real SQLite).')
