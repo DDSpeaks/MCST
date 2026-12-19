@@ -8,12 +8,12 @@ void OpenPerformancePrintPreview(HWND owner, const std::wstring& title, const st
         auto stamp = now();
         for (auto& ch : stamp) if (ch == L':' || ch == L' ') ch = L'-';
         const auto path = directory / (title + L"-" + stamp + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(++sequence) + L".html");
-        if (html.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) throw std::runtime_error("Print report too large");
+        if (html.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) throw std::runtime_error("Report too large");
         const int length = static_cast<int>(html.size());
         const int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, html.data(), length, nullptr, 0, nullptr, nullptr);
         if (count <= 0) throw std::runtime_error("Invalid report Unicode");
         std::string encoded(static_cast<std::size_t>(count), '\0');
-        if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, html.data(), length, encoded.data(), count, nullptr, nullptr) != count) throw std::runtime_error("Report UTF-8 conversion failed");
+        if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, html.data(), length, encoded.data(), count, nullptr, nullptr) != count) throw std::runtime_error("UTF-8 conversion failed");
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         file.write(encoded.data(), static_cast<std::streamsize>(encoded.size())); file.flush();
         const bool good = static_cast<bool>(file); file.close();

@@ -12,13 +12,12 @@ std::wstring DecodeStopLogBytes(const std::string& bytes)
         return text;
     }
     const std::size_t skip = bytes.size() >= 3 && bytes.compare(0, 3, "\xef\xbb\xbf") == 0 ? 3 : 0;
-    const auto length = bytes.size() - skip;
-    if (!length) return {};
-    if (length > static_cast<std::size_t>((std::numeric_limits<int>::max)())) throw std::runtime_error("Log text too large");
-    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data() + skip, static_cast<int>(length), nullptr, 0);
+    const int size = static_cast<int>(bytes.size() - skip);
+    if (!size) return {};
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data()+skip, size, nullptr, 0);
     if (count <= 0) throw std::runtime_error("Invalid UTF-8 log");
     std::wstring result(static_cast<std::size_t>(count), L'\0');
-    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data() + skip, static_cast<int>(length), result.data(), count) != count) throw std::runtime_error("UTF-8 conversion failed");
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data()+skip, size, result.data(), count) != count) throw std::runtime_error("UTF-8 conversion failed");
     return result;
 }
 mcst::StrategyStopRead ReadStrategyStopFiles(const TrackerStatusSnapshot& snapshot, const StrategyStopLogSettings& settings)

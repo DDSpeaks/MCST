@@ -1,4 +1,4 @@
-#define NOMINMAX
+﻿#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -212,6 +212,9 @@ namespace
     HWND g_statusMenuButton = nullptr;
     HWND g_emailMenuButton = nullptr;
     HWND g_heartbeatMenuButton = nullptr;
+    HWND g_statusToggleButton = nullptr;
+    bool g_statusCollapsed = false;
+    constexpr int kButtonStatusToggle = 9043;
     HWND g_historyScrollbar = nullptr;
     HWND g_learnMcVersionButton = nullptr;
     bool g_compatibilityLearningInProgress = false;
@@ -506,7 +509,14 @@ namespace
         if (g_statusMenuButton) MoveWindow(g_statusMenuButton, menuX, 368, 30, 24, TRUE);
         if (g_emailMenuButton) MoveWindow(g_emailMenuButton, menuX, 398, 30, 24, TRUE);
         if (g_heartbeatMenuButton) MoveWindow(g_heartbeatMenuButton, menuX, 428, 30, 24, TRUE);
-        const auto historyLayout = CalculateHistoryTabsLayout(static_cast<int>(client.right), y - 10, DashboardDpi(hwnd));
+        for (HWND button : {g_autoMenuButton, g_statusMenuButton, g_emailMenuButton, g_heartbeatMenuButton})
+            if (button) ShowWindow(button, g_statusCollapsed ? SW_HIDE : SW_SHOW);
+        if (g_statusToggleButton)
+        {
+            MoveWindow(g_statusToggleButton, 28, g_statusCollapsed ? 94 : 122, 26, 26, TRUE);
+            SetWindowTextW(g_statusToggleButton, g_statusCollapsed ? L"\x02C5" : L"\x02C4");
+        }
+        const auto historyLayout = CalculateHistoryTabsLayout(static_cast<int>(client.right), y - 10, DashboardDpi(hwnd), g_statusCollapsed);
         SetTradingPerformanceVisible(hwnd, g_historyTab == HistoryTab::TradingPerformance, historyLayout.content);
         SetOpenPerformanceVisible(hwnd, g_historyTab == HistoryTab::OpenPerformance, historyLayout.content);
     }
@@ -2157,7 +2167,7 @@ namespace
         const mcst::WatchdogSystemStatus& status,
         const std::vector<AppState::EmailHistoryItem>& emails)
     {
-        const auto layout = CalculateHistoryTabsLayout(width, bottom, DashboardDpi(hwnd));
+        const auto layout = CalculateHistoryTabsLayout(width, bottom, DashboardDpi(hwnd), g_statusCollapsed);
         g_activityTabRect = layout.activity;
         g_emailTabRect = layout.emails;
         g_tradingTabRect = layout.trading;
@@ -2266,7 +2276,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.42", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.43", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2321,6 +2331,13 @@ namespace
         SelectObject(dc, oldPen);
         DeleteObject(divider);
 
+        if (g_statusCollapsed)
+        {
+            DrawTextSimple(dc, { 62, 94, client.right - 28, 120 }, L"SYSTEM STATUS", g_headerFont, RGB(43, 47, 54), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            const int productionButtonY = (std::max)(620, static_cast<int>(client.bottom) - 58);
+            DrawTabbedHistory(hwnd, dc, productionButtonY - 10, client.right, status, emailHistory);
+            return;
+        }
         const std::wstring mcSuffix = status.multiChartsVersion.empty() ? L"" : L"    MC " + status.multiChartsVersion;
         const std::wstring updateText = status.lastSuccessfulUpdate.time_since_epoch().count() == 0
             ? L"Last successful system update: waiting for first successful update"
@@ -2328,7 +2345,7 @@ namespace
         DrawTextSimple(dc, { 28, 94, client.right - 250, 120 }, updateText, g_bodyFont, RGB(68, 73, 82), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         DrawTextSimple(dc, { client.right - 245, 94, client.right - 28, 120 }, L"Uptime  " + status.uptime, g_bodyFont, RGB(68, 73, 82), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
-        DrawTextSimple(dc, { 28, 122, client.right - 28, 152 }, L"SYSTEM STATUS", g_headerFont, RGB(43, 47, 54), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextSimple(dc, { 62, 122, client.right - 28, 152 }, L"SYSTEM STATUS", g_headerFont, RGB(43, 47, 54), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         int y = 156;
         DrawStatusRow(dc, y, L"MultiCharts Health", status.multiChartsHealth, client.right); y += 30;
         DrawStatusRow(dc, y, L"MC Compatibility", status.compatibility, client.right); y += 30;
@@ -2458,6 +2475,8 @@ namespace
             g_autoMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 278, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoMenu)), nullptr, nullptr);
             g_statusMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 368, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonStatusMenu)), nullptr, nullptr);
             g_emailMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 398, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonEmailMenu)), nullptr, nullptr);
+            g_statusToggleButton = CreateWindowW(L"BUTTON", L"\x02C4", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 26, 26, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonStatusToggle)), nullptr, nullptr);
+            SendMessageW(g_statusToggleButton, WM_SETFONT, reinterpret_cast<WPARAM>(g_bodyFont), FALSE);
             g_heartbeatMenuButton = CreateWindowW(L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 930, 428, 30, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonHeartbeatMenu)), nullptr, nullptr);
             g_historyScrollbar = CreateWindowExW(0, L"SCROLLBAR", nullptr,
                 WS_CHILD | SBS_VERT,
@@ -2651,6 +2670,11 @@ namespace
             case kButtonAutoMenu: ShowRowMenu(hwnd, g_autoMenuButton, kButtonAutoMenu); return 0;
             case kButtonStatusMenu: ShowRowMenu(hwnd, g_statusMenuButton, kButtonStatusMenu); return 0;
             case kButtonEmailMenu: ShowRowMenu(hwnd, g_emailMenuButton, kButtonEmailMenu); return 0;
+            case kButtonStatusToggle:
+                g_statusCollapsed = !g_statusCollapsed;
+                LayoutButtons(hwnd);
+                InvalidateRect(hwnd, nullptr, TRUE);
+                return 0;
             case kButtonHeartbeatMenu: ShowRowMenu(hwnd, g_heartbeatMenuButton, kButtonHeartbeatMenu); return 0;
             case kButtonDeveloperHelp:
                 ShowDeveloperHelp(hwnd);
@@ -2798,7 +2822,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.42", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.43", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3399,7 +3423,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.42 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.43 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3483,7 +3507,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.42 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.43 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

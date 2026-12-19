@@ -1,0 +1,10 @@
+; Optional user-specific example for the IONQ trade explicitly confirmed in this conversation.
+; Edit the EXISTING StrategyStopLogs section in your current Watchdog INI, or use MLRS logs...
+; Do not replace your entire INI. Confirm that the folder and broker names match your installation.
+[StrategyStopLogs]
+enabled=true
+folder=C:\MCExtras\StrategyLogs\
+profile=TradeStation
+broker=TradeStation
+maximum_age_hours=168
+confirmed_trade_ids=20261218_141319_1hr-IONQ_IONQ_96

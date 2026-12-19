@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <windows.h>
 
@@ -52,5 +52,5 @@ struct HistoryTabsLayout
     RECT separator{}, content{};
 };
 int DashboardDpi(HWND window);
-HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dpi = 96);
+HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dpi = 96, bool collapsed = false);
 void DrawHistorySeparator(HDC dc, const RECT& bounds);

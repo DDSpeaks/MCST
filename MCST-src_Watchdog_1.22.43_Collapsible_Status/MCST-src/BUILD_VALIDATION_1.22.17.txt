@@ -1,0 +1,1 @@
+Static source validation; Windows build and live test not performed. Getter mismatch diagnostics only; no unknown function authorized.

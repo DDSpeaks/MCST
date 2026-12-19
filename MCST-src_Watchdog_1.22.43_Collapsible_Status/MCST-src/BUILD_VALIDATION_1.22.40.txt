@@ -1,0 +1,44 @@
+MCST-Watchdog 1.22.40 — source-only candidate
+
+V5 actual-schema stop-log tests passed: explicit origin confirmation, latest stop, entry linkage, closures, scope, stale/partial/conflicting data and currency separation.
+Open performance policy: long/short, split stops, OCO, state, scope, currency, multipliers, unknown data and time coordinates passed.
+Actual read-only Orders UIA adapter passed named-column, stable-read, deadline, empty, capacity, process, visibility and ambiguity tests (COM provider substituted).
+Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).
+Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).
+Shared tab layout, attached full-width groove, DPI and paint bounds passed.
+Report tab window capture, restore, maximization and shutdown-baseline tests passed.
+History direction/entry-context tests passed.
+Monthly chart model/geometry/drill tests passed.
+Entry-value decimal, currency, rounding, quantity and overflow tests passed.
+Production monthly SQL and pre-range context tests passed (real SQLite).
+Production open-performance migration, minute upsert, scoped whole-range sampling and database reopen passed (real SQLite).
+Offline preview JavaScript passed: bar details, totals, zero/missing/partial months, stale filters, year paging, broker/currency, reload persistence and tabs (DOM substituted; no pixel test).
+Show-all-rows checkbox, long-table expansion, report toggle and restart persistence passed (DOM substituted).
+Explicit diagnostic-report return preserves the selected month, rows and total (DOM substituted).
+Tab groove/spacing and signed colored chart labels passed (DOM substituted).
+Open/Closed preview navigation, current/stop/combined totals and partial-protection simulation passed (DOM substituted).
+Period-scope labels and explicitly marked sample log fallback passed.
+Source/package checks passed (258 checks). Windows build/live validation still required.
+Total checks including staged validation: 261
+Checks including guided validation: 277
+Final source checks: 283
+Diagnostic source checks: 292
+Capacity and chunk checks: 295
+Confirmation and export checks: 302
+History and monthly performance checks: 310
+Monthly chart and drill checks: 318
+Embedded performance source checks: 324
+Entry value source checks: 325
+History direction/context source checks: 328
+All-row layout and persistence checks: 332
+Diagnostic rendering/return source checks: 335
+Report tab window restoration checks: 338
+Tab groove and colored chart label checks: 340
+Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).
+Final performance source/package checks: 351
+
+All component, SQL, preview and final source checks passed. The configuration example is a text file, not an active INI.
+
+Additional replay: supplied IONQ V5 file, 7 events, matched stop 35.98 USD under the exact user-confirmed TradeID. Original live log is not shipped.
+
+NOT RUN: Native Windows/MSVC build, Validate-Release.ps1, live broker reconciliation, native/browser pixel, DPI/RDP visual tests. No EXE included; strategy code unchanged.

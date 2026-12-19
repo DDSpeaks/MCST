@@ -1,5 +1,7 @@
-# MCST-Watchdog 1.22.42
+# MCST-Watchdog 1.22.43
 
-MSVC build fix: replaces deprecated codecvt/wstring_convert with checked Windows UTF-8 conversion APIs in the log reader and print exporter. Makes the monthly-chart integer-to-floating conversions explicit. Report behavior and strategy code are unchanged.
+Adds an up/down caret button directly before SYSTEM STATUS. Collapsing keeps the main title/health header and moves every tab/report upward by 350 pixels. Monitoring continues; report selections, tables, printing and log collection stay active. The choice lasts for the current session. No strategy changes.
 
-Source-only candidate. Portable tests are recorded in BUILD_VALIDATION_1.22.42.txt. Native Windows/MSVC rebuild remains required. Keep INI, TradingData and Bridge V195. Printing instructions remain in UPDATE_1.22.41.md.
+Source only; native Windows build and visual acceptance remain required. Retains the 1.22.42 Windows UTF-8 conversion build fixes. Keep INI, TradingData and Bridge V195.
+
+Portable checks: python3 Tools/Run-PerformanceValidation.py. Validation log: BUILD_VALIDATION_1.22.43.txt.

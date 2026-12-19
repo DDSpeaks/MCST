@@ -41,10 +41,10 @@ int DashboardDpi(HWND window)
     return dpi > 0 ? dpi : 96;
 }
 
-HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dpi)
+HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dpi, bool collapsed)
 {
     HistoryTabsLayout layout;
-    constexpr int statusAreaEnd = 462;
+    const int statusAreaEnd = collapsed ? 112 : 462;
     const int gapAbove = MulDiv(16, dpi, 96);
     const int tabTop = statusAreaEnd + gapAbove;
     const int tabBottom = tabTop + 30;
