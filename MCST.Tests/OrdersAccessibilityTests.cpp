@@ -31,6 +31,10 @@ int main()
     GridFixture fixture; TrackerBridgeSection result;
     check(tracker_uia::ReadOrdersGrid(&fixture.element,result,1000),"Reordered/extra columns failed");
     check(result.rows.size()==1&&result.rows[0][0]==L"Broker"&&result.rows[0][7]==L"110.00"&&result.rows[0][9].empty(),"Canonical mapping or blank OCO failed");
+    GridFixture abbreviated;
+    for (auto* header : abbreviated.table.headers.items)
+        if (header->name == L"Quantity Left") header->name = L"Qty Left";
+    check(tracker_uia::ReadOrdersGrid(&abbreviated.element,result,1000),"MultiCharts Qty Left alias failed");
     fixture.grid.reads=0;fixture.grid.mutateAt=11;
     check(!tracker_uia::ReadOrdersGrid(&fixture.element,result,1000),"Changing grid accepted as stable");
     fixture.grid.mutateAt=0;

@@ -5,3 +5,7 @@ EXPORTS
     MCBridge_GetState
     MCBridge_Shutdown
     MCBridge_GetVersion
+    MCBridge_RecordCurrencyTest
+    MCBridge_PublishInstrument
+    MCBridge_CurrencyRequest
+    MCBridge_CompleteCurrencyRequest

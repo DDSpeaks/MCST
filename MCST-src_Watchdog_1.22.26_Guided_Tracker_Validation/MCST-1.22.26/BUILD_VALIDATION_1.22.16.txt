@@ -1,1 +1,0 @@
-Portable source checks only. Windows build and runtime not tested.

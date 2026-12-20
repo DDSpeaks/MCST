@@ -11,6 +11,8 @@
 #include "AppConfig.h"
 #include "TradingPerformance.h"
 #include "OrdersAccessibility.h"
+#include "InstrumentScan.h"
+#include "BridgeStopReader.h"
 #include "TrackerAccessibility.h"
 #include "AutoTradingReader.h"
 #include "TrackerValidation.h"
@@ -1283,6 +1285,8 @@ namespace
         TrackerBridgeSection performanceOrders;
         try { performanceOrders = tracker_uia::ReadPerformanceOrders(performanceSnapshot); }
         catch (...) { performanceOrders.diagnostic = L"Orders accessibility read failed"; }
+        try { ReadStopSample(performanceSnapshot,performanceOrders,static_cast<unsigned long>(config.bridgeTimeoutMilliseconds)); }
+        catch (...) { performanceOrders.stopSample.clear(); }
         CollectOpenPerformance(performanceSnapshot, performanceOrders);
         return result;
     }
@@ -2276,7 +2280,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.46", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.55", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2456,7 +2460,7 @@ namespace
                 g_autoTradingDiagnosticsButton = CreateWindowW(L"BUTTON", L"AT Start", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 28, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoTradingDiagnostics)), nullptr, nullptr);
                 g_autoTradingCaptureButton = CreateWindowW(L"BUTTON", L"AT Capture", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 176, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoTradingCapture)), nullptr, nullptr);
                 g_autoTradingFinishButton = CreateWindowW(L"BUTTON", L"AT Finish", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 372, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonAutoTradingFinish)), nullptr, nullptr);
-                g_trackerResearchButton = CreateWindowW(L"BUTTON", L"Tracker Capture", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 520, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonTrackerResearch)), nullptr, nullptr);
+                g_trackerResearchButton = CreateWindowW(L"BUTTON", L"Instrument Scan", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 520, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonTrackerResearch)), nullptr, nullptr);
                 g_positionCurrencyResearchButton = CreateWindowW(L"BUTTON", L"Position CCY", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 668, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonPositionCurrencyResearch)), nullptr, nullptr);
                 g_openCompatibilityButton = CreateWindowW(L"BUTTON", L"Open Compat", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 668, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonOpenCompatibility)), nullptr, nullptr);
                 g_reloadCompatibilityButton = CreateWindowW(L"BUTTON", L"Reload Compat", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 816, 648, 140, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonReloadCompatibility)), nullptr, nullptr);
@@ -2822,7 +2826,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.46", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.55", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -2835,21 +2839,8 @@ namespace
                 return 0;
             case kButtonTrackerResearch:
             {
-                std::wstring summary;
-                std::wstring diagnostic;
-                SetWindowTextW(g_trackerResearchButton, L"Capturing...");
-                EnableWindow(g_trackerResearchButton, FALSE);
-                const bool ok = CaptureTrackerResearchBundle(
-                    summary, diagnostic, static_cast<unsigned long>(g_app.config.bridgeTimeoutMilliseconds));
-                EnableWindow(g_trackerResearchButton, TRUE);
-                SetWindowTextW(g_trackerResearchButton, L"Tracker Capture");
-                std::wstring dialogMessage = diagnostic;
-                if (!summary.empty())
-                    dialogMessage += L"\r\n\r\n" + summary;
-                MessageBoxW(hwnd, dialogMessage.c_str(), ok ? L"Tracker compatibility research" : L"Tracker research error",
-                    ok ? MB_OK | MB_ICONINFORMATION : MB_OK | MB_ICONERROR);
-                if (ok)
-                    ShellExecuteW(hwnd, L"open", L"C:\\Temp", nullptr, nullptr, SW_SHOWNORMAL);
+                // Collect a Bridge reference and inspect native Tracker grids.
+                instrument_scan::start(static_cast<unsigned long>(g_app.config.bridgeTimeoutMilliseconds));
                 return 0;
             }
             case kButtonPositionCurrencyResearch:
@@ -2987,6 +2978,9 @@ namespace
             return 0;
         }
 
+        case openRefreshMessage:
+            if(openPanelActive.load()) StartRefresh(hwnd);
+            return 0;
         case WM_APP_REFRESH_COMPLETE:
         {
             std::unique_ptr<RefreshResult> result(reinterpret_cast<RefreshResult*>(lParam));
@@ -3329,6 +3323,7 @@ namespace
                     kMaximumSessionHistoryItems);
                 g_app.refreshRunning = false;
             }
+            RefreshVisiblePositions();
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         }
@@ -3423,7 +3418,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.46 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.55 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3507,7 +3502,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.46 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.55 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

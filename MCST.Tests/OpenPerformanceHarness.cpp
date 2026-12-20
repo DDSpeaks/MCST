@@ -5,7 +5,8 @@
 int main()
 {
     const auto check = [](bool ok, const char* message) { if (!ok) throw std::runtime_error(message); };
-    RunClosedPerformanceHarness();
+    SetFocus(nullptr); // Clear focus before the next mock window lifetime.
+ mockProcAddresses={{"sqlite3_open16",reinterpret_cast<void*>(mockOpen)},{"sqlite3_close",reinterpret_cast<void*>(mockClose)},{"sqlite3_exec",reinterpret_cast<void*>(mockExec)},{"sqlite3_prepare_v2",reinterpret_cast<void*>(mockPrepare)},{"sqlite3_bind_text16",reinterpret_cast<void*>(mockBind)},{"sqlite3_step",reinterpret_cast<void*>(mockStep)},{"sqlite3_finalize",reinterpret_cast<void*>(mockFinalize)},{"sqlite3_column_text16",reinterpret_cast<void*>(mockColumn)}};
     mockLoadLibrary = true; preferenceIni.clear(); performanceSampleRows.clear(); historyRows.clear();
     check(SavePerformanceInstrumentTerms(L"Broker", L"A1", L"ABC", L"USD", L"1"), "Instrument metadata save failed");
     TrackerStatusSnapshot snapshot;
@@ -15,13 +16,17 @@ int main()
     TrackerBridgeSection orders; orders.ok = true;
     orders.rows = {{L"Broker", L"A1", L"ABC", L"Sell", L"Stop", L"Working", L"10", L"110.00", L"ID", L""}};
     historyRows = {{L"Broker", L"A1", now().substr(0,10), now(), L"XYZ", L"Flat", L"0", L"0", L"50.00 USD", L"1"}};
+    MockWindow panel; panel.visible=true;openWindow=&panel;
+    OpenPerformanceProc(&panel,WM_CREATE,0,0);
+    check(openTableRows.empty(),"Unexpected initial data");
     CollectOpenPerformance(snapshot, orders);
+    RefreshVisiblePositions();
+    check(openTableRows.size()==1 && openView.current.cents==15000,"Direct first-open update failed");
     CollectOpenPerformance(snapshot, orders);
     check(performanceSampleRows.size() == 1, "A second poll duplicated the same minute sample");
     const auto& sample = performanceSampleRows.begin()->second;
     check(sample[4] == L"150.00" && sample[5] == L"100.00" && sample[6] == L"50.00", "Collector stored incorrect scope values");
-    MockWindow panel; panel.visible = true; openWindow = &panel;
-    OpenPerformanceProc(&panel, WM_CREATE, 0, 0);
+
     check(openView.current.Complete() && openView.stop.Complete(), "New panel did not use captured state");
     check(GetDlgItem(&panel, kOpenTable)->virtualCount == 1, "Position detail rows missing");
     check(openToday.cents == 5000 && openMonth.cents == 5000 && openSamples.size() == 1, "Panel totals/history missing");
@@ -89,7 +94,7 @@ int main()
     dollarSnapshot.accounts.rows = {{L"DollarBroker", L"D1", L"$ 3 254,55", L"$ 4 807,91", L"$ 182,99"}};
     dollarSnapshot.openPositions.rows = {{L"DollarBroker", L"D1", L"IONQ", L"Long", L"14", L"32,470", L"$ 54,40", now()}};
     const auto unresolved = OpenSeriesList(dollarSnapshot);
-    check(unresolved.size() == 1 && unresolved[0].currency.empty(), "Dollar currency guessed without confirmation");
+    check(unresolved.size() == 1 && unresolved[0].currency == L"USD", "Automatic USD default missing");
     check(SavePerformanceReportCurrency(L"DollarBroker", L"D1", L"USD"), "Reporting currency save failed");
     check(LoadPerformanceReportCurrency(L"DollarBroker", L"D1") == L"USD", "Reporting currency did not persist");
     check(LoadPerformanceReportCurrency(L"DollarBroker", L"OTHER").empty(), "Reporting currency leaked to another account");
@@ -102,11 +107,11 @@ int main()
     check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"($ 12,50)", L"USD"), parsedCurrency, parsedAmount) && parsedAmount == -1250, "Negative dollar amount failed");
     check(mcst::ResolveReportedDollar(L"$1$2", L"USD") == L"$1$2", "Malformed dollar amount accepted");
     check(mcst::ResolveReportedDollar(L"EUR 12,50", L"USD") == L"EUR 12,50", "Explicit EUR relabeled");
-    check(mcst::ResolveReportedDollar(L"CAD $ 12,50", L"USD") == L"CAD $ 12,50", "Conflicting dollar currency accepted");
+    check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"CAD $ 12,50", L"USD"), parsedCurrency, parsedAmount) && parsedCurrency == L"CAD" && parsedAmount == 1250, "Explicit CAD overwritten by USD default");
     openLogSettings.enabled = false;
     const auto dollarView = BuildOpenViewWithLogs(dollarSnapshot, {}, {}, choices[0]);
     check(dollarView.current.Complete() && dollarView.current.cents == 5440, "Dollar position result unavailable");
-    openLatest = dollarSnapshot; openChoices.clear(); openSelection = choices[0];
+    openLatest = dollarSnapshot; openChoices.clear(); openSelection = {L"DollarBroker",L"D1",L""};
     RefreshOpenView(&panel, true);
     check(openView.current.Complete() && openTableRows[0][4] == L"+54.40", "Dollar result missing from real panel");
     check(!openView.stop.Available(), "Unverified stop was fabricated");
@@ -114,4 +119,20 @@ int main()
     OpenPerformanceProc(&panel, WM_DESTROY, 0, 0);
     std::filesystem::remove_all(GetApplicationDirectory());
     std::cout << "Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).\n";
+    // Real collector/view paths: no saved terms, then automatic chart metadata + FX.
+    TrackerStatusSnapshot autoSnapshot;
+    autoSnapshot.openPositions.ok = true;
+    autoSnapshot.openPositions.rows = {{L"AutoBroker",L"AUTO1",L"AUTO",L"Long",L"10",L"100.00 USD",L"90.00 EUR",now()}};
+    autoSnapshot.automaticInstruments = {{L"AUTO",L"NASDAQ",L"USD",2,1,GetTickCount64()}};
+    autoSnapshot.automaticRates = {{L"USD",L"EUR",.9,45000,GetTickCount64()}};
+    TrackerBridgeSection autoOrders; autoOrders.ok = true;
+    autoOrders.rows = {{L"AutoBroker",L"AUTO1",L"AUTO",L"Sell",L"Stop",L"Working",L"10",L"110.00 USD",L"auto-id",L""}};
+    const OpenSeries autoScope{L"AutoBroker",L"AUTO1",L"EUR"};
+    const auto automaticView = BuildOpenViewWithLogs(autoSnapshot,autoOrders,OpenTerms(autoSnapshot),autoScope);
+    check(automaticView.stop.Complete() && automaticView.stop.cents == 9000, "Automatic chart terms and FX not consumed by real view");
+    autoSnapshot.automaticInstruments.push_back({L"AUTO",L"LSE",L"GBP",2,1,GetTickCount64()});
+    check(OpenTerms(autoSnapshot).empty(), "Conflicting exchanges silently matched");
+    check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"AUD $ 12.50", L""), parsedCurrency, parsedAmount) && parsedCurrency == L"AUD", "Explicit AUD lost");
+    check(mcst::ResolveReportedDollar(L"C$ 12.50", L"") == L"C$ 12.50", "Qualified dollar symbol guessed");
+
 }

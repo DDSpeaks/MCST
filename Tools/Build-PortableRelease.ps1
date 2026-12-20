@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$version = '1.22.46'
+$version = '1.22.55'
 $releaseTag = "v$version"
 $packageName = "MCST-Watchdog-$version-Windows-x64"
 
@@ -42,6 +42,7 @@ $files = [ordered]@{
     'Docs\PORTABLE_INSTALL.md' = 'INSTALL.md'
     'RELEASE_NOTES.md' = 'RELEASE_NOTES.md'
     'COVERED_QUEUE_PROBE_TRIAL.txt' = 'COVERED_QUEUE_PROBE_TRIAL.txt'
+    'Tools\Read-TrackerInstrumentFields.ps1' = 'MCExtras\Tools\Read-TrackerInstrumentFields.ps1'
     'LICENSE' = 'LICENSE'
 }
 

@@ -8,6 +8,13 @@ inline constexpr int kPositionCurrencyResearchBridgeVersion = 171;
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "../MCST.Shared/AutomaticBridgePolicy.h"
+
+struct TrackerAutomaticRate {
+    std::wstring source, target;
+    double rate = 0, requestedDateTime = 0;
+    std::uint64_t receivedTick = 0;
+};
 
 struct TrackerBridgeSection
 {
@@ -21,6 +28,8 @@ struct TrackerBridgeSection
     std::size_t sehFailures = 0;
     std::wstring diagnostic;
     std::vector<std::vector<std::wstring>> rows;
+    std::vector<std::vector<std::wstring>> stopSample;
+    std::uint64_t stopSampleTick = 0;
 };
 
 struct TrackerStatusSnapshot
@@ -54,6 +63,8 @@ struct TrackerStatusSnapshot
     std::size_t pagesOk = 0;
     std::size_t pagesFailed = 0;
     std::size_t sehFailures = 0;
+    std::vector<mcst::AutomaticInstrument> automaticInstruments;
+    std::vector<TrackerAutomaticRate> automaticRates;
     std::string rawPayload;
 };
 

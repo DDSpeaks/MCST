@@ -1,5 +1,10 @@
 #pragma once
 #include <windows.h>
+#include <atomic>
+inline constexpr UINT openRefreshMessage=WM_APP+87;
+inline std::atomic<bool> openPanelActive{false};
+void RefreshVisiblePositions();
+inline std::atomic<bool> requestStopSample{false};
 #include "../MCST.TrackerBridge/TrackerBridgeReader.h"
 void CollectTradingPerformance(const TrackerStatusSnapshot&, const std::wstring& dateOrder) noexcept;
 /** Shows a persistent child panel within the existing history tab area. */

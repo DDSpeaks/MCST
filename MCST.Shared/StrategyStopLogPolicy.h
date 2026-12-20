@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "OpenPerformancePolicy.h"
 #include <sstream>
 
@@ -132,6 +132,12 @@ inline StrategyStopRead ParseStrategyStopLog(const std::wstring& content, const 
         event.run = get(L"runid"); event.trade = get(L"tradeid"); event.origin = origin;
         event.broker = get(L"broker"); event.account = get(L"account"); event.symbol = get(L"symbol");
         event.action = PerformanceToken(get(L"action")); event.direction = PerformanceToken(get(L"direction"));
+        if (event.direction.empty() && get(L"schemaversion") == L"5" && origin == L"live") {
+            const auto reason = PerformanceToken(get(L"logtradereason"));
+            const bool longEntry = reason.find(L"golong") != std::wstring::npos;
+            const bool shortEntry = reason.find(L"goshort") != std::wstring::npos;
+            if (longEntry != shortEntry) event.direction = longEntry ? L"long" : L"short";
+        }
         event.entryStamp = get(L"entrydatetime"); event.writeStamp = get(L"logwritedatetime"); event.barStamp = get(L"eventbardatetime");
         event.priceCurrency = get(L"pricecurrency");
         if (event.priceCurrency.empty()) event.priceCurrency = get(L"priceandprofitcurrency");
@@ -150,7 +156,7 @@ inline StrategyStopRead ParseStrategyStopLog(const std::wstring& content, const 
 }
 struct StrategyStopMatch
 {
-    bool known = false;
+    bool known = false, candidate = false;
     long double price = 0, matchedEntry = 0;
     std::wstring priceText, currency, source, stamp, status = L"No matching live strategy stop";
 };
@@ -184,6 +190,8 @@ inline StrategyStopMatch MatchStrategyStop(const PositionPerformance& position, 
             trade.open = true; trade.observed = event;
         }
         if (event.action == L"stopinitial" || event.action == L"stopchanged" || event.action == L"stoploss") {
+            // A later uniquely timestamped stop supersedes an older same-second conflict.
+            if (trade.hasStop && event.writeStamp > trade.stop.writeStamp) trade.conflict = false;
             if (trade.hasStop && trade.stop.writeStamp == event.writeStamp &&
                 (std::fabs(trade.stop.stop - event.stop) > 1.0e-8L || trade.stop.entryStamp != event.entryStamp)) trade.conflict = true;
             trade.stop = event; trade.hasStop = true;
@@ -195,20 +203,21 @@ inline StrategyStopMatch MatchStrategyStop(const PositionPerformance& position, 
             }
         }
     }
-    std::size_t matches = 0;
+    std::size_t matches = 0, candidates = 0;
+    StrategyStopMatch candidate;
     for (const auto& item : trades) {
         const auto& trade = item.second;
         if (!trade.open || trade.closed) continue;
         const auto& observed = trade.observed;
         long double nativeEntry = position.entry;
-        if (nativeEntry <= 0 && observed.confirmedOriginBug && observed.entrySeparator) {
+        if (nativeEntry <= 0 && (observed.confirmedOriginBug || observed.origin == L"live") && observed.entrySeparator) {
             EntryDecimal parsed; std::wstring currency;
             if (EntryPriceNumber(position.entryText, currency, parsed, observed.entrySeparator))
                 nativeEntry = static_cast<long double>(parsed.magnitude) / parsed.scale;
         }
         if (trade.direction != position.direction || !position.direction || nativeEntry <= 0 ||
-            std::fabs(observed.quantity - position.quantity) > 1.0e-8L ||
-            std::fabs(observed.entry - nativeEntry) > (std::max)(0.00051L, std::fabs(nativeEntry) * 1.0e-7L)) continue;
+            std::fabs(observed.quantity - position.quantity) > 1.0e-8L) continue;
+        const bool sameEntry = std::fabs(observed.entry - nativeEntry) <= (std::max)(0.00051L, std::fabs(nativeEntry) * 1.0e-7L);
         ++matches;
         const auto& stop = trade.stop;
         std::int64_t entryMinute = 0;
@@ -225,12 +234,20 @@ inline StrategyStopMatch MatchStrategyStop(const PositionPerformance& position, 
         if (!position.entryCurrency.empty() && !stop.priceCurrency.empty() && position.entryCurrency != stop.priceCurrency) {
             result.known = false; result.status = L"Native/log entry currency mismatch"; continue;
         }
+        if (!sameEntry) {
+            ++candidates;
+            candidate.candidate = true; candidate.price = stop.stop; candidate.priceText = stop.stopText;
+            candidate.currency = stop.priceCurrency; candidate.source = stop.source; candidate.stamp = stop.writeStamp;
+            candidate.status = L"Log candidate only: entry price differs; not included in stop P/L";
+            continue;
+        }
         result.known = true; result.price = stop.stop; result.matchedEntry = nativeEntry; result.priceText = stop.stopText;
         result.currency = stop.priceCurrency; result.source = stop.source; result.stamp = stop.writeStamp;
         result.status = L"Strategy log level, broker confirmation unavailable";
         if (stop.confirmedOriginBug) result.status += L"; origin bug explicitly confirmed for this TradeID";
     }
-    if (matches > 1) { result.known = false; result.status = L"Multiple matching live strategy trades; stop withheld"; }
+    if (!result.known && matches == 1 && candidates == 1) result = candidate;
+    if (matches > 1) { result.known = false; result.candidate = false; result.status = L"Multiple matching live strategy trades; stop withheld"; }
     return result;
 }
 inline void ApplyStrategyStopFallback(OpenPerformanceData& view, const StrategyStopRead& input,
@@ -241,21 +258,31 @@ inline void ApplyStrategyStopFallback(OpenPerformanceData& view, const StrategyS
     const auto representedMissing = static_cast<std::size_t>(std::count_if(view.positions.begin(), view.positions.end(), [](const auto& p) { return !p.stopKnown; }));
     const auto extraMissing = view.stop.missing > representedMissing ? view.stop.missing - representedMissing : 0;
     for (auto& position : view.positions) {
-        if (position.stopKnown || position.stopStatus == L"Duplicate position key; result withheld") continue;
-        if (ordersAvailable && position.stopStatus != L"No matching active closing stop") continue;
+        if (position.stopKnown || position.stopSource == L"Bridge sample" || position.stopStatus == L"Duplicate position key; result withheld") continue;
         const auto match = MatchStrategyStop(position, input, logBroker, nowMinute, maximumAgeHours);
-        if (!match.known) { position.stopStatus += L" | Log: " + match.status; continue; }
+        if (!match.known) {
+            if (match.candidate) {
+                position.stopPriceText = match.priceText + L" " + match.currency + L" (candidate)";
+                position.stopSource = L"MLRS log: " + match.source + L" @ " + match.stamp;
+                position.logStop = true;
+            }
+            position.stopStatus += L" | Log: " + match.status;
+            continue;
+        }
         position.stopPriceText = match.priceText + (match.currency.empty() ? L" (native)" : L" " + match.currency);
         position.stopSource = L"MLRS log: " + match.source + L" @ " + match.stamp;
         position.logStop = true;
+        const auto nativeStatus = position.stopStatus;
         position.stopStatus = match.status + L" | " + position.stopSource;
+        if (ordersAvailable) position.stopStatus += L" | Native: " + nativeStatus;
         const auto instrument = terms.find(position.key);
         if (instrument == terms.end() || instrument->second.pointValue <= 0 || match.currency.empty() ||
-            instrument->second.currency != match.currency || position.currency != match.currency) {
-            position.stopStatus += L" | Stop price shown; P/L requires verified multiplier and matching currency (no FX assumed)";
+            instrument->second.currency != match.currency || InstrumentConversionFactor(instrument->second, position.currency) <= 0) {
+            position.stopStatus += L" | Stop price shown; multiplier or matching currency/usable MC conversion unavailable";
             continue;
         }
-        if (PerformanceCents(position.direction * (match.price - match.matchedEntry) * position.quantity * instrument->second.pointValue, position.stop)) position.stopKnown = true;
+        if (instrument->second.currency != position.currency) position.stopStatus += L" | MC currency conversion estimate; quote timestamp unavailable";
+        if (PerformanceCents(position.direction * (match.price - match.matchedEntry) * position.quantity * instrument->second.pointValue * InstrumentConversionFactor(instrument->second, position.currency), position.stop)) position.stopKnown = true;
     }
     view.stop = {}; view.stop.missing = extraMissing;
     for (const auto& position : view.positions) {

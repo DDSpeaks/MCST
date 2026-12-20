@@ -1,1 +1,0 @@
-227 static source/package checks passed. Windows build and live validation not performed.

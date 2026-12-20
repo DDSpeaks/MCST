@@ -1,4 +1,4 @@
-// Included within TradingPerformance.cpp's anonymous namespace. UI-thread snapshot only.
+﻿// Included within TradingPerformance.cpp's anonymous namespace. UI-thread snapshot only.
 constexpr int kMonthlyChart = 8, kMonthlyFull = 9, kMonthlySeries = 10;
 constexpr int kMonthlyPrevious = 11, kMonthlyNext = 12, kMonthlyNote = 13, kMonthlyTable = 14;
 constexpr int kMonthlyFromLabel = 20, kMonthlyToLabel = 21, kMonthlyAccountLabel = 22;
@@ -59,7 +59,7 @@ void ChartButtons(HWND h) {
     EnableWindow(GetDlgItem(h, kMonthlySeries), !chartView.data.series.empty());
     std::wstring note = chartView.dirty
         ? L"Filters changed. Press Refresh / Calculate. Chart and details still use the previous filters."
-        : L"Reported P/L from stored History. * = partial result; grey = unavailable. Select a month to see its contributing events.";
+        : L"Reported P/L from stored History. Bare $ defaults to USD; explicit codes take priority. * = partial; grey = unavailable. Select a month for events.";
     if (!chartView.dirty) {
         const auto today = now().substr(0, 10);
         note = L"Current cards: " + today.substr(0, 7) + L"-01 to " + today + L"; chart/table: " + chartView.data.from + L" to " + chartView.data.to + L". " + note;

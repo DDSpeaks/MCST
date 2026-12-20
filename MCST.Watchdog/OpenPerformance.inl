@@ -1,4 +1,4 @@
-// Included within TradingPerformance.cpp; worker state is guarded, UI state stays on the UI thread.
+﻿// Included within TradingPerformance.cpp; worker state is guarded, UI state stays on the UI thread.
 TrackerStatusSnapshot openLatest;
 TrackerBridgeSection openLatestOrders;
 std::wstring openCaptured, openCollectionError;
@@ -26,6 +26,11 @@ mcst::InstrumentTermsMap OpenTerms(const TrackerStatusSnapshot& snapshot)
         long double value = 0;
         if (stored.first.size() == 3 && mcst::PerformanceNumber(stored.second, value) && value > 0)
             result[{row[0], row[1], row[2]}] = {stored.first, value};
+        else {
+            mcst::AutomaticInstrument item;
+            if (mcst::ResolveAutomaticInstrument(snapshot.automaticInstruments, row[2], GetTickCount64(), item))
+                result[{row[0], row[1], row[2]}] = {item.currency, item.pointValue};
+        }
     }
     return result;
 }
@@ -37,8 +42,8 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
         if (row.size() < 8) continue;
         std::wstring currency; std::int64_t amount = 0;
         if (!mcst::ParseReportedMoney(row[6], currency, amount)) {
-            const auto verified = LoadPerformanceInstrumentTerms(row[0], row[1], row[2]);
-            if (!verified.first.empty()) mcst::ParseReportedMoney(row[6] + L" " + verified.first, currency, amount);
+            // Price currency is not evidence of the Tracker reporting currency.
+            currency.clear();
         }
         found.insert({row[0], row[1], currency});
     }
@@ -132,17 +137,37 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
             }
         }
     }
+    if (std::find(openChoices.begin(), openChoices.end(), openSelection) == openChoices.end()) {
+        std::vector<OpenSeries> replacements;
+        for (const auto& choice : openChoices)
+            if (choice.profile == openSelection.profile && choice.account == openSelection.account && !choice.currency.empty()) replacements.push_back(choice);
+        if(replacements.empty() && openChoices.size()==1 && !openChoices.front().currency.empty())
+            replacements.push_back(openChoices.front());
+        if (replacements.size() == 1) {
+            openSelection = replacements.front();
+            SendDlgItemMessageW(h, kOpenSeries, CB_SETCURSEL,
+                static_cast<WPARAM>(std::find(openChoices.begin(), openChoices.end(), openSelection) - openChoices.begin()), 0);
+        }
+    }
     openStamp = openCaptured;
     openView = BuildOpenViewWithLogs(openLatest, openLatestOrders, OpenTerms(openLatest), openSelection);
-    openStatus = openLatest.openPositions.ok ? L"Updated " + openCaptured : L"POSITIONS UNAVAILABLE: " + openLatest.openPositions.diagnostic;
-    if (!openLatestOrders.ok) openStatus += openLogSettings.enabled ? L" | " + openStrategyLogs.diagnostic : L" | Orders unavailable; enable MLRS logs for strategy stop levels.";
+    mcst::EstimateBridgeStops(openView,OpenTerms(openLatest));
+    openStatus = openCaptured.empty() ? L"Loading Tracker positions..." : openLatest.openPositions.ok ? L"Updated " + openCaptured : L"POSITIONS UNAVAILABLE: " + openLatest.openPositions.diagnostic;
+    if(requestStopSample.load()) openStatus += L" | Bridge sample requested";
+    else if(!openLatestOrders.stopSample.empty() && GetTickCount64()-openLatestOrders.stopSampleTick<90000)
+        openStatus += L" | Bridge: 25000 slots, " + std::to_wstring((GetTickCount64()-openLatestOrders.stopSampleTick)/1000) + L"s old, unverified";
+    else openStatus += L" | Orders unavailable: check Bridge V198 / Refresh";
+    if(openLogSettings.enabled) openStatus += L" | " + openStrategyLogs.diagnostic;
+    openStatus += L" | Bare $ defaults to USD; explicit currency codes take priority.";
     if (!openCollectionError.empty()) openStatus += L" | " + openCollectionError;
     if (openSaveFailed) openStatus += L" | Could not save preferences.";
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
     if (!selectionPresent || openSelection.currency.empty()) {
         openView.current = {}; openView.stop = {};
-        openStatus += L" | Currency unresolved: click P/L currency... and verify USD, then select the current account/series.";
+        openStatus += L" | P/L currency unresolved: native reporting currency is missing; instrument price currency cannot establish it.";
     }
+    openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
+        + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
     openToday = {}; openMonth = {}; openSamples.clear();
     try {
         DB db;
@@ -168,7 +193,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
         openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
             position.quantityText, position.entryText,
             position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
-            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : L"") : L"Unavailable", position.stopPriceText, position.stopStatus});
+            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", position.stopPriceText, position.stopStatus});
     }
     ListView_SetItemCountEx(GetDlgItem(h, kOpenTable), static_cast<int>(openTableRows.size()), 0);
     openPage = (std::min)(openPage, openView.positions.empty() ? std::size_t{0} : (openView.positions.size() - 1) / 6);
@@ -262,7 +287,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     if (current.Available()) maximum = (std::max)(maximum, std::fabs(static_cast<long double>(current.cents)));
     if (stop.Available()) maximum = (std::max)(maximum, std::fabs(static_cast<long double>(stop.cents)));
     const mcst::PerformanceAmount barAmounts[] = {current, stop};
-    const wchar_t* barLabels[] = {L"Current P/L", L"P/L at stop levels"};
+    const wchar_t* barLabels[] = {L"Current P/L", L"Est. P/L at stops"};
     for (int i = 0; i < 2; ++i) {
         const auto& amount = barAmounts[i]; const int y = 316 + i * 36;
         label(barLabels[i], 16, y, 170, 28, openBody, navy);
@@ -322,7 +347,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         label(position.instrument, x, 682, columnWidth - 4, 22, openBody, navy);
     }
     if (openView.positions.empty()) label(L"No positions available in the selected scope", 120, 554, width - 150, 26, openBody, muted);
-    label(L"Solid: current P/L   |   Hatched: P/L at stop levels   |   Select a row, then Instrument details to verify point value/currency.", 16, 707, width - 32, 24, openBody, muted);
+    label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified   |   Select a row, then Instrument details to verify point value/currency.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
     label(L"P/L HISTORY", 16, 940, width - 32, 26, openHeading, navy);
     label(L"From / To for custom range (YYYY-MM-DD); press Refresh after editing", 466, 966, width - 482, 26, openBody, muted);
@@ -375,7 +400,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         label(points.back().stamp, width - 250, 1224, 230, 22, openBody, muted);
     }
     label(L"Navy: reported realized MTD   |   Green: reported realized MTD + open P/L   |   Sampled across selected range; gaps preserved", 16, 1252, width - 32, 24, openBody, muted);
-    label(L"Snapshot history, not account return. Stop scenario assumes fills at stop prices; costs/FX excluded.", 16, 1280, width - 32, 24, openBody, muted);
+    label(L"Snapshot history, not account return. Stop fills assumed; costs excluded; MC FX values are estimates.", 16, 1280, width - 32, 24, openBody, muted);
 }
 HWND logSettingsWindow = nullptr;
 LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM l)
@@ -450,7 +475,7 @@ LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
         };
         add(L"STATIC", reportCurrencyScope.profile + L" / " + reportCurrencyScope.account, 0, 0, 16, 12, 500, 28);
-        add(L"STATIC", L"Enter USD only after verifying that MultiCharts reports this account in USD. Blank disables dollar-symbol resolution. This does not convert currency or rewrite stored history.", 0, 0, 16, 48, 500, 80);
+        add(L"STATIC", L"A bare dollar sign defaults to USD. Explicit currency codes take priority. Leaving this optional field blank uses the automatic default. This setting does not perform currency conversion.", 0, 0, 16, 48, 500, 80);
         add(L"EDIT", LoadPerformanceReportCurrency(reportCurrencyScope.profile, reportCurrencyScope.account), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 1, 16, 138, 150, 28);
         add(L"BUTTON", L"Save", WS_TABSTOP | BS_PUSHBUTTON, 2, 266, 182, 116, 30);
         add(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 3, 396, 182, 116, 30);
@@ -509,7 +534,7 @@ LRESULT CALLBACK PerformanceTermsProc(HWND h, UINT message, WPARAM w, LPARAM l)
         add(L"EDIT", stored.first, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 1, 382, 52, 164, 28);
         add(L"STATIC", L"Value per 1.0 price point per unit/contract", 0, 0, 16, 94, 350, 24);
         add(L"EDIT", stored.second, WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 2, 382, 92, 164, 28);
-        add(L"STATIC", L"Verify these values in MultiCharts Instrument Settings. Stocks normally use 1; futures require their contract point value. Use the same price and P/L currency. These values are saved for this exact broker/account/instrument.", 0, 0, 16, 140, 540, 78);
+        add(L"STATIC", L"Current chart metadata is used automatically when available. Entering values here overrides it for this broker/account/instrument. Specify the price currency and actual contract point value; P/L may use a different currency.", 0, 0, 16, 140, 540, 78);
         add(L"BUTTON", L"Save verified values", WS_TABSTOP | BS_PUSHBUTTON, 3, 184, 232, 190, 32);
         add(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 4, 390, 232, 156, 32);
         return 0;
@@ -622,7 +647,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             if (openPreferences.period == 2 && (!mcst::ChartIsoDate(from) || !mcst::ChartIsoDate(to) || from > to)) {
                 MessageBoxW(h, L"Use valid YYYY-MM-DD dates, From <= To.", L"Open Positions", MB_OK | MB_ICONERROR); return 0;
             }
-            openHistoryDirty = false; SaveOpenView(); RefreshOpenView(h, true); return 0;
+            requestStopSample.store(true); PostMessageW(GetParent(h),openRefreshMessage,0,0); openHistoryDirty = false; SaveOpenView(); RefreshOpenView(h, true); return 0;
         }
         if (id == kOpenPrint && notification == BN_CLICKED) { PrintOpenReport(h); return 0; }
         if (id == kOpenLogSettings && notification == BN_CLICKED) { ShowStrategyLogSettings(h); return 0; }

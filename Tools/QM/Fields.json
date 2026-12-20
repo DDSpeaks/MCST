@@ -1,0 +1,51 @@
+{
+  "Stocks": [
+    {
+      "Key": "Symbol",
+      "Id": "189",
+      "Class": "Edit"
+    },
+    {
+      "Key": "Source",
+      "Id": "188",
+      "Class": "ComboBox"
+    },
+    {
+      "Key": "Root",
+      "Id": "190",
+      "Class": "Edit"
+    },
+    {
+      "Key": "Description",
+      "Id": "191",
+      "Class": "Edit"
+    }
+  ],
+  "Settings": [
+    {
+      "Key": "Exchange",
+      "Id": "130",
+      "Class": "ComboBox"
+    },
+    {
+      "Key": "PriceScale",
+      "Id": "163",
+      "Class": "ComboBox"
+    },
+    {
+      "Key": "MinMovement",
+      "Id": "169",
+      "Class": "Edit"
+    },
+    {
+      "Key": "BigPointValue",
+      "Id": "172",
+      "Class": "Edit"
+    },
+    {
+      "Key": "CurrencyRaw",
+      "Id": "248",
+      "Class": "ComboBox"
+    }
+  ]
+}

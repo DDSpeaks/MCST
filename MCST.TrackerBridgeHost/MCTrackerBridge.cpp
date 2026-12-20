@@ -25,6 +25,7 @@
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <locale>
 #include <map>
 #include <set>
 #include <cwctype>
@@ -40,6 +41,7 @@
 #include <mutex>
 #include <array>
 #include "../MCST.Shared/TrackerValidationPolicy.h"
+#include "../MCST.Shared/AutomaticBridgePolicy.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -50,7 +52,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 195;
+    constexpr int kBridgeVersion = 198;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -13576,6 +13578,10 @@ DWORD sehCode = 0;
         out << "ENDSECTION\t" << section.name << "\n";
     }
 
+    bool RunGuidedOnTrackerUi(const Snapshot& snapshot, const std::shared_ptr<GuidedUiWork>& work,
+        std::wstring& diagnostic);
+    #include "InstrumentResearch.inl"
+
     bool BuildV153StatusReportSnapshot(
         const Snapshot& snapshot,
         std::string& payload,
@@ -13589,7 +13595,8 @@ DWORD sehCode = 0;
         const char* recoveryTier = "hint-targeted-full",
         ULONGLONG processWideTimeBudgetMs = 3000,
         std::size_t processWideByteBudget = 512ull * 1024ull * 1024ull,
-        std::string* tabViewDiagnosticOutput = nullptr)
+        std::string* tabViewDiagnosticOutput = nullptr,
+        bool instrumentResearch = false, bool orderStops = false)
     {
         V153GridReadLockGuard lock;
 
@@ -13644,6 +13651,9 @@ DWORD sehCode = 0;
         if (tabViewDiagnosticOutput)
             *tabViewDiagnosticOutput = tabViewDiagnostic;
         compatibilityMatched = trackerProfile.matched;
+
+        if (instrumentResearch)
+            return BuildInstrumentResearch(snapshot, trackerProfile, tabView, flexGridRttiVtables, payload, orderStops);
 
         V153GridSectionResult accounts = ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "accounts",
@@ -13862,6 +13872,53 @@ DWORD sehCode = 0;
     }
 
 
+    struct AutomaticRate
+    {
+        int id = 0, from = 0, to = 0;
+        double rate = 0, requestedDateTime = 0;
+        ULONGLONG queued = 0, completed = 0;
+        bool dispatched = false, done = false;
+    };
+    std::mutex automaticMutex;
+    std::vector<mcst::AutomaticInstrument> automaticInstruments;
+    std::vector<AutomaticRate> automaticRates;
+    int automaticNextId = 0;
+    std::wstring AutomaticIso(int code) { return code == 1 ? L"USD" : code == 2 ? L"EUR" : L""; }
+    bool QueueAutomaticRate(int from, int to)
+    {
+        if (from < 1 || from > 2 || to < 1 || to > 2 || from == to) return false;
+        const std::lock_guard<std::mutex> lock(automaticMutex);
+        const auto now = GetTickCount64();
+        if (automaticNextId >= 2000000000) return false;
+        for (auto& item : automaticRates) {
+            if (item.from != from || item.to != to) continue;
+            if ((item.done && now - item.completed < 60000) || (!item.done && now - item.queued < 30000)) return true;
+            item = {}; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now;
+            return true;
+        }
+        if (automaticRates.size() >= 2 || automaticNextId >= 2000000000) return false;
+        AutomaticRate item; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now;
+        automaticRates.push_back(item); return true;
+    }
+    void AppendAutomaticData(std::string& payload)
+    {
+        const std::lock_guard<std::mutex> lock(automaticMutex);
+        const auto now = GetTickCount64();
+        std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
+        for (const auto& item : automaticInstruments) {
+            if (!mcst::AutomaticFresh(now, item.receivedTick) || item.pointValue <= 0) continue;
+            out << "AUTO_TERM\t" << V153EscapeField(item.symbol) << '\t' << V153EscapeField(item.exchange)
+                << '\t' << item.category << '\t' << V153EscapeField(item.currency) << '\t' << item.pointValue << '\t' << (now - item.receivedTick) << "\n";
+        }
+        for (const auto& item : automaticRates) {
+            if (!item.done || !mcst::AutomaticFresh(now, item.completed)) continue;
+            out << "AUTO_FX\t" << V153EscapeField(AutomaticIso(item.from)) << '\t'
+                << V153EscapeField(AutomaticIso(item.to)) << '\t' << item.rate << '\t' << item.requestedDateTime << '\t' << (now - item.completed) << "\n";
+        }
+        const auto end = payload.rfind("END\n");
+        if (end != std::string::npos) payload.insert(end, out.str());
+    }
+
     #include "GuidedTrackerValidation.inl"
 
     mcbridge::Status ProcessRequest(
@@ -13869,7 +13926,12 @@ DWORD sehCode = 0;
         const std::string& requestPayload,
         std::string& responsePayload)
     {
-        (void)requestPayload;
+        if (static_cast<mcbridge::Command>(request.command) == mcbridge::Command::QueueCurrencyRate) {
+            const int from = requestPayload == "USD\tEUR" ? 1 : requestPayload == "EUR\tUSD" ? 2 : 0;
+            const bool queued = from && QueueAutomaticRate(from, 3 - from);
+            responsePayload = queued ? "queued" : "unsupported_currency_pair";
+            return queued ? mcbridge::Status::Ok : mcbridge::Status::UnsupportedCommand;
+        }
         const auto command = static_cast<mcbridge::Command>(request.command);
         Snapshot snapshot = CaptureSnapshot();
 
@@ -13893,6 +13955,16 @@ DWORD sehCode = 0;
             responsePayload = TrackerMapJson(snapshot);
             return snapshot.trackerFound ? mcbridge::Status::Ok : mcbridge::Status::TrackerNotFound;
 
+        case mcbridge::Command::ReadOrderStops:
+        case mcbridge::Command::CaptureInstrumentResearch:
+        {
+            bool tabFound = false, matched = false;
+            std::size_t pages = 0, failures = 0;
+            const bool captured = BuildV153StatusReportSnapshot(snapshot, responsePayload, false,
+                tabFound, matched, pages, failures, 100, 8ull * 1024ull * 1024ull,
+                "instrument-research", 3000, 512ull * 1024ull * 1024ull, nullptr, true, command == mcbridge::Command::ReadOrderStops);
+            return captured ? mcbridge::Status::Ok : mcbridge::Status::InternalError;
+        }
         case mcbridge::Command::TakeLocalSnapshot:
         {
             std::vector<std::wstring> paths;
@@ -14079,6 +14151,7 @@ DWORD sehCode = 0;
         case mcbridge::Command::GetStatusReportSnapshot:
         {
             const bool built = BuildV179StatusReportSnapshotWithRecovery(snapshot, responsePayload);
+            AppendAutomaticData(responsePayload);
             return built ? mcbridge::Status::Ok : mcbridge::Status::ExtractorCallFailed;
         }
 
@@ -14499,4 +14572,101 @@ int __stdcall MCBridge_Shutdown()
 int __stdcall MCBridge_GetVersion()
 {
     return kBridgeVersion;
+}
+
+// Opt-in PL diagnostic only; not a production currency rate source.
+int __stdcall MCBridge_RecordCurrencyTest(int stage, double chartDateTime, double amount)
+{
+    try
+    {
+        if ((stage != 1 && stage != 2) || !std::isfinite(chartDateTime) || !std::isfinite(amount))
+            return MC_BRIDGE_ERROR;
+        static std::mutex diagnosticMutex;
+        const std::lock_guard<std::mutex> lock(diagnosticMutex);
+        const auto path = std::filesystem::path(kOutputDirectory) /
+            (L"MCST-CurrencyTest-" + std::to_wstring(GetCurrentProcessId()) + L".txt");
+        std::ofstream out(path, stage == 1 ? std::ios::trunc : std::ios::app);
+        if (!out) return MC_BRIDGE_ERROR;
+        out << std::setprecision(17) << "stage=" << stage
+            << " chart_datetime=" << chartDateTime << " recorded_tick_ms=" << GetTickCount64() << "\n";
+        if (stage == 1)
+            out << "STARTED: convert_currency, 100 USD to EUR.\n";
+        else
+            out << "RETURNED: EUR=" << amount << " implied_EUR_per_USD=" << amount / 100.0
+                << " positive_finite=" << (amount > 0.0 ? "yes" : "no")
+                << "\nRate timestamp and freshness unknown; diagnostic result only.\n";
+        out.flush();
+        return out ? MC_BRIDGE_OK : MC_BRIDGE_ERROR;
+    }
+    catch (...) { return MC_BRIDGE_ERROR; }
+}
+
+int __stdcall MCBridge_PublishInstrument(const char* symbol, const char* exchange, int category, const char* currency, double pointValue)
+{
+    try {
+        // LPSTR supplied by PowerLanguage uses the Windows ANSI code page.
+        const auto decode = [](const char* text, int limit) -> std::wstring {
+            if (!text) return {};
+            int length = 0; while (length <= limit && text[length]) ++length;
+            if (length == 0 || length > limit) return {};
+            const int count = MultiByteToWideChar(CP_ACP, 0, text, length, nullptr, 0);
+            if (count <= 0) return {};
+            std::wstring value(static_cast<std::size_t>(count), L'\0');
+            if (MultiByteToWideChar(CP_ACP, 0, text, length, value.data(), count) != count) return {};
+            return value;
+        };
+        mcst::AutomaticInstrument item;
+        item.symbol = decode(symbol, 128); item.exchange = decode(exchange, 64);
+        item.currency = decode(currency, 3); item.category = category; item.pointValue = pointValue;
+        if (item.symbol.empty() || item.currency.size() != 3 || !std::isfinite(pointValue) || pointValue <= 0 || pointValue > 1e9) return MC_BRIDGE_ERROR;
+        for (const auto ch : item.currency) if (ch < L'A' || ch > L'Z') return MC_BRIDGE_ERROR;
+        item.receivedTick = GetTickCount64();
+        const std::lock_guard<std::mutex> lock(automaticMutex);
+        for (auto& old : automaticInstruments) {
+            if (old.symbol == item.symbol && old.exchange == item.exchange) {
+                if (mcst::AutomaticFresh(item.receivedTick, old.receivedTick)) {
+                    if (old.pointValue <= 0) return MC_BRIDGE_ERROR;
+                    if (old.currency != item.currency || old.category != item.category || old.pointValue != item.pointValue) {
+                        // Quarantine conflicting chart definitions rather than choosing the last publisher.
+                        old.pointValue = 0; old.receivedTick = item.receivedTick; return MC_BRIDGE_ERROR;
+                    }
+                }
+                old = item; return MC_BRIDGE_OK;
+            }
+        }
+        automaticInstruments.erase(std::remove_if(automaticInstruments.begin(), automaticInstruments.end(),
+            [&](const auto& old) { return !mcst::AutomaticFresh(item.receivedTick, old.receivedTick); }), automaticInstruments.end());
+        if (automaticInstruments.size() >= 128) return MC_BRIDGE_ERROR;
+        automaticInstruments.push_back(item); return MC_BRIDGE_OK;
+    } catch (...) { return MC_BRIDGE_ERROR; }
+}
+
+double __stdcall MCBridge_CurrencyRequest(int field)
+{
+    try {
+        const std::lock_guard<std::mutex> lock(automaticMutex);
+        const auto now = GetTickCount64();
+        for (auto& item : automaticRates) {
+            if (item.done || now - item.queued >= 30000) continue;
+            if (field == 0) { item.dispatched = true; return item.id; }
+            if (item.dispatched) return field == 1 ? item.from : field == 2 ? item.to : 0;
+            return 0;
+        }
+    } catch (...) { }
+    return 0;
+}
+
+int __stdcall MCBridge_CompleteCurrencyRequest(int requestId, double requestedDateTime, double convertedUnit)
+{
+    try {
+        if (!std::isfinite(requestedDateTime) || !std::isfinite(convertedUnit) || convertedUnit <= 0 || convertedUnit >= 1e9) return MC_BRIDGE_ERROR;
+        const std::lock_guard<std::mutex> lock(automaticMutex);
+        const auto now = GetTickCount64();
+        for (auto& item : automaticRates) {
+            if (item.id != requestId || item.done || !item.dispatched || now - item.queued >= 30000) continue;
+            item.rate = convertedUnit; item.requestedDateTime = requestedDateTime;
+            item.completed = now; item.done = true; return MC_BRIDGE_OK;
+        }
+    } catch (...) { }
+    return MC_BRIDGE_ERROR;
 }

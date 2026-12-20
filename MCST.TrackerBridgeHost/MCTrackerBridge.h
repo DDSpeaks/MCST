@@ -30,3 +30,10 @@ enum MCBridgeResult : int
     MC_BRIDGE_SHUTDOWN_TIMEOUT = -6,
     MC_BRIDGE_SELF_REFERENCE_FAILED = -7
 };
+
+MCBRIDGE_API int __stdcall MCBridge_RecordCurrencyTest(int stage, double chartDateTime, double amount);
+
+// Additive exports used only by the current PL host; no MC internal calls.
+MCBRIDGE_API int __stdcall MCBridge_PublishInstrument(const char* symbol, const char* exchange, int category, const char* currency, double pointValue);
+MCBRIDGE_API double __stdcall MCBridge_CurrencyRequest(int field);
+MCBRIDGE_API int __stdcall MCBridge_CompleteCurrencyRequest(int requestId, double requestedDateTime, double convertedUnit);

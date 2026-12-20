@@ -47,12 +47,14 @@ struct IUIAutomationTablePattern {
 };
 struct IUIAutomationElement {
     std::wstring name;
-    int process=1;BOOL offscreen=FALSE;
+    int process=1;BOOL offscreen=FALSE; BOOL password=FALSE; int controlType=50033;
     IUIAutomationGridPattern* grid=nullptr;
     IUIAutomationTablePattern* table=nullptr;
     IUIAutomationValuePattern value;
     IUIAutomationElementArray descendants;
     void Release(){}
+    HRESULT get_CurrentIsPassword(BOOL* out){*out=password;return S_OK;}
+    HRESULT get_CurrentControlType(int* out){*out=controlType;return S_OK;}
     HRESULT get_CurrentName(BSTR* out){*out=MockBstr(name);return S_OK;}
     HRESULT get_CurrentProcessId(int* out){*out=process;return S_OK;}
     HRESULT get_CurrentIsOffscreen(BOOL* out){*out=offscreen;return S_OK;}
@@ -78,10 +80,15 @@ struct IUIAutomation2 {
     void Release(){}
     HRESULT put_ConnectionTimeout(int){return S_OK;}
     HRESULT put_TransactionTimeout(int){return S_OK;}
+    HRESULT CreateTrueCondition(IUIAutomationCondition** out){*out=&condition;return S_OK;}
     HRESULT CreatePropertyCondition(int,VARIANT,IUIAutomationCondition** out){*out=&condition;return S_OK;}
     HRESULT ElementFromHandle(HWND,IUIAutomationElement** out){*out=&mockAutomationRoot;return S_OK;}
 };
 inline IUIAutomation2 mockAutomation;
 inline HRESULT CoCreateInstance(int,void*,int,int,void** out){*out=&mockAutomation;return S_OK;}
 inline DWORD GetWindowThreadProcessId(HWND,DWORD* process){*process=1;return 1;}
-inline BOOL EnumWindows(BOOL(*callback)(HWND,LPARAM),LPARAM parameter){static MockWindow window;window.visible=true;return callback(&window,parameter);}
+inline MockWindow mockTopWindow;
+inline BOOL EnumWindows(BOOL(*callback)(HWND,LPARAM),LPARAM parameter){mockTopWindow.visible=true;return callback(&mockTopWindow,parameter);}
+
+using CONTROLTYPEID=int;
+constexpr int TreeScope_Descendants=4,UIA_EditControlTypeId=50004,UIA_DataGridControlTypeId=50028,UIA_TableControlTypeId=50036;

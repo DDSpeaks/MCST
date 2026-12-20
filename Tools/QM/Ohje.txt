@@ -1,0 +1,25 @@
+﻿MCST QuoteManager Research 1.2 | Windows PowerShell 5.1
+Pura paketti. Käynnistä Windows PowerShell puretussa kansiossa ja aja
+.\QM.ps1
+
+Pidä yksi QuoteManager auki. Jokaisessa vaiheessa palaa PowerShelliin ja paina Enter.
+1. Valitse näkyvä IONQ:xnys-rivi. Edit Symbol on tässä vaiheessa kiinni.
+2. Avaa saman rivin Edit Symbol ja Stocks. Älä vaihda datalähdettä.
+3. Valitse samassa ikkunassa Settings. Sulje vasta lukemisen jälkeen Cancelilla.
+Jos datalähde on muuttunut, älä korjaa sitä tätä testiä varten.
+
+Tulokset ovat kansiossa C:\MCExtras\QM_IONQ_<aikaleima> ja viereisessä ZIPissä.
+Report.json sisältää havainnot. List, Stocks ja Settings sisältävät UIA-tietoja
+tai virheen. Tarkista tiedot ennen jakamista. List voi sisältää muitakin sarakeotsikoita.
+Voit laskea kentät uudelleen vanhoista JSON-tiedostoista QuoteManager suljettuna antamalla tuloskansion polun
+.\QM.ps1 -Replay 'C:\MCExtras\QM_IONQ_<aikaleima>'
+
+Pidä Fields.json ja QM.ps1 samassa kansiossa. Replay tulostaa uuden yhteenvedon
+muuttamatta alkuperäisiä tiedostoja. Tunnistus käyttää IONQ-testissä havaittuja
+kenttätunnuksia ja ikkunaluokkia. Tyhjän Value-arvon tilalla käytetään Name-arvoa.
+DIALOG_COMPLETE_LIST_UNVERIFIED tarkoittaa, että dialogin tiedot saatiin,
+mutta listan ja dialogin tietoja ei voitu verrata. LIST_CONFLICT kertoo erosta.
+LIST_DIALOG_MATCH tarkoittaa symbolin, tietolähteen, pörssin ja tyypin vastaavuutta.
+INCOMPLETE tarkoittaa puuttuvaa tietoa tai eri ikkunaa. Tarkista arvot käsin.
+Data Source ei vahvista kaupankäyntivälittäjää. BrokerMapping pysyy UNVERIFIED.
+Lukuprosessin aikaraja on 45 s. Watchdog lukee välimuistin Instrument Scan -raporttiin.

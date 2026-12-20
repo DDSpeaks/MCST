@@ -1,0 +1,12 @@
+Watchdog 1.22.53 / QM 1.2 – IONQ:xnys
+Käännä Watchdog Visual Studio 2022:ssa Release x64. Bridge V197 säilyy.
+Aja Tools\QM-kansiossa .\QM.ps1 ja seuraa Ohje.txt:n kolmea vaihetta.
+Vain uusi onnistunut dialogiluku päivittää C:\MCExtras\QMCache\IONQ_xnys.tsv:n.
+Replay näyttää raportin kirjoittamatta välimuistiin. Jos luku epäonnistuu,
+vanha tieto voi jäädä levylle. Tarkista aina aika ja tietolähde.
+Käynnistä Watchdogin Instrument Scan. Avaa uusimman tutkimuskansion SUMMARY.txt
+(C:\MCExtras\InstrumentResearch). Etsi QuoteManager cache ja tarkista aika,
+IONQ:xnys, tietolähde, Stock, NYSE, USD, 1/100, 1 ja 1. Toista lukeminen
+varmistaaksesi, että aika vaihtuu. Listavertailu voi jäädä vahvistamatta.
+Tämä on yhden symbolin tutkimusversio. Ei automaattista listahakua, valuuttamuunnosta
+eikä kaupankäynnin muutoksia. Windows-käännös ja käyttötesti ovat tekemättä.

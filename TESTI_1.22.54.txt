@@ -1,0 +1,25 @@
+MCST-Watchdog 1.22.54 – Open Positions / Bridge V197
+Avaa MCST.sln Visual Studio 2022:ssa ja käännä MCST.Watchdog, Release x64.
+Säilytä toimiva V197 DLL. Ei QM-skriptiä eikä Instrument Scania tähän testiin.
+Avaa Tracker ja Watchdogin Open Positions. Näytön avaus tai Refresh pyytää
+uuden otoksen seuraavalla Watchdogin taustapäivityksellä. Odota päivitystä.
+Tarkista Stop price ja Protection / source. Vertaa tunnusta, hintaa ja tilaa
+Orders-näkymään. Älä muuta toimeksiantoja testiä varten.
+
+Bridge V197 lukee ensimmäiset 24 Orders-riviä. Otos vanhenee 90 sekunnissa.
+Näytön ajastin päivittää näkymän 5 sekunnin välein. Refresh uusii pyynnön.
+Käytössä on mitatun MC17-version sarakejärjestys. Jos järjestys muuttuu,
+tulos voi puuttua tai olla väärä. Tunnus yksilöi toimeksiannon saman profiilin,
+tilin ja symbolin sisällä. Avoimella positiolla ei ole samaa tunnuskenttää.
+Tunnistus edellyttää oikeaa sulkusuuntaa ja koko positiota vastaavaa jäljellä
+olevaa määrää. Saved ei yksin riitä. Eri tunnuksille jaettu suojaus tai
+ristiriitaiset tapahtumat eivät tuota yhtä Bridge-hintaa.
+Sent unverified = Trackerissa havaittu ehdokas. Se ei vahvista suojausta
+välittäjällä. Bridge-otoksesta ei lasketa Stop P/L:ää. Aiempi UI-luku
+säilyy ensisijaisena, jos se tuottaa laskettavan tuloksen. MLRS-loki on
+valinnainen varalähde. Puuttuva osuma ei osoita suojauksen puuttumista.
+Testiversio ei muuta toimeksiantoja. Windows-käännös ja käyttötesti avoinna.
+
+Offline: käännä MCST.Tests/BridgeStopReplay.cpp C++17:llä ilman NDEBUGia.
+Syötä 20.12.2026 klo 18.08 NativeTrackerResearch.txt vakiosyötteeseen.
+Tiedosto ei sisälly lähdekoodipakettiin.

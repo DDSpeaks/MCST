@@ -1,5 +1,6 @@
 ﻿#define NOMINMAX
 #include "TradingPerformance.h"
+#include "../MCST.Shared/BridgeStopSample.h"
 #include "AppConfig.h"
 #include "TrackerDateParser.h"
 #include <filesystem>
@@ -299,7 +300,7 @@ void CollectTradingPerformance(const TrackerStatusSnapshot& original,const std::
   else if(s.positionHistory.rows.empty())status+=L"\r\nHistory was read successfully but is empty. Check the selected history period in MC; empty does not mean zero P/L.";
   if(skipped)status+=L"\r\nSome history dates/rows could not be parsed. Check [Tracker] date_order=DMY, MDY or YMD in the INI if automatic date order is ambiguous; no date order is guessed.";
   if(!s.accounts.ok)status+=L"\r\nAccount snapshots unavailable: "+s.accounts.diagnostic;
-  status+=L"\r\nOpen Positions reads Orders independently through UI Automation when available. Account snapshots update when values or the local date change.";
+  status+=L"\r\nOpen Positions: UI Orders plus unverified Bridge sample on panel entry or Refresh. Account snapshots update when values or the local date change.";
  }catch(const std::exception& e){std::lock_guard<std::mutex> l(guard);const std::string error=e.what();status=L"Trading database collection failed: "+std::wstring(error.begin(),error.end())+L". Existing monitoring is unaffected.";}
  catch(...){std::lock_guard<std::mutex> l(guard);status=L"Trading database collection failed; existing monitoring unaffected";}
 }
@@ -380,6 +381,9 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
         openCollectionError = L"Open performance collection failed; monitoring is unaffected";
     }
 }
+void RefreshVisiblePositions(){
+    if(openWindow && IsWindowVisible(openWindow) && !termsWindow) RefreshOpenView(openWindow,true);
+}
 void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
 {
     if (!openWindow && visible) {
@@ -395,6 +399,11 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
     }
     if (!openWindow) return;
     const bool becomingVisible = visible && !IsWindowVisible(openWindow);
+    openPanelActive.store(visible);
+    if(becomingVisible) {
+        requestStopSample.store(true);
+        PostMessageW(owner,openRefreshMessage,0,0);
+    }
     if (becomingVisible)
     {
         openScroll = 0;
@@ -412,6 +421,7 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
         if (GetFocus() == openWindow || IsChild(openWindow, GetFocus())) SetFocus(owner);
     }
     if (IsWindowVisible(openWindow) != static_cast<BOOL>(visible)) ShowWindow(openWindow, visible ? SW_SHOW : SW_HIDE);
+    if(becomingVisible) RefreshVisiblePositions();
 }
 bool HandleOpenPerformanceMessage(MSG* message)
 {

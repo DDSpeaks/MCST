@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <string>
 #include <cstdint>
 #include <limits>
@@ -54,20 +54,21 @@ inline bool ParseReportedMoney(std::wstring text,std::wstring& currency,std::int
     if(amount>(maximum-minor)/100)return false;
     cents=static_cast<std::int64_t>(amount*100+minor);if(negative)cents=-cents;return true;
 }
-// A bare dollar sign is accepted only with an explicitly verified USD reporting currency.
+// User-selected default: a bare $ means USD. Explicit currency codes take priority.
 inline std::wstring ResolveReportedDollar(std::wstring text, const std::wstring& verifiedCurrency)
 {
-    if (verifiedCurrency != L"USD" || text.find(L'$') == std::wstring::npos
-        || text.find(L'$', text.find(L'$') + 1) != std::wstring::npos) return text;
-    std::wstring candidate = text;
-    for (auto& ch : candidate) if (ch == L'$') ch = L' ';
+    const auto dollar = text.find(L'$');
+    if (dollar == std::wstring::npos || text.find(L'$', dollar + 1) != std::wstring::npos) return text;
+    std::wstring candidate = text; candidate[dollar] = L' ';
+    std::wstring currency; std::int64_t amount = 0;
+    // CAD $ / AUD $ and other explicit codes retain their original meaning.
+    if (ParseReportedMoney(candidate, currency, amount)) return candidate;
+    if (!verifiedCurrency.empty() && verifiedCurrency != L"USD") return text;
     const auto first = candidate.find_first_not_of(L" \t\u00A0\u202F");
     const auto last = candidate.find_last_not_of(L" \t\u00A0\u202F");
     if (first != std::wstring::npos && candidate[first] == L'(' && candidate[last] == L')')
         candidate.insert(last, L" USD");
     else candidate += L" USD";
-    std::wstring currency;
-    std::int64_t amount = 0;
     return ParseReportedMoney(candidate, currency, amount) && currency == L"USD" ? candidate : text;
 }
 inline bool AddReportedMoney(std::int64_t& total,std::int64_t value) {

@@ -10,6 +10,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+#include <locale>
+#include <cmath>
 
 namespace
 {
@@ -179,6 +181,38 @@ namespace
                 {
                     diagnostic = L"Invalid numeric META value in Bridge payload";
                     return false;
+                }
+                continue;
+            }
+
+            if (fields[0] == "AUTO_TERM" || fields[0] == "AUTO_FX") {
+                // Optional enrichment must never invalidate the health snapshot.
+                const auto number = [](const std::string& value, double& parsed) {
+                    std::istringstream input(value); input.imbue(std::locale::classic());
+                    input >> parsed;
+                    return input && input.peek() == std::char_traits<char>::eof() && std::isfinite(parsed);
+                };
+                if (fields[0] == "AUTO_TERM" && fields.size() == 7 && snapshot.automaticInstruments.size() < 128) {
+                    mcst::AutomaticInstrument item; double category = 0, age = 0;
+                    item.symbol = DecodeField(fields[1]); item.exchange = DecodeField(fields[2]);
+                    item.currency = DecodeField(fields[4]);
+                    if (number(fields[3], category) && category >= 0 && category <= 100 && category == std::floor(category) &&
+                        number(fields[5], item.pointValue) && item.pointValue > 0 && item.pointValue <= 1e9 &&
+                        !item.symbol.empty() && item.symbol.size() <= 128 && item.exchange.size() <= 64 && item.currency.size() == 3) {
+                        if (number(fields[6], age) && age >= 0 && age <= 120000 && age <= static_cast<double>(GetTickCount64())) {
+                            item.category = static_cast<int>(category); item.receivedTick = GetTickCount64() - static_cast<ULONGLONG>(age);
+                            snapshot.automaticInstruments.push_back(item);
+                        }
+                    }
+                }
+                if (fields[0] == "AUTO_FX" && fields.size() == 6 && snapshot.automaticRates.size() < 2) {
+                    TrackerAutomaticRate item; double age = 0; item.source = DecodeField(fields[1]); item.target = DecodeField(fields[2]);
+                    if (mcst::AutomaticCurrencyId(item.source) && mcst::AutomaticCurrencyId(item.target) && item.source != item.target &&
+                        number(fields[3], item.rate) && item.rate > 0 && item.rate < 1e9 && number(fields[4], item.requestedDateTime)) {
+                        if (number(fields[5], age) && age >= 0 && age <= 120000 && age <= static_cast<double>(GetTickCount64())) {
+                            item.receivedTick = GetTickCount64() - static_cast<ULONGLONG>(age); snapshot.automaticRates.push_back(item);
+                        }
+                    }
                 }
                 continue;
             }
@@ -365,8 +399,18 @@ bool ReadTrackerStatusSnapshot(
         return false;
     }
 
+    if (snapshot.bridgeVersion >= 196) {
+        // Asynchronous: PL executes one queued request on its next timer callback.
+        for (const auto* pair : {"USD\tEUR", "EUR\tUSD"}) {
+            mcbridge::Status queueStatus{}; std::string queueReply; std::wstring queueDiagnostic;
+            client.Request(mcbridge::Command::QueueCurrencyRate, pair, queueStatus, queueReply, queueDiagnostic);
+        }
+    }
+
     std::wostringstream out;
     out << parseDiagnostic
+        << L"; automatic_instruments=" << snapshot.automaticInstruments.size()
+        << L"; automatic_fx_rates=" << snapshot.automaticRates.size()
         << L"; response_status=" << static_cast<unsigned int>(responseStatus)
         << L"; " << requestDiagnostic;
     diagnostic = out.str();

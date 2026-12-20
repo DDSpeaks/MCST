@@ -59,7 +59,10 @@ namespace mcbridge
         ReadTrackerValidationStep = 52,
         ConfirmTrackerValidationPage = 53,
         CommitTrackerValidation = 54,
-        EndTrackerValidation = 55
+        EndTrackerValidation = 55,
+        QueueCurrencyRate = 56,
+        CaptureInstrumentResearch = 57,
+        ReadOrderStops = 58
     };
 
     enum class Status : std::uint32_t

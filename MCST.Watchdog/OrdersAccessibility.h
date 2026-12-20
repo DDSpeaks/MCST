@@ -21,7 +21,7 @@ inline bool ReadOrdersGrid(IUIAutomationElement* element, TrackerBridgeSection& 
         auto name = mcst::PerformanceToken(Name(header));
         if (name == L"category") name = L"ordercategory";
         if (name == L"status") name = L"state";
-        if (name == L"remainingquantity") name = L"quantityleft";
+        if ((name == L"remainingquantity" || name == L"qtyleft")) name = L"quantityleft";
         if (name == L"stopprice") name = L"stop";
         names.push_back(name);
     }

@@ -1,4 +1,4 @@
-// UI-thread report snapshots. HTML/SVG avoids screen clipping and supports multipage printer/PDF output.
+﻿// UI-thread report snapshots. HTML/SVG avoids screen clipping and supports multipage printer/PDF output.
 void OpenPerformancePrintPreview(HWND owner, const std::wstring& title, const std::wstring& html)
 {
     try {
@@ -30,7 +30,7 @@ std::wstring PrintAmountCard(const std::wstring& title, const std::wstring& valu
 }
 std::wstring BuildClosedPrintDocument()
 {
-    std::wstring scope = L"No selected result series", body;
+    std::wstring scope = L"No selected result series", body = L"<p>Bare $ defaults to USD; explicit currency codes take priority.</p>";
     if (chartView.series < chartView.data.series.size()) {
         const auto& series = chartView.data.series[chartView.series];
         scope = ChartSeriesLabel(series) + L" | Chart/table: " + chartView.data.from + L" to " + chartView.data.to;
@@ -59,6 +59,7 @@ std::wstring BuildClosedPrintDocument()
         const auto* bucket = SelectedMonthlyBucket();
         if (bucket) body += L"<p><b>Selected month total: " + mcst::PrintMoney(bucket->cents) + L" " + mcst::PrintEscape(chartView.data.series[chartView.series].currency) + L"</b></p>";
     } else body += L"<p>Selected month total unavailable or not reconciled.</p>";
+    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority.</p>";
     return mcst::PrintDocument(L"Closed Trades", scope, now(), body);
 }
 std::wstring BuildOpenPrintDocument()
@@ -75,11 +76,12 @@ std::wstring BuildOpenPrintDocument()
         PrintAmountCard(L"Reported month + open", OpenAmount(combined, currency)) + L"</div>";
     body += L"<p>Reported month + open = stored reported realized MTD + current open P/L. Today's realized result is already part of MTD. Historical coverage/costs are unverified.</p>";
     body += L"<h2>All open positions</h2><div class='cards'>" + PrintAmountCard(L"Current P/L", OpenAmount(openView.current,currency)) +
-        PrintAmountCard(L"P/L at stop levels", OpenAmount(openView.stop,currency)) + L"</div>";
+        PrintAmountCard(L"Estimated P/L at stops (fills unverified)", OpenAmount(openView.stop,currency)) + L"</div>";
     std::vector<mcst::PrintBar> bars;
     for (const auto& p : openView.positions) bars.push_back({p.instrument + (p.logStop ? L" (log)" : L""),
         p.currentKnown ? std::optional<std::int64_t>(p.current) : std::nullopt,
         p.stopKnown ? std::optional<std::int64_t>(p.stop) : std::nullopt});
+    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. MC FX conversions are estimates; quote timestamps unavailable.</p>";
     body += L"<h2>By position — all positions in selected scope</h2><p>Solid: current P/L; hatched: stop-level P/L. Log-derived values are estimates, not broker-confirmed.</p>" + mcst::PrintBars(bars,true,currency);
     mcst::PerformanceRows rows;
     for (const auto& row : openTableRows) rows.emplace_back(row.begin(),row.end());

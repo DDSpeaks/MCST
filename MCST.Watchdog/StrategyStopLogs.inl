@@ -1,4 +1,4 @@
-// Read-only log file enrichment. Included after DB and before the open-panel implementation.
+﻿// Read-only log file enrichment. Included after DB and before the open-panel implementation.
 mcst::StrategyStopRead openStrategyLogs;
 StrategyStopLogSettings openLogSettings;
 std::wstring openLogDiagnostic;
@@ -72,12 +72,29 @@ mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& sna
     const mcst::InstrumentTermsMap& terms, const OpenSeries& series)
 {
     const auto reported = ReportCurrencySnapshot(snapshot);
-    auto view = mcst::BuildOpenPerformance(reported.openPositions.rows, snapshot.openPositions.ok, orders.rows, orders.ok, terms, series);
+    auto convertedTerms = terms;
+    for (auto& item : convertedTerms) {
+        if (item.second.currency == series.currency) continue;
+        for (const auto& rate : snapshot.automaticRates) {
+            if (rate.source == item.second.currency && rate.target == series.currency &&
+                mcst::AutomaticFresh(GetTickCount64(), rate.receivedTick)) {
+                item.second.conversionTarget = rate.target; item.second.conversionRate = rate.rate;
+            }
+        }
+    }
+    auto view = mcst::BuildOpenPerformance(reported.openPositions.rows, snapshot.openPositions.ok, orders.rows, orders.ok, convertedTerms, series);
+    if (!orders.stopSample.empty() && GetTickCount64()-orders.stopSampleTick<90000)
+        for(auto& position:view.positions) mcst::ShowStopSample(position,orders.stopSample);
     if (snapshot.openPositions.ok && openLogSettings.enabled && mcst::StopIdentity(series.profile) == mcst::StopIdentity(openLogSettings.profile)) {
         std::int64_t minute = 0;
         if (mcst::PerformanceMinute(now(), minute))
             mcst::ApplyStrategyStopFallback(view, openStrategyLogs, orders.ok,
-                openLogSettings.broker.empty() ? series.profile : openLogSettings.broker, minute, openLogSettings.maximumAgeHours, terms);
+                openLogSettings.broker.empty() ? series.profile : openLogSettings.broker, minute, openLogSettings.maximumAgeHours, convertedTerms);
+    }
+    for(auto& p:view.positions) {
+        if(p.logStop) p.stopStatus=L"WARNING: log only | "+p.stopStatus;
+        else if(!p.stopKnown && p.stopStatus.find(L"WARNING:")!=0)
+            p.stopStatus=L"WARNING: stop unverified | "+p.stopStatus;
     }
     return view;
 }

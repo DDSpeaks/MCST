@@ -1,4 +1,4 @@
-#include "DeveloperHelpContent.h"
+﻿#include "DeveloperHelpContent.h"
 
 namespace
 {
@@ -178,18 +178,18 @@ const std::vector<DeveloperHelpTopic>& GetDeveloperHelpTopics()
                 L"Analysis never modifies MultiCharts or trading. It does not save a compatibility profile.")
         },
         {
-            L"Tracker Capture",
+            L"Instrument Scan",
             Topic(
-                L"TRACKER CAPTURE",
-                L"Collect evidence needed to diagnose an unreadable Order and Position Tracker after a MultiCharts update.",
-                L"Requests a passive research bundle from the Bridge for Accounts, Open Positions, Position History, Recent Logs, object candidates, compatibility metadata, and a dynamic MC17 Tracker locator report.",
-                L"Use when Tracker Snapshot or Recent Logs remains Warning/Critical, or when a new ATOnPTracker.dll fingerprint has no verified profile.",
-                L"1. Start MultiCharts and Watchdog.\r\n2. Open Order and Position Tracker.\r\n3. Make Accounts, Open Positions, Positions History, and Logs tabs available.\r\n4. Leave the Tracker window open and stable.\r\n5. If possible, keep representative accounts and positions visible.",
-                L"Click Tracker Capture once. Keep MultiCharts and Tracker open until the completion message appears.",
-                L"A completion message summarizes the capture and Windows opens C:\\Temp. The bundle includes MCST_Tracker_Dynamic_Locator_<pid>.txt and a loaded ATOnPTracker image when available.",
-                L"Send the entire capture bundle, especially the dynamic locator report and loaded-module files, together with the displayed ATOnPTracker fingerprint. Do not enable a generated Candidate profile yourself.",
-                L"Confirm that the Bridge is green and the correct Bridge DLL is loaded. Reopen Order and Position Tracker, wait briefly, and try once more. Preserve the exact error message if it still fails.",
-                L"Passive and read-only. It does not click Tracker, alter orders, or write to MultiCharts memory.")
+                L"INSTRUMENT SCAN",
+                L"Inventory instrument-related fields exposed by Tracker pages.",
+                L"Saves the Bridge snapshot, requests native V197 research, and inventories exposed QuoteManager fields.",
+                L"Check exposed fields for currency, point value, exchange and tick size.",
+                L"Keep Tracker Orders and QuoteManager open. Avoid editing properties or filters during capture.",
+                L"Click Instrument Scan once. Leave Watchdog running until the folder opens.",
+                L"Read SUMMARY.txt under C:\\MCExtras\\InstrumentResearch in the timestamped folder.",
+                L"Bridge.txt and samples may contain private account and order details. Review before sharing.",
+                L"Grid samples cover up to 100 rows and 128 columns per control within a shared time budget.",
+                L"No tab switching. Missing fields or orders are inconclusive.")
         },
         {
             L"Position CCY",

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "EntryValuePolicy.h"
 #include <map>
 #include <set>
@@ -75,7 +75,19 @@ struct InstrumentTerms
 {
     std::wstring currency;
     long double pointValue = 0;
+    InstrumentTerms() = default;
+    InstrumentTerms(const std::wstring& priceCurrency, long double multiplier)
+        : currency(priceCurrency), pointValue(multiplier) {}
+    std::wstring conversionTarget;
+    long double conversionRate = 0;
 };
+inline long double InstrumentConversionFactor(const InstrumentTerms& terms, const std::wstring& target)
+{
+    if (terms.currency.empty() || target.empty()) return 0;
+    if (terms.currency == target) return 1;
+    return terms.conversionTarget == target && std::isfinite(terms.conversionRate) && terms.conversionRate > 0
+        ? terms.conversionRate : 0;
+}
 using InstrumentKey = std::tuple<std::wstring, std::wstring, std::wstring>;
 using InstrumentTermsMap = std::map<InstrumentKey, InstrumentTerms>;
 // Canonical Orders schema, independent of user column order. No internal offsets.
@@ -131,7 +143,8 @@ inline void CalculatePositionStop(PositionPerformance& position, const Performan
     if (metadata == terms.end() || metadata->second.pointValue <= 0 || metadata->second.currency.empty()) {
         position.stopStatus = L"Verify instrument currency and point value"; return;
     }
-    if (!position.currentKnown || position.currency != metadata->second.currency ||
+    const auto conversion = InstrumentConversionFactor(metadata->second, position.currency);
+    if (!position.currentKnown || conversion <= 0 ||
         (!position.entryCurrency.empty() && position.entryCurrency != metadata->second.currency)) {
         position.stopStatus = L"Price/P&L currency mismatch or unknown; no FX assumed"; return;
     }
@@ -179,11 +192,13 @@ inline void CalculatePositionStop(PositionPerformance& position, const Performan
         position.stopStatus = covered < position.quantity ? L"Stop covers only part of the position" : L"Stop quantity exceeds position; ambiguous";
         return;
     }
-    if (!PerformanceCents(result, position.stop)) { position.stopStatus = L"Stop result exceeds supported amount"; return; }
+    if (!PerformanceCents(result * conversion, position.stop)) { position.stopStatus = L"Stop result exceeds supported amount"; return; }
     position.stopKnown = true;
     position.stopPriceText = position.stopPrices;
     position.stopSource = L"MultiCharts Orders";
     position.stopStatus = position.stopPrices + L" | full quantity; before costs";
+    if (metadata->second.currency != position.currency)
+        position.stopStatus += L" | MC currency conversion estimate; quote timestamp unavailable";
 }
 struct OpenPerformanceData
 {
@@ -207,11 +222,7 @@ inline OpenPerformanceData BuildOpenPerformance(const PerformanceRows& rows, boo
         }
         if (row[0] != series.profile || row[1] != series.account) continue;
         auto position = ReadPositionPerformance(row);
-        const auto verified = terms.find(position.key);
-        if (!position.currentKnown && verified != terms.end()) {
-            // Explicitly verified matching price/P&L currency may disambiguate a bare amount.
-            position.currentKnown = ParseReportedMoney(row[6] + L" " + verified->second.currency, position.currency, position.current);
-        }
+        // A price currency never establishes the native reporting currency.
         long double parsedQuantity = 0;
         if (PerformanceToken(row[3]) == L"flat" || (PerformanceNumber(row[4], parsedQuantity) && parsedQuantity == 0)) continue;
         if (!position.currentKnown || position.currency.empty()) {

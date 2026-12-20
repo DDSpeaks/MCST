@@ -43,11 +43,11 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,46,0' in rc and 'PRODUCTVERSION 1,22,46,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,55,0' in rc and 'PRODUCTVERSION 1,22,55,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
-require('FILEVERSION 1,0,195,0' in bridge_rc, 'Bridge version resource')
+require('FILEVERSION 1,0,198,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
-require('kBridgeVersion = 195' in source, 'Bridge runtime version')
+require('kBridgeVersion = 198' in source, 'Bridge runtime version')
 trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
 require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
 require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.46.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.55.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.46'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.46-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.55'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.55-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -340,3 +340,15 @@ require('Price/P&L currency mismatch' in open_policy and 'Duplicate position key
 require('CreateHatchBrush' in open_panel and 'RGB(225, 229, 235)' in open_panel, "Open performance integration invariant")
 print("Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).")
 print(f"Final performance source/package checks: {checks}")
+
+# Research dispatch stays behind the Developer-only command gate.
+research_main=(root / 'MCST.Watchdog/main.cpp').read_text(encoding='utf-8-sig')
+research_start=research_main.index('case kButtonTrackerResearch:', research_main.index('case WM_COMMAND:'))
+research_dispatch=research_main.index('// Collect a Bridge reference')
+assert 'Collect a Bridge reference' not in research_main[research_start:research_main.index('case kButtonPositionCurrencyResearch:', research_start)]
+assert research_dispatch > research_main.index('case kButtonLearnMcVersion:', research_start)
+scan=read('MCST.Watchdog/InstrumentScan.h')
+dispatch=research_main[research_dispatch:research_main.index('case kButtonPositionCurrencyResearch:', research_dispatch)]
+assert 'instrument_scan::start' in dispatch and 'powershell' not in (dispatch+scan).lower()
+assert all(x in scan for x in [r'C:\\MCExtras\\InstrumentResearch','ReadTrackerStatusSnapshot','EnumChildWindows','ReadPerformanceOrders','SUMMARY.txt'])
+print('Native Instrument Scan dispatch and directory checks passed.')

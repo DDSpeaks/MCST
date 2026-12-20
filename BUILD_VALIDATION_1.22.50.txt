@@ -1,0 +1,44 @@
+Source candidate. Windows build and MultiCharts testing pending.
+Automatic bridge policy: expiry, identity, conflicts, nonfinite values, FX and currency separation passed.
+Print document tests passed: escape, all bar groups/rows, stop patterns, multipage CSS and printer/PDF controls.
+V5 actual-schema stop-log tests passed: explicit origin confirmation, latest stop, entry linkage, closures, scope, stale/partial/conflicting data and currency separation.
+Open performance policy: long/short, split stops, OCO, state, scope, currency, multipliers, unknown data and time coordinates passed.
+Actual read-only Orders UIA adapter passed named-column, stable-read, deadline, empty, capacity, process, visibility and ambiguity tests (COM provider substituted).
+Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).
+Verified USD symbol regression: localized amounts, account isolation, persistence, no relabeling and actual panel passed.
+Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).
+Shared tab layout, attached full-width groove, DPI and paint bounds passed.
+Report tab window capture, restore, maximization and shutdown-baseline tests passed.
+History direction/entry-context tests passed.
+Monthly chart model/geometry/drill tests passed.
+Entry-value decimal, currency, rounding, quantity and overflow tests passed.
+Production monthly SQL and pre-range context tests passed (real SQLite).
+Production open-performance migration, minute upsert, scoped whole-range sampling and database reopen passed (real SQLite).
+Offline preview JavaScript passed: bar details, totals, zero/missing/partial months, stale filters, year paging, broker/currency, reload persistence and tabs (DOM substituted; no pixel test).
+Show-all-rows checkbox, long-table expansion, report toggle and restart persistence passed (DOM substituted).
+Explicit diagnostic-report return preserves the selected month, rows and total (DOM substituted).
+Tab groove/spacing and signed colored chart labels passed (DOM substituted).
+Open/Closed preview navigation, current/stop/combined totals and partial-protection simulation passed (DOM substituted).
+Period-scope labels and explicitly marked sample log fallback passed.
+Actual host queue/cache exports passed: deduplication, IDs, retries, expiry and metadata validation (Win32 substituted).
+Actual snapshot parser passed: optional metadata/rates, invalid values and sender age preserved (Win32 substituted).
+Source/package checks passed (262 checks). Windows build/live validation still required.
+Total checks including staged validation: 265
+Checks including guided validation: 281
+Final source checks: 287
+Diagnostic source checks: 296
+Capacity and chunk checks: 299
+Confirmation and export checks: 306
+History and monthly performance checks: 314
+Monthly chart and drill checks: 322
+Embedded performance source checks: 328
+Entry value source checks: 329
+History direction/context source checks: 332
+All-row layout and persistence checks: 336
+Diagnostic rendering/return source checks: 339
+Report tab window restoration checks: 342
+Tab groove and colored chart label checks: 344
+Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).
+Final performance source/package checks: 355
+Native Instrument Scan dispatch and directory checks passed.
+All portable performance validations passed. Native Windows/MSVC and live MC acceptance remain required.

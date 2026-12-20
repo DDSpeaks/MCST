@@ -1,4 +1,0 @@
-MCST-Watchdog 1.22.41 — source-only candidate based on 1.22.40
-Independent Closed Trades/Open Positions print reports, standalone HTML/SVG preview and browser printer/PDF destinations.
-Bridge V195 / Protocol V2 unchanged. No EXE/MSVC build included.
-See UPDATE_1.22.41.md and BUILD_VALIDATION_1.22.41.txt.

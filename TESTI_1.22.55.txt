@@ -1,0 +1,36 @@
+MCST-Watchdog 1.22.55 / Tracker Bridge V198 – testiversio
+1. Avaa MCST.sln, Rebuild Solution, Release x64 (VS2022).
+2. Tee vaihto kaupankäynnin ulkopuolella, kun MultiChartsin voi sulkea.
+   Sulje Watchdog ja DLL:ää käyttävät MC-instanssit. Säilytä vanha EXE ja DLL
+   yhdessä palautusta varten. Kopioi bin\Release\MCST-Watchdog.exe ja
+   bin\Release\MCST-TrackerBridge.dll nykyisten tiedostojen tilalle
+   (tavallisesti C:\MCExtras). Säilytä INI-tiedostot ja TradingData.
+3. Käynnistä MC ja nykyinen Bridge Host, avaa Tracker ja käynnistä Watchdog.
+   Avaa Open Positions ensimmäisenä. Odota ensimmäinen valmistunut päivitys.
+   Tarkista välittäjä, tili ja valuutta. V197 ei toteuta uutta lukupyyntöä.
+4. Vertaa hintoja, määriä ja tunnuksia Orders-näkymään. Tilatekstissä näkyy
+   onnistuneen haun jälkeen Bridge: 25000 slots. Palaa välilehdelle ja kokeile
+   Refresh. Seuraa lukeman ikää kahden minuutin ajan ja MC:n reagointia.
+   Ongelmatilanteessa ota kuva tilatekstistä ja taulukosta.
+5. Jos palautat vanhan version, sulje molemmat sovellukset ja palauta molemmat
+   vanhat tiedostot. PowerLanguageen ja strategiaan ei tarvita muutoksia.
+
+V198 käy läpi 25 000 rivipaikan Category-sarakkeen ja lukee Stop-rivien
+tarvittavat tiedot. MC17:n testattu sarakejärjestys ja moduulitunnisteet
+vaaditaan. Trackerin suodattimet ja historia-asetukset voivat rajata tietoja.
+Ei päivämäärärajaa. Instrument Scan on erillinen 24 rivin tutkimustoiminto.
+Luku tapahtuu Trackerin UI-säikeellä, joten se voi näkyä viiveenä.
+Aikaraja 2 s, kokoraja noin 1,8 MB. Keskeneräinen tulos hylätään.
+Uusi pyyntö avattaessa, Refreshillä ja avoimessa näkymässä noin minuutin
+välein normaalin taustapäivityksen yhteydessä. Tieto vanhenee 90 sekunnissa.
+
+Est. tarkoittaa arviota, jos poistuminen toteutuisi täsmälleen stop-hintaan
+ilman kustannuksia. Sent ei vahvista suojausta. Arvio näkyy näkymässä ja
+tulosteessa, sitä ei tallenneta vahvistettuna historiatuloksena.
+Tarkista Instrument details. Puuttuvilla tiedoilla TradeStationin USD-tilin
+1–5 ison kirjaimen symboleille oletetaan USD ja pistearvo 1 (USD x1 assumed).
+Tämä voi olla väärin muilla instrumenteilla. Eri valuuttoja ei summata ilman
+sopivia muuntotietoja. Käytä alkuperäistä Orders-sarakejärjestystä.
+Näytön esimerkki pistearvolla 1: IONQ +44,80, MGNI -84,00, SATL +90,54,
+yhteensä +51,34 USD. Hylättyjä ja peruutettuja ei lasketa mukaan.
+Ei toimeksiantojen muutoksia. Toteutuneiden kauppojen laskenta ennallaan.
