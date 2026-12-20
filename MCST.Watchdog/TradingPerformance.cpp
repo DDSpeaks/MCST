@@ -65,15 +65,37 @@ HWND window=nullptr;
 std::wstring text(HWND h,int id){wchar_t b[256]{};GetDlgItemTextW(h,id,b,256);return b;}
 void PrintClosedReport(HWND owner);
 void PrintOpenReport(HWND owner);
+// Read the actual owner-data cell, not a truncated ListView text buffer.
+void ShowClippedPerformanceCell(HWND panel, const NMITEMACTIVATE& click, const std::wstring& value) {
+    if (value.empty() || click.iItem < 0 || click.iSubItem < 0) return;
+    HWND list = click.hdr.hwndFrom;
+    const int width = ListView_GetColumnWidth(list, click.iSubItem);
+    HDC dc = GetDC(list);
+    if (!dc) return;
+    HFONT font = reinterpret_cast<HFONT>(SendMessageW(list, WM_GETFONT, 0, 0));
+    HGDIOBJ old = font ? SelectObject(dc, font) : nullptr;
+    SIZE size{};
+    const BOOL measured = GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &size);
+    if (old) SelectObject(dc, old);
+    ReleaseDC(list, dc);
+    if (measured && size.cx + 16 <= width && value.find_first_of(L"\r\n") == std::wstring::npos) return;
+    wchar_t title[256]{};
+    LVCOLUMNW column{}; column.mask = LVCF_TEXT; column.pszText = title; column.cchTextMax = 256;
+    ListView_GetColumn(list, click.iSubItem, &column);
+    POINT point = click.ptAction;
+    MapWindowPoints(list, panel, &point, 1);
+    ShowPerformanceCellDetail(panel, title[0] ? title : L"Cell details", value, point);
+}
 #include "MonthlyChart.inl"
 #include "MonthlyPanel.inl"
 #include "OpenPerformance.inl"
 #include "PerformancePrinting.inl"
+#include "HistoryPanel.inl"
 
 void report(HWND h){
  std::lock_guard<std::mutex> l(guard);std::wostringstream o;
  std::vector<std::vector<std::wstring>> chartRows, contextRows, currentRows;std::wstring chartFrom,chartTo,chartAccount,chartProfile;bool chartReady=false;
- o<<L"CLOSED TRADES\r\n"<<status<<L"\r\n\r\n";
+ o<<L"CLOSED POSITIONS\r\n"<<status<<L"\r\n\r\n";
  o<<L"Reported Position History P/L is provisional, not verified net profit. No FX conversion. Costs and event semantics are unverified.\r\nOnly history exposed by MC and collected by Watchdog is included. Check the MC history date filter; complete monthly coverage is not certified.\r\n";
  try{
   DB db;auto from=text(h,1),to=text(h,2),account=text(h,3),profile=text(h,6);TrackerCalendarDate a{},b{};
@@ -124,13 +146,13 @@ void report(HWND h){
 void saveReport(HWND h){
  std::wstring path(32768,L'\0');const std::wstring name=(chartView.fullReportVisible||chartView.selectedMonth.empty())?L"MCST-Monthly-Performance.txt":L"MCST-Monthly-Events-"+chartView.selectedMonth+L".txt";std::copy(name.begin(),name.end(),path.begin());
  OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=h;dialog.lpstrFile=path.data();dialog.nMaxFile=static_cast<DWORD>(path.size());dialog.lpstrDefExt=L"txt";dialog.lpstrFilter=L"Text files\0*.txt\0All files\0*.*\0\0";dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
- if(!GetSaveFileNameW(&dialog)){if(CommDlgExtendedError())MessageBoxW(h,L"Could not open the save dialog.",L"Closed Trades",MB_OK|MB_ICONERROR);return;}
+ if(!GetSaveFileNameW(&dialog)){if(CommDlgExtendedError())MessageBoxW(h,L"Could not open the save dialog.",L"Closed Positions",MB_OK|MB_ICONERROR);return;}
  const std::wstring value=chartView.fullReportVisible?chartView.fullReport:chartView.detailText;const int n=static_cast<int>(value.size());
  const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),n,nullptr,0,nullptr,nullptr);
- if(n&&bytes<=0){MessageBoxW(h,L"Could not encode report as UTF-8.",L"Closed Trades",MB_OK|MB_ICONERROR);return;}
+ if(n&&bytes<=0){MessageBoxW(h,L"Could not encode report as UTF-8.",L"Closed Positions",MB_OK|MB_ICONERROR);return;}
  std::string encoded(static_cast<std::size_t>(bytes),'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),n,encoded.data(),bytes,nullptr,nullptr);
  std::ofstream file(std::filesystem::path(path.c_str()),std::ios::binary|std::ios::trunc);file.write("\xEF\xBB\xBF",3);file.write(encoded.data(),encoded.size());file.flush();const bool good=static_cast<bool>(file);file.close();
- MessageBoxW(h,good&&!file.fail()?L"Monthly report saved.":L"Report write failed or was incomplete. Try another location.",L"Closed Trades",MB_OK);
+ MessageBoxW(h,good&&!file.fail()?L"Monthly report saved.":L"Report write failed or was incomplete. Try another location.",L"Closed Positions",MB_OK);
 }
 
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -310,7 +332,7 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         INITCOMMONCONTROLSEX controls{};
         controls.dwSize = sizeof(controls); controls.dwICC = ICC_LISTVIEW_CLASSES;
         if (!InitCommonControlsEx(&controls)) {
-            MessageBoxW(owner, L"Could not initialize the performance table.", L"Closed Trades", MB_OK | MB_ICONERROR);
+            MessageBoxW(owner, L"Could not initialize the performance table.", L"Closed Positions", MB_OK | MB_ICONERROR);
             return;
         }
         WNDCLASSW chart{};
@@ -324,10 +346,10 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         panel.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         if (!RegisterClassW(&panel) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
         // A genuine child panel: no taskbar entry, title bar or independent top-level window.
-        window = CreateWindowExW(WS_EX_CONTROLPARENT, panel.lpszClassName, L"Closed Trades",
+        window = CreateWindowExW(WS_EX_CONTROLPARENT, panel.lpszClassName, L"Closed Positions",
             WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL, bounds.left, bounds.top,
             bounds.right - bounds.left, bounds.bottom - bounds.top, owner, nullptr, panel.hInstance, nullptr);
-        if (!window) MessageBoxW(owner, L"Could not create the performance panel.", L"Closed Trades", MB_OK | MB_ICONERROR);
+        if (!window) MessageBoxW(owner, L"Could not create the performance panel.", L"Closed Positions", MB_OK | MB_ICONERROR);
     }
     if (!window) return;
     const bool becomingVisible = visible && !IsWindowVisible(window);
@@ -432,3 +454,8 @@ bool HandleOpenPerformanceMessage(MSG* message)
     return IsDialogMessageW(openWindow, message) != FALSE;
 }
 void SaveOpenPerformanceView() { if (openWindow) SaveOpenView(); }
+
+void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds){
+ if(!historyPanel&&visible){WNDCLASSW c{};c.lpfnWndProc=HistoryPanelProc;c.hInstance=GetModuleHandleW(nullptr);c.lpszClassName=L"MCSTHistoryPanel";c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&c);historyPanel=CreateWindowExW(0,c.lpszClassName,L"Performance History",WS_CHILD|WS_CLIPCHILDREN,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,owner,nullptr,c.hInstance,nullptr);}
+ if(historyPanel){if(visible){MoveWindow(historyPanel,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,TRUE);if(!IsWindowVisible(historyPanel))HistoryChoices(historyPanel);}ShowWindow(historyPanel,visible?SW_SHOW:SW_HIDE);}
+}

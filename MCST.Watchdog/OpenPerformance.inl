@@ -50,7 +50,7 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
     for (const auto& row : snapshot.accounts.rows) {
         if (row.size() < 4) continue;
         std::wstring currency; std::int64_t amount = 0;
-        if (mcst::ParseReportedMoney(row[3], currency, amount)) found.insert({row[0], row[1], currency});
+        mcst::ParseReportedMoney(row[3], currency, amount); found.insert({row[0], row[1], currency});
     }
     return {found.begin(), found.end()};
 }
@@ -133,7 +133,9 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
 {
     std::lock_guard<std::mutex> lock(guard);
     if (rebuildChoices) {
-        const auto choices = OpenSeriesList(openLatest);
+        auto choices = OpenSeriesList(openLatest);
+        try { DB db; for (const auto& r : db.query("SELECT DISTINCT profile,account,currency FROM performance_samples",3)) choices.push_back({r[0],r[1],r[2]}); } catch (...) {}
+        std::sort(choices.begin(),choices.end()); choices.erase(std::unique(choices.begin(),choices.end()),choices.end());
         if (!(choices == openChoices)) {
             openChoices = choices;
             SendDlgItemMessageW(h, kOpenSeries, CB_RESETCONTENT, 0, 0);
@@ -371,7 +373,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     label(L"P/L HISTORY", 16, 940, width - 32, 26, openHeading, navy);
     label(L"From / To for custom range (YYYY-MM-DD); press Refresh after editing", 466, 966, width - 482, 26, openBody, muted);
     const int plotLeft = 110, plotRight = width - 22, plotTop = 1040, plotBottom = 1220;
-    struct Point { std::wstring stamp; std::int64_t minute = 0, realized = 0, combined = 0; bool r = false, c = false; };
+    struct Point { std::wstring stamp; std::int64_t minute = 0, realized = 0, combined = 0, stop = 0; bool r = false, c = false, st = false; };
     std::vector<Point> points;
     long double minimum = 0, maxValue = 100;
     for (const auto& sample : openSamples) {
@@ -382,8 +384,10 @@ void PaintOpenPanel(HWND h, HDC dc)
         std::int64_t open = 0;
         point.c = point.r && !sample[1].empty() && mcst::ParseReportedMoney(sample[1] + L" " + openSelection.currency, currency, open);
         if (point.c) { point.combined = point.realized; point.c = mcst::AddReportedMoney(point.combined, open); }
-        for (int j = 0; j < 2; ++j) if (j ? point.c : point.r) {
-            const auto value = static_cast<long double>(j ? point.combined : point.realized);
+        point.stop = point.realized;
+        point.st = point.r && !sample[2].empty() && mcst::ParseReportedMoney(sample[2] + L" " + openSelection.currency, currency, open) && mcst::AddReportedMoney(point.stop, open);
+        for (int j = 0; j < 3; ++j) if (j == 2 ? point.st : j ? point.c : point.r) {
+            const auto value = static_cast<long double>(j == 2 ? point.stop : j ? point.combined : point.realized);
             minimum = (std::min)(minimum, value); maxValue = (std::max)(maxValue, value);
         }
         points.push_back(point);
@@ -395,20 +399,20 @@ void PaintOpenPanel(HWND h, HDC dc)
         OpenFill(dc, box(plotLeft, y, plotRight - plotLeft, 1), RGB(220, 226, 234));
         label(mcst::ReportedMoneyText(static_cast<std::int64_t>(value)), 4, y - 10, 100, 20, openBody, muted);
     }
-    for (int series = 0; series < 2; ++series) {
-        const auto pen = CreatePen(PS_SOLID, px(2), series ? RGB(36, 117, 68) : navy);
+    for (int series = 0; series < 3; ++series) {
+        const auto pen = CreatePen(PS_SOLID, px(2), series == 2 ? RGB(220,125,30) : series ? RGB(36, 117, 68) : navy);
         const auto oldPen = SelectObject(dc, pen); bool havePrevious = false;
         for (std::size_t i = 0; i < points.size(); ++i) {
             const auto& p = points[i];
-            const bool valid = series ? p.c : p.r;
+            const bool valid = series == 2 ? p.st : series ? p.c : p.r;
             const int x = plotLeft + static_cast<int>((p.minute - points.front().minute) * (plotRight - plotLeft) / (std::max)(std::int64_t{1}, points.back().minute - points.front().minute));
-            const int y = historyY(series ? p.combined : p.realized);
+            const int y = historyY(series == 2 ? p.stop : series ? p.combined : p.realized);
             // Never join across missing values or monthly realized-baseline resets.
             if (!valid) { havePrevious = false; continue; }
             if (i && (p.stamp.substr(0, 7) != points[i - 1].stamp.substr(0, 7) || p.minute - points[i - 1].minute > (std::max)(std::int64_t{5}, openHistoryBucketMinutes * 2))) havePrevious = false;
             if (havePrevious) LineTo(dc, px(x), px(y) - openScroll);
             else MoveToEx(dc, px(x), px(y) - openScroll, nullptr);
-            OpenFill(dc, box(x - 1, y - 1, 3, 3), series ? RGB(36, 117, 68) : navy);
+            OpenFill(dc, box(x - 1, y - 1, 3, 3), series == 2 ? RGB(220,125,30) : series ? RGB(36, 117, 68) : navy);
             havePrevious = true;
         }
         SelectObject(dc, oldPen); DeleteObject(pen);
@@ -418,7 +422,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         label(points.front().stamp, 110, 1224, 230, 22, openBody, muted);
         label(points.back().stamp, width - 250, 1224, 230, 22, openBody, muted);
     }
-    label(L"Navy: reported realized MTD   |   Green: reported realized MTD + open P/L   |   Sampled across selected range; gaps preserved", 16, 1252, width - 32, 24, openBody, muted);
+    label(L"Navy: reported realized MTD   |   Green: reported realized MTD + open P/L   |   Orange: realized MTD + estimated stop P/L", 16, 1252, width - 32, 24, openBody, muted);
     label(L"Snapshot history, not account return. Stop fills assumed; costs excluded; MC FX values are estimates.", 16, 1280, width - 32, 24, openBody, muted);
 }
 HWND logSettingsWindow = nullptr;
@@ -690,6 +694,12 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
     }
     if (message == WM_NOTIFY && l) {
         const auto* header = reinterpret_cast<NMHDR*>(l);
+        if (header->idFrom == kOpenTable && header->code == NM_CLICK) {
+            const auto& click = *reinterpret_cast<const NMITEMACTIVATE*>(l);
+            if (click.iItem >= 0 && static_cast<size_t>(click.iItem) < openTableRows.size() && click.iSubItem >= 0 && click.iSubItem < 8)
+                ShowClippedPerformanceCell(h, click, openTableRows[click.iItem][click.iSubItem]);
+            return 0;
+        }
         if (header->idFrom == kOpenTable && header->code == LVN_GETDISPINFOW) {
             auto* info = reinterpret_cast<NMLVDISPINFOW*>(l);
             if ((info->item.mask & LVIF_TEXT) && info->item.iItem >= 0 && static_cast<std::size_t>(info->item.iItem) < openTableRows.size() &&

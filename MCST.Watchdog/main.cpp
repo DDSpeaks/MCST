@@ -183,6 +183,7 @@ namespace
         Emails,
         TradingPerformance,
         OpenPerformance,
+        PerformanceHistory,
         DeveloperTools
     };
 
@@ -251,7 +252,7 @@ namespace
     RECT g_activityTabRect{};
     RECT g_emailTabRect{};
     RECT g_tradingTabRect{};
-    RECT g_openTabRect{};
+    RECT g_openTabRect{}, g_performanceTabRect{};
     RECT g_developerTabRect{};
     RECT g_historyContentRect{};
 
@@ -521,6 +522,7 @@ namespace
         const auto historyLayout = CalculateHistoryTabsLayout(static_cast<int>(client.right), y - 10, DashboardDpi(hwnd), g_statusCollapsed);
         SetTradingPerformanceVisible(hwnd, g_historyTab == HistoryTab::TradingPerformance, historyLayout.content);
         SetOpenPerformanceVisible(hwnd, g_historyTab == HistoryTab::OpenPerformance, historyLayout.content);
+        SetHistoryPerformanceVisible(hwnd,g_historyTab == HistoryTab::PerformanceHistory,historyLayout.content);
     }
 
     void UpdateDeveloperControlVisibility(HWND hwnd)
@@ -2106,7 +2108,16 @@ namespace
         SelectObject(dc, oldBrush);
         DeleteObject(pen);
         DeleteObject(brush);
-        DrawTextSimple(dc, rect, text, selected ? g_labelFont : g_bodyFont,
+        RECT caption=rect; caption.left+=20;
+        const int x=rect.left+9,y=(rect.top+rect.bottom)/2;
+        HPEN iconPen=CreatePen(PS_SOLID,2,selected?RGB(35,82,139):RGB(79,84,93));
+        auto iconOld=SelectObject(dc,iconPen);
+        if(text==L"Performance History"){MoveToEx(dc,x,y+5,nullptr);LineTo(dc,x+4,y);LineTo(dc,x+8,y+2);LineTo(dc,x+14,y-6);}
+        else if(text==L"Closed Positions"){for(int i=0;i<3;++i){MoveToEx(dc,x+i*5,y+6,nullptr);LineTo(dc,x+i*5,y-2-i*2);}}
+        else if(text==L"Open Positions"){MoveToEx(dc,x,y-4,nullptr);LineTo(dc,x+7,y-8);LineTo(dc,x+14,y-4);LineTo(dc,x+7,y);LineTo(dc,x,y-4);MoveToEx(dc,x,y+2,nullptr);LineTo(dc,x+7,y+6);LineTo(dc,x+14,y+2);}
+        else {MoveToEx(dc,x,y-5,nullptr);LineTo(dc,x+14,y-5);LineTo(dc,x+14,y+5);LineTo(dc,x,y+5);LineTo(dc,x,y-5);MoveToEx(dc,x,y-5,nullptr);LineTo(dc,x+7,y);LineTo(dc,x+14,y-5);}
+        SelectObject(dc,iconOld);DeleteObject(iconPen);
+        DrawTextSimple(dc, caption, text, selected ? g_labelFont : g_bodyFont,
             selected ? RGB(35, 82, 139) : RGB(79, 84, 93),
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
@@ -2124,7 +2135,7 @@ namespace
         ClampHistoryScrollOffset(g_historyItemCount, g_historyVisibleRows);
 
         if (!g_historyScrollbar || g_historyTab == HistoryTab::DeveloperTools ||
-            g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance ||
+            g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance || g_historyTab == HistoryTab::PerformanceHistory ||
             g_historyItemCount <= g_historyVisibleRows)
         {
             if (g_historyScrollbar)
@@ -2176,9 +2187,11 @@ namespace
         g_emailTabRect = layout.emails;
         g_tradingTabRect = layout.trading;
         g_openTabRect = layout.open;
+        g_performanceTabRect=layout.performance;
+        DrawHistoryTab(dc,g_performanceTabRect,L"Performance History",g_historyTab==HistoryTab::PerformanceHistory);
         g_developerTabRect = kDeveloperBuild ? layout.developer : RECT{};
         g_historyContentRect = layout.content;
-        DrawHistoryTab(dc, g_tradingTabRect, L"Closed Trades",
+        DrawHistoryTab(dc, g_tradingTabRect, L"Closed Positions",
             g_historyTab == HistoryTab::TradingPerformance);
         DrawHistoryTab(dc, g_openTabRect, L"Open Positions", g_historyTab == HistoryTab::OpenPerformance);
 
@@ -2199,7 +2212,7 @@ namespace
             (static_cast<int>(g_historyContentRect.bottom) -
              static_cast<int>(g_historyContentRect.top) - 8) / rowHeight);
 
-        if (g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance)
+        if (g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance || g_historyTab == HistoryTab::PerformanceHistory)
         {
             UpdateHistoryScrollbar(hwnd, 0, visibleRows);
             return;
@@ -2280,7 +2293,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.57", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.58", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2524,7 +2537,7 @@ namespace
         case WM_GETMINMAXINFO:
         {
             auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-            info->ptMinTrackSize.x = 920;
+            info->ptMinTrackSize.x = kDeveloperBuild ? 1080 : 920;
             info->ptMinTrackSize.y = 880;
             return 0;
         }
@@ -2558,14 +2571,15 @@ namespace
                 requestedTab = HistoryTab::TradingPerformance;
             else if (PointInside(g_openTabRect, point))
                 requestedTab = HistoryTab::OpenPerformance;
+            else if (PointInside(g_performanceTabRect,point)) requestedTab=HistoryTab::PerformanceHistory;
             else if (IsDeveloperBuild() && PointInside(g_developerTabRect, point))
                 requestedTab = HistoryTab::DeveloperTools;
             if (requestedTab != g_historyTab)
             {
-                const bool leavingReport = g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance;
+                const bool leavingReport = g_historyTab == HistoryTab::TradingPerformance || g_historyTab == HistoryTab::OpenPerformance || g_historyTab == HistoryTab::PerformanceHistory;
                 g_historyTab = requestedTab;
                 g_historyScrollOffset = 0;
-                if (requestedTab == HistoryTab::TradingPerformance || requestedTab == HistoryTab::OpenPerformance)
+                if (requestedTab == HistoryTab::TradingPerformance || requestedTab == HistoryTab::OpenPerformance || requestedTab == HistoryTab::PerformanceHistory)
                 {
                     g_reportWindowPlacement.Enter(hwnd);
                 }
@@ -2574,6 +2588,7 @@ namespace
                     // Hide first so a queued report auto-fit cannot regrow the normal view.
                     SetTradingPerformanceVisible(hwnd, false, RECT{});
                     SetOpenPerformanceVisible(hwnd, false, RECT{});
+                    SetHistoryPerformanceVisible(hwnd,false,RECT{});
                     g_reportWindowPlacement.Leave(hwnd);
                 }
                 UpdateDeveloperControlVisibility(hwnd);
@@ -2598,7 +2613,7 @@ namespace
             ScreenToClient(hwnd, &point);
             const bool overHistory = PointInside(g_historyContentRect, point) ||
                 PointInside(g_activityTabRect, point) || PointInside(g_emailTabRect, point);
-            if (g_historyTab != HistoryTab::DeveloperTools && g_historyTab != HistoryTab::TradingPerformance && g_historyTab != HistoryTab::OpenPerformance && overHistory)
+            if (g_historyTab != HistoryTab::DeveloperTools && g_historyTab != HistoryTab::TradingPerformance && g_historyTab != HistoryTab::OpenPerformance && g_historyTab != HistoryTab::PerformanceHistory && overHistory)
             {
                 const int wheelDelta = GET_WHEEL_DELTA_WPARAM(wParam);
                 SetHistoryScrollOffset(hwnd,
@@ -2826,7 +2841,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.57", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.58", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3404,6 +3419,11 @@ namespace
     }
 }
 
+void ShowPerformanceCellDetail(HWND owner, const std::wstring& title, const std::wstring& value, POINT point)
+{
+    ShowDetailPopup(owner, DetailTextRegion{ {}, title, value }, point);
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 {
     int probeResult = 0;
@@ -3418,7 +3438,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.57 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.58 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3502,7 +3522,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.57 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.58 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

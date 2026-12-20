@@ -1,3 +1,12 @@
+## 1.22.58 preview 2
+- Reuse existing detail popup for clipped Open and Closed Positions cells.
+- Optional High Water Mark and Drawdown lines in history.
+- Still a preview: full mockup, separate selectors, history preferences, zoom, export and print remain incomplete.
+
+## 1.22.58 preview
+- Embedded annual/monthly history, stop estimate line, closed positions label, historical scope choices, tab icons.
+- Remaining: full mockup layout, separate selectors, persistent history preferences, drawdown, zoom, export and print for new panel.
+
 # MCST-Watchdog 1.22.57 / Tracker Bridge V198 unchanged
 
 MSVC build fix: rename small variable and explicitly convert chart coordinates to long double. No intended functional changes.

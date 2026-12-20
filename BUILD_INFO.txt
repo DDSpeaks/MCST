@@ -1,1 +1,1 @@
-MCST-Watchdog 1.22.57 / V198 unchanged. Windows acceptance pending.
+MCST-Watchdog 1.22.58 preview / V198 unchanged. Windows acceptance pending.

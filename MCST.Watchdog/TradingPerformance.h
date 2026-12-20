@@ -20,3 +20,7 @@ void CollectOpenPerformance(const TrackerStatusSnapshot&, const TrackerBridgeSec
 void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds);
 bool HandleOpenPerformanceMessage(MSG* message);
 void SaveOpenPerformanceView();
+
+void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds);
+
+void ShowPerformanceCellDetail(HWND owner, const std::wstring& title, const std::wstring& value, POINT point);

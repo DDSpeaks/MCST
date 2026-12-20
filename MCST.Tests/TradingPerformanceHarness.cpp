@@ -140,7 +140,7 @@ int main(){
  check(chartView.selectedMonth==selectedBeforeReport&&chartView.series==seriesBeforeReport&&chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport,"Return changed month, series, rows or sorting");
  check(GetDlgItem(&window,kMonthlyFull)->text==L"Show diagnostic report"&&GetFocus()==GetDlgItem(&window,kMonthlyTable),"Return did not restore table focus/button text");
  const auto printDocument=BuildClosedPrintDocument();
- check(printDocument.find(L"<h1>Closed Trades</h1>")!=std::wstring::npos&&printDocument.find(L"Selected month total:")!=std::wstring::npos,"Closed print report is incomplete");
+ check(printDocument.find(L"<h1>Closed Positions</h1>")!=std::wstring::npos&&printDocument.find(L"Selected month total:")!=std::wstring::npos,"Closed print report is incomplete");
  const int beforePrint=mockShellOpenCount;
  command(kMonthlyPrint,BN_CLICKED);
  check(mockShellOpenCount==beforePrint+1&&chartView.tableRows==rowsBeforeReport&&chartView.tableOrder==orderBeforeReport,"Closed print changed selection/order or did not open preview");
@@ -151,7 +151,7 @@ int main(){
  std::filesystem::current_path(GetApplicationDirectory());command(7,BN_CLICKED);
  std::ifstream savedFull("MCST-Monthly-Performance.txt",std::ios::binary);
  const std::string fullText((std::istreambuf_iterator<char>(savedFull)),std::istreambuf_iterator<char>());
- check(fullText.find("CLOSED TRADES")!=std::string::npos&&fullText.find("MONTHLY ACCOUNT SNAPSHOTS")!=std::string::npos,"Full report export saved month detail instead");
+ check(fullText.find("CLOSED POSITIONS")!=std::string::npos&&fullText.find("MONTHLY ACCOUNT SNAPSHOTS")!=std::string::npos,"Full report export saved month detail instead");
  savedFull.close();std::filesystem::current_path(originalDirectory);
 
  SetDlgItemTextW(&window,1,L"2026-10-01");command(1,EN_CHANGE);check(chartView.dirty,"Edited filters left an unmarked stale chart");

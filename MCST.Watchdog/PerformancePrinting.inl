@@ -60,7 +60,7 @@ std::wstring BuildClosedPrintDocument()
         if (bucket) body += L"<p><b>Selected month total: " + mcst::PrintMoney(bucket->cents) + L" " + mcst::PrintEscape(chartView.data.series[chartView.series].currency) + L"</b></p>";
     } else body += L"<p>Selected month total unavailable or not reconciled.</p>";
     body += L"<p>Bare $ defaults to USD; explicit currency codes take priority.</p>";
-    return mcst::PrintDocument(L"Closed Trades", scope, now(), body);
+    return mcst::PrintDocument(L"Closed Positions", scope, now(), body);
 }
 std::wstring BuildOpenPrintDocument()
 {
@@ -88,8 +88,8 @@ std::wstring BuildOpenPrintDocument()
     const auto historyFrom = openPreferences.period == 0 ? periodToday : openPreferences.period == 1 ? periodToday.substr(0, 7) + L"-01" : openPreferences.from;
     const auto historyTo = openPreferences.period == 2 ? openPreferences.to : periodToday;
     body += L"<p>History range: " + mcst::PrintEscape(historyFrom) + L" to " + mcst::PrintEscape(historyTo) + L"</p>";
-    body += L"<h2>P/L history — stored samples</h2><p>Navy: reported realized MTD; green: reported realized MTD + open P/L. Same saved period/custom dates as the tab. Monthly resets and data gaps are not joined.</p>";
-    struct Sample { std::wstring stamp; std::int64_t minute=0, realized=0, combined=0; bool r=false,c=false; };
+    body += L"<h2>P/L history — stored samples</h2><p>Navy: reported realized MTD; green: reported realized MTD + open P/L; orange: realized MTD + estimated stop P/L. Same saved period/custom dates as the tab. Monthly resets and data gaps are not joined.</p>";
+    struct Sample { std::wstring stamp; std::int64_t minute=0, realized=0, combined=0, stop=0; bool r=false,c=false,st=false; };
     std::vector<Sample> samples;
     long double minimum=0,maximum=100;
     for (const auto& row : openSamples) {
@@ -101,22 +101,24 @@ std::wstring BuildOpenPrintDocument()
         sample.c=sample.r&&!row[1].empty()&&mcst::ParseReportedMoney(row[1]+L" "+currency,parsedCurrency,open)&&mcst::AddReportedMoney(sample.combined,open);
         if(sample.r){minimum=(std::min)(minimum,static_cast<long double>(sample.realized));maximum=(std::max)(maximum,static_cast<long double>(sample.realized));}
         if(sample.c){minimum=(std::min)(minimum,static_cast<long double>(sample.combined));maximum=(std::max)(maximum,static_cast<long double>(sample.combined));}
+        sample.stop=sample.realized; sample.st=sample.r&&!row[2].empty()&&mcst::ParseReportedMoney(row[2]+L" "+currency,parsedCurrency,open)&&mcst::AddReportedMoney(sample.stop,open);
+        if(sample.st){minimum=(std::min)(minimum,static_cast<long double>(sample.stop));maximum=(std::max)(maximum,static_cast<long double>(sample.stop));}
         samples.push_back(sample);
     }
     if (!samples.empty()) {
         body+=L"<div class='chart'><svg viewBox='0 0 1000 260' role='img' aria-label='Stored P/L history'>";
         const auto y=[&](long double value){return 30+static_cast<int>((maximum-value)*170/(maximum-minimum));};
         for(int i=0;i<=4;++i){const auto value=maximum-(maximum-minimum)*i/4;body+=L"<line x1='112' x2='980' y1='"+std::to_wstring(y(value))+L"' y2='"+std::to_wstring(y(value))+L"' stroke='#dce4ec'/><text x='104' y='"+std::to_wstring(y(value)+4)+L"' text-anchor='end'>"+mcst::PrintMoney(static_cast<std::int64_t>(value))+L"</text>";}
-        for(int series=0;series<2;++series){
+        for(int series=0;series<3;++series){
             std::wstring path;bool previous=false;
             for(std::size_t i=0;i<samples.size();++i){const auto& sample=samples[i];
-                if(!(series?sample.c:sample.r)){previous=false;continue;}
+                if(!(series==2?sample.st:series?sample.c:sample.r)){previous=false;continue;}
                 if(i&&(sample.stamp.substr(0,7)!=samples[i-1].stamp.substr(0,7)||sample.minute-samples[i-1].minute>(std::max)(std::int64_t{5},openHistoryBucketMinutes*2)))previous=false;
                 const int x=112+static_cast<int>((sample.minute-samples.front().minute)*868/(std::max)(std::int64_t{1},samples.back().minute-samples.front().minute));
-                body+=L"<circle cx='"+std::to_wstring(x)+L"' cy='"+std::to_wstring(y(static_cast<long double>(series?sample.combined:sample.realized)))+L"' r='1.5' fill='"+(series?L"#247544":L"#1a2b3e")+L"'/>";
-                path+=(previous?L" L":L" M")+std::to_wstring(x)+L","+std::to_wstring(y(static_cast<long double>(series?sample.combined:sample.realized)));previous=true;
+                body+=L"<circle cx='"+std::to_wstring(x)+L"' cy='"+std::to_wstring(y(static_cast<long double>(series==2?sample.stop:series?sample.combined:sample.realized)))+L"' r='1.5' fill='"+(series==2?L"#dc7d1e":series?L"#247544":L"#1a2b3e")+L"'/>";
+                path+=(previous?L" L":L" M")+std::to_wstring(x)+L","+std::to_wstring(y(static_cast<long double>(series==2?sample.stop:series?sample.combined:sample.realized)));previous=true;
             }
-            body+=L"<path d='"+path+L"' fill='none' stroke='"+(series?L"#247544":L"#1a2b3e")+L"' stroke-width='2'/>";
+            body+=L"<path d='"+path+L"' fill='none' stroke='"+(series==2?L"#dc7d1e":series?L"#247544":L"#1a2b3e")+L"' stroke-width='2'/>";
         }
         body+=L"<text x='112' y='245'>"+mcst::PrintEscape(samples.front().stamp)+L"</text><text x='980' y='245' text-anchor='end'>"+mcst::PrintEscape(samples.back().stamp)+L"</text></svg></div>";
     } else body+=L"<p>No stored snapshots in the selected history period.</p>";

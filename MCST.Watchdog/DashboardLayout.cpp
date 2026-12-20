@@ -1,4 +1,4 @@
-#define NOMINMAX
+﻿#define NOMINMAX
 #include "DashboardLayout.h"
 
 #include <algorithm>
@@ -53,7 +53,8 @@ HistoryTabsLayout CalculateHistoryTabsLayout(int clientWidth, int bottom, int dp
     layout.emails = {190, tabTop, 346, tabBottom};
     layout.trading = {352, tabTop, 496, tabBottom};
     layout.open = {502, tabTop, 656, tabBottom};
-    layout.developer = {clientWidth - 202, tabTop, clientWidth - 28, tabBottom};
+    layout.performance = {662, tabTop, 850, tabBottom};
+    layout.developer = {(std::max)(856,clientWidth - 202), tabTop, (std::max)(1028,clientWidth - 28), tabBottom};
     layout.separator = {28, tabBottom, clientWidth - 28, tabBottom + grooveHeight};
     layout.content = {28, layout.separator.bottom, clientWidth - 28, bottom};
     return layout;

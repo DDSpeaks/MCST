@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <windows.h>
 
@@ -48,7 +48,7 @@ RECT CalculateDeveloperToolbarButtonRect(const DeveloperToolbarLayout& layout, i
 /** Shared geometry for tab painting, hit targets and the embedded report panel. */
 struct HistoryTabsLayout
 {
-    RECT activity{}, emails{}, trading{}, open{}, developer{};
+    RECT activity{}, emails{}, trading{}, open{}, performance{}, developer{};
     RECT separator{}, content{};
 };
 int DashboardDpi(HWND window);

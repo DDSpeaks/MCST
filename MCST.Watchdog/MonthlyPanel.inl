@@ -1,4 +1,4 @@
-// Native, embedded performance panel. Geometry is in 96-DPI logical pixels.
+﻿// Native, embedded performance panel. Geometry is in 96-DPI logical pixels.
 int MonthlyDpi(HWND h) {
     HDC dc = GetDC(h);
     const int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSY) : 96;
@@ -151,7 +151,7 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
     OpenGroove(dc, RECT{0, detailDivider, client.right, detailDivider + px(8)});
     auto oldFont = SelectObject(dc, monthlyHeadingFont);
     SetTextColor(dc, RGB(26, 43, 62));
-    MonthlyChartText(dc, L"Closed Trades", RECT{px(16), px(10) - monthlyScroll, client.right - px(16), px(38) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    MonthlyChartText(dc, L"Closed Positions", RECT{px(16), px(10) - monthlyScroll, client.right - px(16), px(38) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, monthlyBodyFont);
     SetTextColor(dc, RGB(97, 109, 124));
     MonthlyChartText(dc, L"Monthly results and contributing events", RECT{px(16), px(38) - monthlyScroll, client.right - px(16), px(60) - monthlyScroll}, DT_LEFT | DT_SINGLELINE);
@@ -282,6 +282,13 @@ void DestroyMonthlyPanel() {
     monthlyBodyFont = monthlyHeadingFont = monthlyNumberFont = monthlyReportFont = nullptr;
 }
 LRESULT MonthlyTableNotify(HWND h, NMHDR* header) {
+    if (header->code == NM_CLICK) {
+        const auto& click = *reinterpret_cast<const NMITEMACTIVATE*>(header);
+        if (click.iItem >= 0 && static_cast<size_t>(click.iItem) < chartView.tableOrder.size() && click.iSubItem >= 0 && click.iSubItem < 6)
+            ShowClippedPerformanceCell(h, click, chartView.tableRows[chartView.tableOrder[click.iItem]][click.iSubItem]);
+        return 0;
+    }
+
     if (header->code == LVN_GETDISPINFOW) {
         auto* info = reinterpret_cast<NMLVDISPINFOW*>(header);
         if ((info->item.mask & LVIF_TEXT) && info->item.iItem >= 0 && info->item.iSubItem >= 0 && info->item.iSubItem < 6 &&
