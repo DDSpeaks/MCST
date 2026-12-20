@@ -66,15 +66,13 @@ std::wstring BuildOpenPrintDocument()
 {
     const auto currency = openSelection.currency;
     const auto scope = openSelection.profile + L" / " + openSelection.account + L" / " + currency;
-    auto combined = openMonth;
-    if (!openMonth.Available() || !openView.current.Complete()) combined = {};
-    else if (!mcst::AddReportedMoney(combined.cents, openView.current.cents)) combined.overflow = true;
+    const auto combined=mcst::CombineGroups(openMonthGroups,openView.current,currency);
     std::wstring body = L"<p>" + mcst::PrintEscape(openStatus) + L"</p><div class='cards'>" +
-        PrintAmountCard(L"Reported realized today", OpenAmount(openToday, currency)) +
-        PrintAmountCard(L"Reported realized this month", OpenAmount(openMonth, currency)) +
+        PrintAmountCard(L"Reported realized today", GroupText(openDayGroups)) +
+        PrintAmountCard(L"Reported realized this month", GroupText(openMonthGroups)) +
         PrintAmountCard(L"Open P/L now", OpenAmount(openView.current, currency)) +
-        PrintAmountCard(L"Reported month + open", OpenAmount(combined, currency)) + L"</div>";
-    body += L"<p>Reported month + open = stored reported realized MTD + current open P/L. Today's realized result is already part of MTD. Historical coverage/costs are unverified.</p>";
+        PrintAmountCard(L"Reported month + open", GroupText(combined)) + L"</div>";
+    body += L"<p>Realized and open amounts are added only within the same currency. No FX conversion. Today's realized result is already part of MTD. Historical coverage/costs are unverified.</p>";
     body += L"<h2>All open positions</h2><div class='cards'>" + PrintAmountCard(L"Current P/L", OpenAmount(openView.current,currency)) +
         PrintAmountCard(L"Estimated P/L at stops (fills unverified)", OpenAmount(openView.stop,currency)) + L"</div>";
     std::vector<mcst::PrintBar> bars;
@@ -115,8 +113,8 @@ std::wstring BuildOpenPrintDocument()
                 if(!(series?sample.c:sample.r)){previous=false;continue;}
                 if(i&&(sample.stamp.substr(0,7)!=samples[i-1].stamp.substr(0,7)||sample.minute-samples[i-1].minute>(std::max)(std::int64_t{5},openHistoryBucketMinutes*2)))previous=false;
                 const int x=112+static_cast<int>((sample.minute-samples.front().minute)*868/(std::max)(std::int64_t{1},samples.back().minute-samples.front().minute));
-                body+=L"<circle cx='"+std::to_wstring(x)+L"' cy='"+std::to_wstring(y(series?sample.combined:sample.realized))+L"' r='1.5' fill='"+(series?L"#247544":L"#1a2b3e")+L"'/>";
-                path+=(previous?L" L":L" M")+std::to_wstring(x)+L","+std::to_wstring(y(series?sample.combined:sample.realized));previous=true;
+                body+=L"<circle cx='"+std::to_wstring(x)+L"' cy='"+std::to_wstring(y(static_cast<long double>(series?sample.combined:sample.realized)))+L"' r='1.5' fill='"+(series?L"#247544":L"#1a2b3e")+L"'/>";
+                path+=(previous?L" L":L" M")+std::to_wstring(x)+L","+std::to_wstring(y(static_cast<long double>(series?sample.combined:sample.realized)));previous=true;
             }
             body+=L"<path d='"+path+L"' fill='none' stroke='"+(series?L"#247544":L"#1a2b3e")+L"' stroke-width='2'/>";
         }

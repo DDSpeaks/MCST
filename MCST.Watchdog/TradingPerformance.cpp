@@ -95,7 +95,7 @@ void report(HWND h){
    if(mcst::ParseReportedMoney(r[8],currency,cents)){
     const Key key{r[0],r[1],r[2].substr(0,7),currency};
     if(!overflow[key]&&!mcst::AddReportedMoney(totals[key],cents))overflow[key]=true;
-   }else ++skipped;
+   }else if(!mcst::HistoryZero(r[8])) ++skipped;
    details<<r[3]<<L" | "<<r[0]<<L" | "<<r[1]<<L" | "<<r[4]<<L" | "<<r[5]<<L" | "<<r[6]<<L" | "<<r[7]<<L" | "<<r[8]<<L"\r\n";
   }
   o<<L"\r\nMONTHLY REPORTED P/L - "<<from<<L" through "<<to<<L" (inclusive)\r\n";

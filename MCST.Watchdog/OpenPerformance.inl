@@ -94,7 +94,7 @@ OpenPerformancePreferences openPreferences;
 std::vector<OpenSeries> openChoices;
 OpenSeries openSelection;
 mcst::OpenPerformanceData openView;
-mcst::PerformanceAmount openToday, openMonth;
+mcst::MoneyGroups openDayGroups, openMonthGroups;
 mcst::PerformanceRows openSamples;
 std::wstring openStatus = L"Waiting for first Tracker snapshot", openStamp;
 std::vector<std::array<std::wstring, 8>> openTableRows;
@@ -105,6 +105,17 @@ std::wstring OpenAmount(const mcst::PerformanceAmount& amount, const std::wstrin
 {
     if (!amount.Available()) return L"Unavailable";
     return SignedMonthlyMoney(amount.cents) + L" " + currency + (amount.missing ? L" *" : L"");
+}
+std::wstring GroupAmount(const mcst::MoneyGroups::value_type& g) {
+    return g.first.empty() ? L"0.00" : OpenAmount(g.second,g.first);
+}
+std::wstring GroupText(const mcst::MoneyGroups& groups) {
+    std::wstring result;
+    for(const auto& g:groups){
+        if(!result.empty())result+=L" / ";
+        result+=GroupAmount(g);
+    }
+    return result.empty()?L"Unavailable":result;
 }
 void SaveOpenView()
 {
@@ -168,14 +179,15 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
     }
     openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
         + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
-    openToday = {}; openMonth = {}; openSamples.clear();
+    openDayGroups.clear(); openMonthGroups.clear(); openSamples.clear();
     try {
         DB db;
         const auto today = now().substr(0, 10), month = today.substr(0, 7) + L"-01";
         const auto history = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND profile=? AND account=? ORDER BY day,stamp", 9,
             {month, today, openSelection.profile, openSelection.account});
-        openToday = mcst::ReportedPerformanceRange(history, openSelection, today, today);
-        openMonth = mcst::ReportedPerformanceRange(history, openSelection, month, today);
+        openMonthGroups=mcst::RealizedGroups(history,openSelection,month,today);
+        openDayGroups=mcst::RealizedGroups(history,openSelection,today,today,
+            openMonthGroups.size()==1 ? openMonthGroups.begin()->first : L"");
         auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
         auto to = openPreferences.period == 2 ? openPreferences.to : today;
         if (mcst::ChartIsoDate(from) && mcst::ChartIsoDate(to) && from <= to) {
@@ -265,21 +277,28 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenFill(dc, box(0, 0, width, 260), RGB(225, 229, 235));
     label(L"Open Positions", 16, 10, width - 32, 32, openHeading, navy);
     OpenText(dc, openStatus, box(16, 90, width - 32, 40), openBody, muted, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-    auto combined = openMonth;
-    if (openMonth.Available() && openView.current.Complete()) {
-        if (!mcst::AddReportedMoney(combined.cents, openView.current.cents)) combined.overflow = true;
-    } else combined = {};
-    const wchar_t* labels[] = {L"Realized today *", L"Realized this month *", L"Open P/L now", L"Month realized + open *"};
-    const mcst::PerformanceAmount amounts[] = {openToday, openMonth, openView.current, combined};
+    const wchar_t* labels[] = {L"Realized today", L"Realized this month", L"Open P/L now", L"Month realized + open"};
+    const mcst::MoneyGroups amounts[] = {openDayGroups,openMonthGroups,
+        {{openSelection.currency,openView.current}},mcst::CombineGroups(openMonthGroups,openView.current,openSelection.currency)};
     const int cardWidth = (width - 68) / 4;
     for (int i = 0; i < 4; ++i) {
         const int x = 16 + i * (cardWidth + 12);
         OpenFill(dc, box(x, 140, cardWidth, 82), RGB(248, 250, 252));
         label(labels[i], x + 10, 146, cardWidth - 20, 24, openBody, navy);
-        label(OpenAmount(amounts[i], openSelection.currency), x + 10, 177, cardWidth - 20, 32, openNumber,
-            amounts[i].Available() ? OpenSign(amounts[i].cents) : muted);
+        const auto& groups=amounts[i];
+        if(groups.empty())label(L"Unavailable",x+10,177,cardWidth-20,32,openNumber,muted);
+        int line=0;
+        for(const auto& g:groups){
+            if(line==2){label(L"More in Print / PDF",x+10,204,cardWidth-20,17,openBody,muted);break;}
+            const auto v=g.first.empty() && !g.second.Available()?std::wstring(L"Unavailable"):GroupAmount(g);
+            const bool useCompactFont=groups.size()>1;
+            label(v,x+10,useCompactFont?169+line*(groups.size()>2?17:23):177,cardWidth-20,
+                useCompactFont?(groups.size()>2?17:23):32,useCompactFont||v.size()>13?openBody:openNumber,
+                g.second.Available()?OpenSign(g.second.cents):muted);
+            ++line;
+        }
     }
-    label(L"Reported month + open = stored month P/L + open P/L. Provisional; history coverage/costs unverified. * = partial.", 16, 228, width - 32, 26, openBody, muted);
+    label(L"Realized by reported currency. Open P/L uses selected currency. No FX conversion. * = partial history.",16,228,width-32,26,openBody,muted);
     OpenGroove(dc, box(0, 260, width, 8));
     label(L"ALL OPEN POSITIONS", 16, 278, width - 32, 28, openHeading, navy);
     const auto& current = openView.current; const auto& stop = openView.stop;
@@ -335,7 +354,7 @@ void PaintOpenPanel(HWND h, HDC dc)
             const auto amount = j == 0 ? position.current : position.stop;
             const int bx = x + 8 + j * (columnWidth / 2);
             if (!known) { label(L"N/A", bx, zero - 24, columnWidth / 2 - 8, 20, openBody, muted); continue; }
-            const int point = yValue(amount);
+            const int point = yValue(static_cast<long double>(amount));
             const auto area = box(bx, (std::min)(zero, point), (std::max)(2, columnWidth / 2 - 16), (std::max)(2, std::abs(point - zero)));
             if (j) {
                 const auto brush = CreateHatchBrush(HS_BDIAGONAL, OpenSign(amount));

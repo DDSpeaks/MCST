@@ -1,0 +1,1 @@
+Build Release | x64 in Visual Studio 2022. Verify reported errors and warnings are gone. Verify Open Positions and Print/PDF currency totals. Bridge V198 unchanged.

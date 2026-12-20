@@ -4,6 +4,15 @@
 #include <limits>
 #include <vector>
 namespace mcst {
+// A zero without a currency carries no exchange exposure. Only for History.
+inline bool HistoryZero(std::wstring text) {
+    for(auto& c:text) if(c==0xa0 || c==0x202f || c==L'\t')c=L' ';
+    auto first=text.find_first_not_of(L' ');
+    if(first==std::wstring::npos)return false;
+    text=text.substr(first,text.find_last_not_of(L' ')-first+1);
+    if(text.front()==L'+' || text.front()==L'-')text.erase(0,1);
+    return text==L"0" || text==L"0.0" || text==L"0,0" || text==L"0.00" || text==L"0,00";
+}
 // Currency is mandatory. No implicit conversion, guessed decimal locale or floating-point totals.
 inline bool ParseReportedMoney(std::wstring text,std::wstring& currency,std::int64_t& cents) {
     currency.clear();cents=0;

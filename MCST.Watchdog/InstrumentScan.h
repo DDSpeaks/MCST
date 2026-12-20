@@ -211,7 +211,7 @@ inline void run(unsigned long timeout) {
     const bool ok=ReadTrackerStatusSnapshot(s,diag,timeout);
     bool disk=true;
     std::wostringstream out;
-    out<<L"MCST 1.22.55 Instrument Scan\nBridge read "<<ok<<L" PID "<<s.processId<<L" UTC "<<s.capturedUtc<<L"\n"<<diag<<L"\n"<<s.tabViewDiagnostic<<L"\n";
+    out<<L"MCST 1.22.57 Instrument Scan\nBridge read "<<ok<<L" PID "<<s.processId<<L" UTC "<<s.capturedUtc<<L"\n"<<diag<<L"\n"<<s.tabViewDiagnostic<<L"\n";
     {
         std::ifstream cache(fs::path(L"C:\\MCExtras\\QMCache\\IONQ_xnys.tsv"), std::ios::binary);
         out << L"QuoteManager cache (historical, broker unverified, research only): ";

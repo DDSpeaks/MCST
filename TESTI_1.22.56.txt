@@ -1,0 +1,18 @@
+MCST-Watchdog 1.22.56 | Tracker Bridge V198
+Päivitys versiosta 1.22.55
+Avaa MCST.sln VS2022:ssa. Valitse Release x64 ja käännä MCST.Watchdog.
+Sulje Watchdog ja varmuuskopioi vanha EXE. Korvaa vain bin\Release\MCST-Watchdog.exe
+nykyiseen asennuskansioon. Jätä V198, INI-asetukset ja TradingData paikoilleen.
+MultiChartsia ei tarvitse sulkea.
+
+Avaa Open Positions ja valitse sama tili. Päivän ja kuukauden kortit näyttävät
+tilin toteutuneet summat raportoiduissa valuutoissa. Valuuttatunnukseton nolla
+näytetään päivän kortilla kuukauden ainoassa tunnetussa valuutassa, muuten ilman
+tunnusta. Tyhjä historia ei ole nolla. Valuutaton muu summa jää puutteelliseksi.
+Kuukauden toteutunut ja valitun sarjan avoin P/L yhdistetään vain samassa
+valuutassa. Kortilla on tilaa kahdelle valuutalle, Print / PDF näyttää kaikki.
+Historiakaavion aikasarjat säilyvät valuuttakohtaisina. Ei FX-muunnosta.
+Closed Trades hyväksyy myös valuutattoman nollan. Muut virheet voivat yhä
+aiheuttaa osittaisen tuloksen merkinnän. Käytä MTD-korttia kuukausivertailuun.
+Testiaineisto 20.12.2026: 0,00 EUR tänään, -253,05 EUR kuukaudessa ja
++182,99 USD auki. Nykyiset arvot voivat poiketa aineistosta.

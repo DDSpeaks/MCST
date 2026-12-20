@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.55'
-$CommitMessage = 'Release v1.22.55: Automatic Bridge metadata and currency requests'
+$ReleaseTag = 'v1.22.57'
+$CommitMessage = 'Release v1.22.57: Automatic Bridge metadata and currency requests'
 
 function Assert-ExitCode {
     param(

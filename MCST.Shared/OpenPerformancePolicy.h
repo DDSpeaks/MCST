@@ -254,9 +254,32 @@ inline PerformanceAmount ReportedPerformanceRange(const PerformanceRows& history
     for (const auto& row : history) {
         if (row.size() < 9 || row[0] != series.profile || row[1] != series.account || row[2] < from || row[2] > to) continue;
         std::wstring currency; std::int64_t cents = 0;
-        if (!ParseReportedMoney(row[8], currency, cents)) { ++out.missing; continue; }
+        if (!ParseReportedMoney(row[8], currency, cents)) { if(HistoryZero(row[8])) out.Add(0); else ++out.missing; continue; }
         if (currency == series.currency) out.Add(cents);
     }
     return out;
+}
+
+using MoneyGroups=std::map<std::wstring,PerformanceAmount>;
+inline MoneyGroups RealizedGroups(const PerformanceRows& rows,const PerformanceSeries& s,
+    const std::wstring& from,const std::wstring& to,const std::wstring& zeroUnit=L""){
+    MoneyGroups groups;
+    size_t missing=0,zeros=0;
+    for(const auto& r:rows){
+        if(r.size()<9 || r[0]!=s.profile || r[1]!=s.account || r[2]<from || r[2]>to)continue;
+        std::wstring unit;std::int64_t amount=0;
+        if(ParseReportedMoney(r[8],unit,amount))groups[unit].Add(amount);
+        else if(HistoryZero(r[8]))++zeros;
+        else ++missing;
+    }
+    if(groups.empty() && zeros && !missing)groups[zeroUnit].Add(0);
+    for(auto& g:groups)g.second.missing=missing;
+    return groups;
+}
+inline MoneyGroups CombineGroups(MoneyGroups groups,const PerformanceAmount& current,const std::wstring& unit){
+    if(groups.empty() || !current.Complete() || unit.empty())return {};
+    groups.erase(L"");
+    groups[unit].Add(current.cents);
+    return groups;
 }
 }

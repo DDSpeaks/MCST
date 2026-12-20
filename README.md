@@ -1,3 +1,11 @@
+# MCST-Watchdog 1.22.57 / Tracker Bridge V198 unchanged
+
+MSVC build fix: rename small variable and explicitly convert chart coordinates to long double. No intended functional changes.
+
+# MCST-Watchdog 1.22.56 / Tracker Bridge V198 unchanged
+
+Currency-aware realized and open totals. From 1.22.55 replace only the Watchdog EXE. See TESTI_1.22.56.txt. Earlier notes follow.
+
 # MCST-Watchdog 1.22.55 / Tracker Bridge V198 – see TESTI_1.22.55.txt
 
 Rebuild and replace both binaries. Earlier notes below are historical.

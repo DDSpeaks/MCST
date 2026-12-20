@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
         ('automatic-bridge', ['MCST.Tests/AutomaticBridgePolicyTests.cpp'], []),
         ('printing', ['MCST.Tests/PerformancePrintPolicyTests.cpp'], []),
         ('strategy-stops', ['MCST.Tests/StrategyStopLogTests.cpp'], []),
+        ('currency-groups', ['MCST.Tests/CurrencyGroupsTests.cpp'], []),
         ('open-policy', ['MCST.Tests/OpenPerformancePolicyTests.cpp'], []),
         ('orders', ['MCST.Tests/OrdersAccessibilityTests.cpp'], ['-Wno-misleading-indentation']),
         ('closed-panel', ['MCST.Tests/TradingPerformanceHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),

@@ -79,7 +79,7 @@ inline std::vector<MonthlyChartBucket> MonthlyChartBuckets(const MonthlyChartDat
         if(e.row[0]!=series.profile||e.row[1]!=series.account)continue;
         auto i=indices.find(e.row[2].substr(0,7));if(i==indices.end())continue;
         auto& bucket=out[i->second];
-        if(!e.parsed){++bucket.excluded;continue;}
+        if(!e.parsed){if(HistoryZero(e.row[8])) ++bucket.counted; else ++bucket.excluded;continue;}
         if(e.currency!=series.currency){++bucket.otherCurrency;continue;}
         ++bucket.counted;if(!bucket.overflow&&!AddReportedMoney(bucket.cents,e.cents))bucket.overflow=true;
     }

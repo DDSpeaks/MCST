@@ -29,11 +29,18 @@ int main()
 
     check(openView.current.Complete() && openView.stop.Complete(), "New panel did not use captured state");
     check(GetDlgItem(&panel, kOpenTable)->virtualCount == 1, "Position detail rows missing");
-    check(openToday.cents == 5000 && openMonth.cents == 5000 && openSamples.size() == 1, "Panel totals/history missing");
+    check(openDayGroups.at(L"USD").cents == 5000 && openMonthGroups.at(L"USD").cents == 5000 && openSamples.size() == 1, "Panel totals/history missing");
     mockDrawTexts.clear(); PaintOpenPanel(&panel, reinterpret_cast<HDC>(1));
     const auto has = [&](const std::wstring& value) { return std::find(mockDrawTexts.begin(), mockDrawTexts.end(), value) != mockDrawTexts.end(); };
     check(has(L"Open Positions") && has(L"+200.00 USD") && has(L"+100.00 USD"), "Header/combined/stop amounts not painted");
     check(openTableRows[0][1] == L"Long" && openTableRows[0][5] == L"+100.00", "Position side or stop table incorrect");
+    const auto originalHistory=historyRows;
+    historyRows[0][8]=L"EUR -253,05";
+    RefreshVisiblePositions();
+    mockDrawTexts.clear(); PaintOpenPanel(&panel,reinterpret_cast<HDC>(1));
+    check(has(L"-253.05 EUR") && has(L"+150.00 USD"),"Mixed currencies not painted");
+    check(BuildOpenPrintDocument().find(L"-253.05 EUR / +150.00 USD")!=std::wstring::npos,"Print mixed currency separation");
+    historyRows=originalHistory;RefreshVisiblePositions();
     OpenPerformanceProc(&panel, WM_MOUSEWHEEL, static_cast<WPARAM>(static_cast<std::uint16_t>(-120)) << 16, 0);
     check(openScroll > 0, "Open report wheel did not scroll");
     MockWindow owner;
