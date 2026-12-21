@@ -81,7 +81,7 @@ inline void ShowStopSample(PositionPerformance& p,const PerformanceRows& rows) {
     p.stopStatus=L"WARNING: "+r[12]+L" unverified | Bridge #"+r[19];
 }
 
-// Apply to the display copy only, never the collected broker snapshot.
+// Estimate on a derived report view (display and stored estimated P/L), never mutate the broker snapshot.
 inline void EstimateBridgeStops(OpenPerformanceData& view,const InstrumentTermsMap& terms) {
     for(auto& p:view.positions){
         if(p.stopSource!=L"Bridge sample" || p.stopKnown || !p.currentKnown || p.currency!=view.series.currency ||

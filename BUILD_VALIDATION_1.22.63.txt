@@ -1,0 +1,9 @@
+MCST-Watchdog 1.22.63 validation
+Base package: 1.22.62. No files removed. Tracker Bridge V198 and database schema unchanged.
+PASS: OpenPerformanceHarness and PerformanceHistoryHarness (actual report code with test-only Win32/SQLite substitutes), g++ C++17 -Wall -Wextra -Werror -pedantic. Different USD/EUR scopes, legacy custom range migration, linked all five curve values and trace coordinates at equal plot dimensions, identical axes, selection and month changes, print scope, independent custom opt-out, current position selection preserved. Bridge-derived complete stop estimate stored consistently with the UI; cancelled stop remains missing. Existing report collection and stop/log fallback cases passed.
+PASS: TradingPerformanceHarness (Win32/SQLite dispatch substituted).
+PASS: PerformanceHistoryPolicyTests, OpenPerformancePolicyTests, CurrencyGroupsTests, PerformancePrintPolicyTests (portable C++).
+PASS: TradingPerformanceSqlTests.py (production SQL against real SQLite; exact scoped queries, exclusive dates, minute upsert and database reopen).
+PASS: PerformancePreviewTests.js (offline mock DOM; not native visual validation).
+PASS: Tools/Validate-Source.py (367 checks plus native Instrument Scan dispatch/directory checks).
+A combined test command exceeded its time limit; the remaining OpenPerformanceHarness was rerun separately and passed. The entire project-wide regression suite, native Windows/MSVC build, actual visual/DPI acceptance and customer database/live operation have not been tested.

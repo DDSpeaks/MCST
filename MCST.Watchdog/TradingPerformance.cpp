@@ -114,6 +114,18 @@ std::wstring HistoryNextDay(const std::wstring& day) {
     if(++d>days[m-1]+(m==2&&y%4==0&&(y%100!=0||y%400==0)?1:0)){d=1;if(++m>12){m=1;++y;}}
     return y<=9999?date(y,m,d):L"";
 }
+// Resolve a history selection exactly the same way in either tab, including
+// initial launch and a removed account. Do not select a different currency
+// within a still-available explicit scope.
+mcst::PerformanceSeries ResolveHistoryScope(const std::vector<mcst::PerformanceSeries>& choices,const mcst::PerformanceSeries& preferred) {
+    if(choices.empty())return {};
+    if(std::find(choices.begin(),choices.end(),preferred)!=choices.end())return preferred;
+    const auto broker=std::find_if(choices.begin(),choices.end(),[&](const auto& c){return c.profile==preferred.profile;});
+    const auto& profile=broker==choices.end()?choices.front().profile:broker->profile;
+    const auto known=std::find_if(choices.begin(),choices.end(),[&](const auto& c){return c.profile==profile&&!c.currency.empty();});
+    if(known!=choices.end())return *known;
+    return broker==choices.end()?choices.front():*broker;
+}
 struct HistoryInputs {mcst::PerformanceRows samples,closed;};
 HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {
     HistoryInputs inputs;
@@ -162,9 +174,9 @@ mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,
     }
     return result;
 }
-mcst::HistoryAxis ReportHistoryAxis(const mcst::HistoryPeriod& period,int curves) {
+mcst::HistoryAxis ReportHistoryAxis(const mcst::HistoryPeriod& period,int curves,bool peak=false,bool drawdown=false) {
     long double lo=0,hi=0;
-    for(const auto& point:period.points)for(int j=0;j<curves;++j)if(point.value[j]){
+    for(const auto& point:period.points)for(int j=0;j<5;++j)if((j<curves||(j==3&&peak)||(j==4&&drawdown))&&point.value[j]){
         const auto v=static_cast<long double>(*point.value[j]);lo=(std::min)(lo,v);hi=(std::max)(hi,v);
     }
     return mcst::HistoryNiceAxis(lo,hi);
@@ -581,7 +593,7 @@ void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds) {
     const bool wasVisible=IsWindowVisible(historyPanel)!=FALSE;
     if(visible){RECT current{};GetWindowRect(historyPanel,&current);MapWindowPoints(nullptr,owner,reinterpret_cast<POINT*>(&current),2);
         if(current.left!=bounds.left||current.top!=bounds.top||current.right!=bounds.right||current.bottom!=bounds.bottom)MoveWindow(historyPanel,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,TRUE);
-        if(!wasVisible){historyScroll=historyWheel=0;HistoryChoices(historyPanel);LayoutHistoryPanel(historyPanel);ReloadHistoryData(historyPanel);}
+        if(!wasVisible){historyScroll=historyWheel=0;HistoryChoices(historyPanel);LayoutHistoryPanel(historyPanel);ReloadHistoryData(historyPanel);SaveHistoryView(historyPanel);}
     }else if(wasVisible){SaveHistoryView(historyPanel);if(GetFocus()==historyPanel||IsChild(historyPanel,GetFocus()))SetFocus(owner);}
     if(visible!=wasVisible)ShowWindow(historyPanel,visible?SW_SHOW:SW_HIDE);
 }

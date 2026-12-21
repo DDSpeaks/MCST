@@ -59,8 +59,9 @@ OpenPerformancePreferences LoadOpenPerformancePreferences()
     };
     out.profile = read(L"profile"); out.account = read(L"account"); out.currency = read(L"currency");
     out.from = read(L"from"); out.to = read(L"to");
-    const auto period = read(L"period");
-    out.period = period == L"0" ? 0 : period == L"2" ? 2 : 1;
+    // New key intentionally defaults existing installations to linked mode; old custom dates are retained.
+    const auto period = read(L"history_period_v2");
+    out.period = period == L"0" ? 0 : period == L"1" ? 1 : period == L"2" ? 2 : 3;
     if (!mcst::ChartIsoDate(out.from) || !mcst::ChartIsoDate(out.to) || out.from > out.to) out.from = out.to = L"";
     return out;
 }
@@ -70,7 +71,7 @@ bool SaveOpenPerformancePreferences(const OpenPerformancePreferences& preference
     bool ok = true;
     const std::pair<const wchar_t*, std::wstring> fields[] = {{L"profile", preferences.profile},
         {L"account", preferences.account}, {L"currency", preferences.currency}, {L"from", preferences.from},
-        {L"to", preferences.to}, {L"period", std::to_wstring(preferences.period)}};
+        {L"to", preferences.to}, {L"period", std::to_wstring(preferences.period)}, {L"history_period_v2", std::to_wstring(preferences.period)}};
     for (const auto& field : fields) if (field.second.size() > 255 || field.second.find_first_of(L"\r\n") != std::wstring::npos) return false;
     for (const auto& field : fields) ok = WritePrivateProfileStringW(L"OpenPerformance", field.first, field.second.c_str(), path.c_str()) && ok;
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());

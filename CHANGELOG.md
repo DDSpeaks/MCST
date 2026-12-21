@@ -1,4 +1,11 @@
-﻿## 1.22.62 (Windows verification pending)
+﻿## 1.22.63 (Windows verification pending)
+
+- Open Positions P/L history defaults to the new **Performance History** linked mode. It follows the last valid Performance History broker, account, currency, year, month and optional curve selections, independent of the current open-position table's live scope. The chart and print explicitly identify their own scope. Both use the same calendar-month interval, observations, five curve values and axis range. Today, Month to date and Custom range remain independently selectable. Existing custom dates are retained, but the first upgrade defaults to linked mode; subsequent user choices persist.
+- Share fallback scope selection and axis policy. Use calendar-day ticks in the linked chart. Update the linked series when changing tabs and on normal refresh; no synthetic history or FX mixing.
+- Persist newly observed complete stop P/L estimates from the same Bridge-derived, unverified estimate calculation used on the live screen, with existing stop-ambiguity and missing-data safeguards. Old missing stop observations are not backfilled. No schema or Bridge changes.
+- Added regression coverage for different USD/EUR series, a previously saved custom range, calendar-month boundaries, five curve values, matched axes/traces, selection changes, print scope, independent custom opt-out, and storing/cancelling Bridge stop estimates.
+
+## 1.22.62 (Windows verification pending)
 
 - Use Closed Positions' font roles in all three report tabs: Segoe UI 10 pt normal, 11 pt semibold headings and 17 pt semibold amount cards. Use the same measured compact fallback; multi-currency rows remain compact.
 - Open Positions P/L history now shares the same scoped SQL input, closed-event/sample merge, curve traces, currency isolation, axis rounding and colours as Performance History. Print/PDF uses the same calculated history.

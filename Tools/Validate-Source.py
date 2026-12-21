@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,62,0' in rc and 'PRODUCTVERSION 1,22,62,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,63,0' in rc and 'PRODUCTVERSION 1,22,63,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,198,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.62.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.63.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.62'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.62-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.63'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.63-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -341,8 +341,12 @@ require('CreateHatchBrush' in open_panel and 'RGB(225, 229, 235)' in open_panel,
 history_panel=read('MCST.Watchdog/HistoryPanel.inl')
 printing=read('MCST.Watchdog/PerformancePrinting.inl')
 require(all('CreateReportFont' in p and 'ReportCardValueFont' in p for p in (panel,open_panel,history_panel)), 'Report typography must be shared')
-require('ReadOpenHistory(db,openSelection,from,end)' in open_panel and 'ReadHistoryInputs(db,scope,from,to)' in history_panel and 'BuildPerformanceHistory' in monthly, 'Both history views must use the shared scoped input and calculation')
+require('ReadOpenHistory(db,openHistoryScope,from,end)' in open_panel and 'ReadHistoryInputs(db,scope,from,to)' in history_panel and 'BuildPerformanceHistory' in monthly, 'Both history views must use the shared scoped input and calculation')
 require('HistoryTrace(period,series' in open_panel and 'HistoryTrace(period,series' in printing and 'HistoryTrace(period,j' in history_panel and 'openSamples' not in open_panel+printing, 'Open screen/print and History must share trace and calculated history')
+require('ResolveHistoryScope(openChoices' in open_panel and 'LoadPerformanceHistoryPreferences()' in open_panel and 'ResolveHistoryScope(choices,prior)' in history_panel, 'Linked history uses the same scope resolution and preferences')
+require('history_period_v2' in read('MCST.Watchdog/TradingPerformancePreferences.inl') and 'openPreferences.period==3?HistoryNextMonth(from)' in open_panel, 'Linked history uses full selected month and an upgrade-safe preference')
+require('ReportHistoryAxis(period,3,openHistoryPeak,openHistoryDrawdown)' in open_panel and 'ReportHistoryAxis(period,3,HistoryCurveVisible(h,3),HistoryCurveVisible(h,4))' in history_panel, 'Linked charts use identical optional-curve axis policy')
+require('mcst::EstimateBridgeStops(view,convertedTerms)' in read('MCST.Watchdog/StrategyStopLogs.inl') and 'const auto view = BuildOpenViewWithLogs(snapshot, orders, terms, series)' in open_panel, 'Stored and live stop estimates must share their calculation')
 print("Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).")
 print(f"Final performance source/package checks: {checks}")
 

@@ -55,6 +55,7 @@ void HistoryChoices(HWND h, const OpenSeries& preferred={},bool force=false) {
     std::vector<OpenSeries> choices;
     {std::lock_guard<std::mutex> lock(guard);choices=PerformanceScopeChoices(openLatest);}
     if(!force&&choices==historyScopes)return;
+    prior=ResolveHistoryScope(choices,prior);
     historyScopes=std::move(choices);historyBrokers.clear();
     SendDlgItemMessageW(h,historyBrokerId,CB_RESETCONTENT,0,0);
     for(const auto& s:historyScopes)if(std::find(historyBrokers.begin(),historyBrokers.end(),s.profile)==historyBrokers.end()) {
@@ -146,11 +147,7 @@ void LayoutHistoryPanel(HWND h) {
 mcst::HistoryBox HistoryPlot(const mcst::HistoryBox& chart){return {chart.x+86,chart.y+47,(std::max)(1,chart.w-104),(std::max)(1,chart.h-105)};}
 using HistoryScale=mcst::HistoryAxis;
 HistoryScale HistoryRange(HWND h,const mcst::HistoryPeriod& period) {
-    HistoryScale range;range.hi=0;bool visible[5]{};for(int j=0;j<5;++j)visible[j]=HistoryCurveVisible(h,j);
-    for(const auto& p:period.points)for(int j=0;j<5;++j)if(visible[j]&&p.value[j]){
-        const auto v=static_cast<long double>(*p.value[j]);range.lo=(std::min)(range.lo,v);range.hi=(std::max)(range.hi,v);
-    }
-    return mcst::HistoryNiceAxis(range.lo,range.hi);
+    return ReportHistoryAxis(period,3,HistoryCurveVisible(h,3),HistoryCurveVisible(h,4));
 }
 void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst::HistoryBox& chart,const std::wstring& title,bool annual) {
     HistoryFill(dc,chart,RGB(250,251,253));HistoryFill(dc,{chart.x,chart.y,chart.w,30},historySection);
@@ -263,9 +260,14 @@ void ExportHistory(HWND h) {
 void SaveHistoryView(HWND h) {
     if(historyInitializing)return;
     int year=0,month=0;if(!HistoryDates(h,year,month))return;
-    const auto selection=HistorySelection(h);PerformanceHistoryPreferences p;
+    const auto selection=HistorySelection(h);
+    if(selection.profile.empty()||selection.account.empty())return; // preserve the last valid choice on a failed catalogue read
+    PerformanceHistoryPreferences p;
     p.profile=selection.profile;p.account=selection.account;p.currency=selection.currency;p.year=year;p.month=month;
-    p.peak=HistoryCurveVisible(h,3);p.drawdown=HistoryCurveVisible(h,4);SavePerformanceHistoryPreferences(p);
+    p.peak=HistoryCurveVisible(h,3);p.drawdown=HistoryCurveVisible(h,4);
+    const auto old=LoadPerformanceHistoryPreferences();
+    if(p.profile!=old.profile||p.account!=old.account||p.currency!=old.currency||p.year!=old.year||p.month!=old.month||p.peak!=old.peak||p.drawdown!=old.drawdown)
+        SavePerformanceHistoryPreferences(p);
 }
 void ScrollHistoryPanel(HWND h,int requested){historyScroll=requested;LayoutHistoryPanel(h);}
 LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
@@ -284,7 +286,7 @@ LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
         SendDlgItemMessageW(h,historyPeakId,BM_SETCHECK,prefs.peak?BST_CHECKED:BST_UNCHECKED,0);SendDlgItemMessageW(h,historyDrawdownId,BM_SETCHECK,prefs.drawdown?BST_CHECKED:BST_UNCHECKED,0);
         add(L"BUTTON",L"Print / PDF",BS_PUSHBUTTON,historyPrintId);add(L"BUTTON",L"Export CSV",BS_PUSHBUTTON,historyExportId);add(L"BUTTON",L"Help",BS_PUSHBUTTON,historyHelpId);
         historyScopes.clear();historyBrokers.clear();HistoryChoices(h,{prefs.profile,prefs.account,prefs.currency},true);historyInitializing=false;
-        LayoutHistoryPanel(h);ReloadHistoryData(h);SetTimer(h,historyTimer,60000,nullptr);return 0;
+        LayoutHistoryPanel(h);ReloadHistoryData(h);SaveHistoryView(h);SetTimer(h,historyTimer,60000,nullptr);return 0;
     }
     if(message==WM_COMMAND){if(historyInitializing)return 0;const auto id=LOWORD(w),notification=HIWORD(w);
         if(id==historyPrintId&&notification==BN_CLICKED){PrintHistory(h);return 0;}
@@ -313,7 +315,7 @@ LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
     if(message==WM_SIZE){if(!historyInitializing&&historyLayout.width)LayoutHistoryPanel(h);return 0;}
     if(message==WM_ERASEBKGND)return 1;
     if(message==WM_PAINT){PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);PaintHistoryPanel(h,dc);EndPaint(h,&ps);return 0;}
-    if(message==WM_TIMER&&w==historyTimer){if(IsWindowVisible(h)){HistoryChoices(h);ReloadHistoryData(h);}return 0;}
+    if(message==WM_TIMER&&w==historyTimer){if(IsWindowVisible(h)){HistoryChoices(h);ReloadHistoryData(h);SaveHistoryView(h);}return 0;}
     if(message==WM_DESTROY){KillTimer(h,historyTimer);for(HFONT font:{historyBody,historyHeading,historyNumber})if(font)DeleteObject(font);if(historyHeaderBrush)DeleteObject(historyHeaderBrush);historyBody=historyHeading=historyNumber=nullptr;historyHeaderBrush=nullptr;historyPanel=nullptr;return 0;}
     return DefWindowProcW(h,message,w,l);
 }

@@ -96,5 +96,6 @@ mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& sna
         else if(!p.stopKnown && p.stopStatus.find(L"WARNING:")!=0)
             p.stopStatus=L"WARNING: stop unverified | "+p.stopStatus;
     }
+    mcst::EstimateBridgeStops(view,convertedTerms);
     return view;
 }

@@ -186,5 +186,22 @@ int main()
     check(OpenTerms(autoSnapshot).empty(), "Conflicting exchanges silently matched");
     check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"AUD $ 12.50", L""), parsedCurrency, parsedAmount) && parsedCurrency == L"AUD", "Explicit AUD lost");
     check(mcst::ResolveReportedDollar(L"C$ 12.50", L"") == L"C$ 12.50", "Qualified dollar symbol guessed");
+    // Previously a Bridge-derived stop was estimated only for the screen,
+    // so the orange historical curve could never receive that observation.
+    TrackerStatusSnapshot bridgeSnapshot;bridgeSnapshot.openPositions.ok=true;
+    bridgeSnapshot.openPositions.rows={{L"TradeStation",L"B1",L"ABC",L"Long",L"10",L"100.00",L"199.94 USD",now()}};
+    TrackerBridgeSection bridgeOrders;bridgeOrders.stopSampleTick=GetTickCount64();
+    std::vector<std::wstring> stopRow(32);stopRow[3]=L"ABC";stopRow[7]=L"Stop";stopRow[8]=L"Sell";
+    stopRow[9]=L"10";stopRow[10]=L"0";stopRow[11]=L"10";stopRow[12]=L"Sent";stopRow[13]=L"105.00";
+    stopRow[17]=L"TradeStation";stopRow[18]=L"B1";stopRow[19]=L"ID";stopRow[20]=L"0";
+    bridgeOrders.stopSample={stopRow};CollectOpenPerformance(bridgeSnapshot,bridgeOrders);
+    const auto key=std::vector<std::wstring>{L"TradeStation",L"B1",L"USD",now().substr(0,16)};
+    const auto bridgeView=BuildOpenViewWithLogs(bridgeSnapshot,bridgeOrders,OpenTerms(bridgeSnapshot),{L"TradeStation",L"B1",L"USD"});
+    check(bridgeView.stop.Complete()&&bridgeView.stop.cents==5000&&performanceSampleRows.at(key)[5]==L"50.00","Bridge-derived stop estimate not stored consistently with screen");
+    check(bridgeView.positions[0].stopStatus.find(L"unverified")!=std::wstring::npos,"Estimated stop lost warning");
+    bridgeOrders.stopSample[0][12]=L"Cancelled";CollectOpenPerformance(bridgeSnapshot,bridgeOrders);
+    check(performanceSampleRows.at(key)[5].empty(),"Cancelled stop generated a stored estimate");
+    std::cout<<"Bridge stop estimate collection and missing/cancelled stop safeguards passed.\n";
+
 
 }

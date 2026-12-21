@@ -120,7 +120,7 @@ bool SaveTradingPerformanceShowAllRows(bool showAllRows);
 struct OpenPerformancePreferences
 {
     std::wstring profile, account, currency, from, to;
-    int period = 1; // 0 today, 1 month-to-date, 2 custom snapshot range
+    int period = 3; // 0 today, 1 month-to-date, 2 custom, 3 mirror Performance History
 };
 OpenPerformancePreferences LoadOpenPerformancePreferences();
 bool SaveOpenPerformancePreferences(const OpenPerformancePreferences& preferences);

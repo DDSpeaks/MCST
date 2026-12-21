@@ -84,12 +84,11 @@ std::wstring BuildOpenPrintDocument()
     mcst::PerformanceRows rows;
     for (const auto& row : openTableRows) rows.emplace_back(row.begin(),row.end());
     body += mcst::PrintTable({L"Instrument",L"Side",L"Qty",L"Avg entry",L"Open P/L",L"Stop P/L",L"Stop price",L"Protection / source"},rows);
-    const auto periodToday = now().substr(0, 10);
-    const auto historyFrom = openPreferences.period == 0 ? periodToday : openPreferences.period == 1 ? periodToday.substr(0, 7) + L"-01" : openPreferences.from;
-    const auto historyTo = openPreferences.period == 2 ? openPreferences.to : periodToday;
-    body += L"<p>History selection: " + mcst::PrintEscape(historyFrom) + L" to " + mcst::PrintEscape(historyTo) + L". Current-month view uses a calendar-month axis.</p>";
+    body += L"<p>History selection: " + mcst::PrintEscape(openHistoryScope.profile+L" / "+openHistoryScope.account+L" / "+openHistoryScope.currency+L" | "+openHistory.from+L" to "+openHistory.to) + L" (exclusive end).</p>";
     body += L"<h2>P/L history</h2><p>Navy: realized MTD; green: realized MTD + open P/L; orange: realized MTD + estimated stop P/L. Same observations as the tab; data gaps and month boundaries are not joined.</p>";
-    const auto& period=openHistory;const auto range=ReportHistoryAxis(period,3);
+    if(openHistoryPeak)body+=L"<p>Purple: observed High Water Mark.</p>";
+    if(openHistoryDrawdown)body+=L"<p>Red: observed Drawdown.</p>";
+    const auto& period=openHistory;const auto range=ReportHistoryAxis(period,3,openHistoryPeak,openHistoryDrawdown);
     if(period.excluded)body+=L"<p>Partial reported history; excluded events: "+std::to_wstring(period.excluded)+L".</p>";
     const bool usable=std::any_of(period.points.begin(),period.points.end(),[](const auto& point){return point.value[0]||point.value[1]||point.value[2];});
     if(usable) {
@@ -99,7 +98,8 @@ std::wstring BuildOpenPrintDocument()
             const auto value=static_cast<std::int64_t>(std::round(v));const auto y=std::to_wstring(30+HistoryY(range,value,170));
             body+=L"<line x1='112' x2='980' y1='"+y+L"' y2='"+y+L"' stroke='"+(value==0?L"#8291a0":L"#dce4ec")+L"' stroke-width='"+(value==0?L"2":L"1")+L"'/><text x='104' y='"+std::to_wstring(34+HistoryY(range,value,170))+L"' text-anchor='end'>"+mcst::PrintMoney(value)+L"</text>";
         }
-        for(int series:{0,2,1}) {
+        for(int series:{3,4,0,2,1}) {
+            if((series==3&&!openHistoryPeak)||(series==4&&!openHistoryDrawdown))continue;
             std::wstring path;
             for(const auto& point:HistoryTrace(period,series,range,868,170,true)) {
                 const auto x=std::to_wstring(112+point.x),y=std::to_wstring(30+point.y);

@@ -1,6 +1,13 @@
-﻿# MCST 1.22.62 Research Source Candidate
+﻿# MCST 1.22.63 Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.63 (Windows verification pending)
+
+- Open Positions P/L history defaults to the new **Performance History** linked mode. It follows the last valid Performance History broker, account, currency, year, month and optional curve selections, independent of the current open-position table's live scope. The chart and print explicitly identify their own scope. Both use the same calendar-month interval, observations, five curve values and axis range. Today, Month to date and Custom range remain independently selectable. Existing custom dates are retained, but the first upgrade defaults to linked mode; subsequent user choices persist.
+- Share fallback scope selection and axis policy. Use calendar-day ticks in the linked chart. Update the linked series when changing tabs and on normal refresh; no synthetic history or FX mixing.
+- Persist newly observed complete stop P/L estimates from the same Bridge-derived, unverified estimate calculation used on the live screen, with existing stop-ambiguity and missing-data safeguards. Old missing stop observations are not backfilled. No schema or Bridge changes.
+- Added regression coverage for different USD/EUR series, a previously saved custom range, calendar-month boundaries, five curve values, matched axes/traces, selection changes, print scope, independent custom opt-out, and storing/cancelling Bridge stop estimates.
 
 ## 1.22.62 (Windows verification pending)
 

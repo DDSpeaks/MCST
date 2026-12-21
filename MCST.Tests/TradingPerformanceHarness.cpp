@@ -7,8 +7,11 @@ std::wstring GetApplicationDirectory(){return L"/tmp/mcst-monthly-component";}
 std::map<std::wstring, std::wstring> preferenceIni;
 std::wstring GetConfigPath(){return L"test.ini";}
 namespace {
-std::wstring ReadString(const std::wstring&,const wchar_t*,const wchar_t* key,const wchar_t* fallback){
-    const auto i=preferenceIni.find(key);return i==preferenceIni.end()?fallback:i->second;
+std::wstring MockPreferenceKey(const wchar_t* section,const wchar_t* key){
+    return std::wstring(section)==L"PerformanceHistory"?L"PerformanceHistory/"+std::wstring(key):std::wstring(key);
+}
+std::wstring ReadString(const std::wstring&,const wchar_t* section,const wchar_t* key,const wchar_t* fallback){
+    const auto i=preferenceIni.find(MockPreferenceKey(section,key));return i==preferenceIni.end()?fallback:i->second;
 }
 }
 namespace {
@@ -18,10 +21,10 @@ bool ReadBool(const std::wstring& path,const wchar_t* section,const wchar_t* key
 }
 }
 bool preferenceWriteFails=false;
-BOOL WritePrivateProfileStringW(const wchar_t*,const wchar_t* key,const wchar_t* value,const wchar_t*){
+BOOL WritePrivateProfileStringW(const wchar_t* section,const wchar_t* key,const wchar_t* value,const wchar_t*){
     if(preferenceWriteFails)return FALSE;
     if (!key) return FALSE; // Successful cache flush has a zero result on Windows.
-    preferenceIni[key]=value;
+    preferenceIni[MockPreferenceKey(section,key)]=value;
     return TRUE;
 }
 #include "../MCST.Watchdog/TradingPerformancePreferences.inl"
