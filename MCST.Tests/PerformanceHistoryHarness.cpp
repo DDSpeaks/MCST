@@ -42,6 +42,7 @@ int main(){
  // Customer regression: same account but different reporting currencies,
  // stale custom range in Open Positions, full December selected in History.
  preferenceIni.clear();historyRows.clear();performanceSampleRows.clear();scopeCatalog.clear();
+ mockLocalTime.wMonth=12;mockLocalTime.wDay=21;
  historyRows={{L"TradeStation",L"T1",L"2026-12-07",L"07/12/2026 10:00:00",L"ABC",L"Flat",L"0",L"0",L"EUR -228.73",L"1"},
               {L"TradeStation",L"T1",L"2026-12-20",L"20/12/2026 10:00:00",L"DEF",L"Flat",L"0",L"0",L"EUR -24.32",L"1"}};
  const std::vector<std::wstring> eur1{L"TradeStation",L"T1",L"EUR",L"2026-12-19 19:34",L"171.56",L"",L"",L"source"};
@@ -61,7 +62,7 @@ int main(){
  MockWindow open2;open2.visible=true;openWindow=&open2;OpenPerformanceProc(&open2,WM_CREATE,0,0);
  check(openSelection.currency==L"USD"&&openView.current.cents==19994,"Link changed the live position selection");
  const auto compare=[&](){
-   check(openPreferences.period==3&&openHistoryScope==historySelected,"Linked scope differs");
+   check((openPreferences.period==3||openPreferences.period==1)&&openHistoryScope==historySelected,"Shared monthly scope differs");
    check(openHistory.from==historyMonthly.from&&openHistory.to==historyMonthly.to&&openHistory.points.size()==historyMonthly.points.size(),"Linked date range/point count differs");
    for(std::size_t i=0;i<openHistory.points.size();++i)check(openHistory.points[i].minute==historyMonthly.points[i].minute&&openHistory.points[i].value==historyMonthly.points[i].value&&openHistory.points[i].open==historyMonthly.points[i].open,"Linked all five curve values differ");
    const auto a=ReportHistoryAxis(openHistory,3,openHistoryPeak,openHistoryDrawdown),b=HistoryRange(&history2,historyMonthly);
@@ -70,18 +71,45 @@ int main(){
  };
  compare();check(openHistoryScope.currency==L"EUR"&&openHistory.to==L"2027-01-01"&&openHistory.sampleCount==2&&openHistory.points.back().value[0]==-25305,"Linked EUR data incorrect");
  check(openHistoryPeak&&openHistoryDrawdown,"Optional curves not linked");
+ const auto setOpenPeriod=[&](int period){SendDlgItemMessageW(&open2,kOpenPeriod,CB_SETCURSEL,period,0);OpenPerformanceProc(&open2,WM_COMMAND,kOpenPeriod|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);};
+ // The screenshot showed this exact defect: switching from linked mode to
+ // Month to date must not switch EUR -> USD or use a different observation set.
+ setOpenPeriod(1);compare();check(openHistoryScope.currency==L"EUR"&&openHistory.sampleCount==2&&openSelection.currency==L"USD","MTD switched to the live position currency");
+ check(!GetDlgItem(&open2,kOpenFrom)->visible&&!GetDlgItem(&open2,kOpenTo)->visible,"MTD shows stale custom date fields");
+ setOpenPeriod(3);compare();
  check(BuildOpenPrintDocument().find(L"TradeStation / T1 / EUR | 2026-12-01 to 2027-01-01")!=std::wstring::npos,"Printed graph scope incorrect");
- // Selecting USD in History updates only the linked graph, not the live view.
+ // Selecting USD in History updates both monthly chart modes, not the live view.
  for(std::size_t i=0;i<GetDlgItem(&history2,historyScopeId)->items.size();++i){SendDlgItemMessageW(&history2,historyScopeId,CB_SETCURSEL,i,0);if(HistorySelection(&history2).currency==L"USD")break;}
+ preferenceWriteFails=true;
  HistoryPanelProc(&history2,WM_COMMAND,historyScopeId|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
- RefreshOpenView(&open2,true);compare();check(openHistoryScope.currency==L"USD"&&openHistory.sampleCount==1&&openHistory.points.back().value[2]==5134,"Linked USD graph incorrect");
+ check(historyPreferenceSaveFailed&&LoadPerformanceHistoryPreferences().currency==L"EUR"&&ActiveHistoryPreferences().currency==L"USD","Failed INI write split active history selections");
+ RefreshOpenView(&open2,true);compare();
+ preferenceWriteFails=false;SaveHistoryView(&history2);check(!historyPreferenceSaveFailed&&LoadPerformanceHistoryPreferences().currency==L"USD","History preference retry did not persist selection");
+ check(openHistoryScope.currency==L"USD"&&openHistory.sampleCount==1&&openHistory.points.back().open==19994&&openHistory.foreignClosed==2&&openHistory.foreignCurrencies.count(L"EUR")&&!openHistory.points.back().value[0]&&!openHistory.points.back().value[1]&&!openHistory.points.back().value[2],"EUR-only realized data became a USD zero/combined total");
+ check(historyNote.find(L"Other-currency P/L excluded (EUR)")!=std::wstring::npos,"Missing-FX diagnostic absent");
+ // If there is actual native-currency evidence, the USD subtotal can be
+ // shown, but it is explicitly partial because the EUR losses are excluded.
+ historyRows.push_back({L"TradeStation",L"T1",L"2026-12-21",L"21/12/2026 10:00:00",L"GHI",L"Flat",L"0",L"0",L"USD 0.00",L"1"});
+ HistoryPanelProc(&history2,WM_COMMAND,historyRefreshId|(static_cast<WPARAM>(BN_CLICKED)<<16),0);
+ setOpenPeriod(1);compare();check(openHistoryScope.currency==L"USD"&&openHistory.points.back().value[2]==5134&&HistorySummaryText(historyMonthly,0,L"USD").find(L"~ ")==0,"Native partial subtotal not displayed consistently");
+ check(sharedHistoryMonth.period.points.size()==historyMonthly.points.size(),"Canonical month snapshot does not match History");
+ // A new collection invalidates the canonical monthly snapshot; both
+ // presentations must subsequently have the new last observation.
+ auto newUsd=usd;newUsd[3]=L"2026-12-21 11:50";newUsd[4]=L"205.94";performanceSampleRows[{newUsd[0],newUsd[1],newUsd[2],newUsd[3]}]=newUsd;++historyStorageRevision;
+ HistoryPanelProc(&history2,WM_COMMAND,historyRefreshId|(static_cast<WPARAM>(BN_CLICKED)<<16),0);RefreshOpenView(&open2,true);compare();
+ check(openHistory.sampleCount==2&&openHistory.lastSample==L"2026-12-21 11:50"&&openHistory.points.back().value[1]==20594,"Updated common snapshot not visible");
+ // Check optional-curve settings also propagate to MTD.
+ SendDlgItemMessageW(&history2,historyPeakId,BM_SETCHECK,BST_UNCHECKED,0);HistoryPanelProc(&history2,WM_COMMAND,historyPeakId|(static_cast<WPARAM>(BN_CLICKED)<<16),0);
+ RefreshOpenView(&open2,true);compare();check(!openHistoryPeak&&openHistoryDrawdown,"MTD did not follow shared curve visibility");
+ setOpenPeriod(3);compare();
  SendDlgItemMessageW(&history2,historyMonthId,CB_SETCURSEL,10,0);HistoryPanelProc(&history2,WM_COMMAND,historyMonthId|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
  RefreshOpenView(&open2,true);compare();check(openHistory.from==L"2026-11-01"&&openHistory.to==L"2026-12-01","Linked month did not update");
+ setOpenPeriod(1);check(openHistory.from==L"2026-12-01"&&openHistory.to==L"2027-01-01"&&openHistoryScope==historySelected,"MTD must use the current month even when History is viewing an older one");
  // Keep user-requested independent ranges available and retain original dates.
  SendDlgItemMessageW(&open2,kOpenPeriod,CB_SETCURSEL,2,0);OpenPerformanceProc(&open2,WM_COMMAND,kOpenPeriod|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
  check(openHistoryScope.currency==L"USD"&&openHistory.from==L"2026-12-01"&&openHistory.to==L"2026-12-20","Explicit custom range did not remain independent");
  OpenPerformanceProc(&open2,WM_DESTROY,0,0);HistoryPanelProc(&history2,WM_DESTROY,0,0);
- std::cout<<"Linked monthly chart regression: mismatched USD/EUR and old custom range, all five curves/axes/traces, selection changes, print and custom opt-out passed.\n";
+ std::cout<<"Shared monthly chart regression: both modes, mismatched USD/EUR, missing-FX suppression and native subtotals, refreshed snapshot, all five curves/axes/traces, optional curves, selection changes, print and custom opt-out passed.\n";
  std::filesystem::remove_all(GetApplicationDirectory());
  std::cout<<"Actual history panel: broker catalogue, disconnected identities, preference restore, stacked controls, isolated chart marker, print, narrow layout and unknown currency passed.\n";
 }

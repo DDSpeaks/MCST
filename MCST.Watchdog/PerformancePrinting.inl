@@ -90,6 +90,7 @@ std::wstring BuildOpenPrintDocument()
     if(openHistoryDrawdown)body+=L"<p>Red: observed Drawdown.</p>";
     const auto& period=openHistory;const auto range=ReportHistoryAxis(period,3,openHistoryPeak,openHistoryDrawdown);
     if(period.excluded)body+=L"<p>Partial reported history; excluded events: "+std::to_wstring(period.excluded)+L".</p>";
+    if(period.foreignClosed)body+=L"<p>Native-currency subtotal only. Other-currency P/L events excluded (no historical FX): "+std::to_wstring(period.foreignClosed)+L".</p>";
     const bool usable=std::any_of(period.points.begin(),period.points.end(),[](const auto& point){return point.value[0]||point.value[1]||point.value[2];});
     if(usable) {
         body+=L"<div class='chart'><svg viewBox='0 0 1000 260' role='img' aria-label='Stored P/L history'>";

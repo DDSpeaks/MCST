@@ -1,4 +1,12 @@
-﻿## 1.22.63 (Windows verification pending)
+﻿## 1.22.64 (Windows verification pending)
+
+- Open Positions **Month to date** and **Performance History** modes now both use the same Performance History broker/account/native currency and optional curve visibility. MTD always selects the current calendar month; linked mode selects the month shown in Performance History. Today and Custom range retain their independent live-table scope. Date edit fields are visible only for Custom range. Live positions remain independently selectable.
+- Both calendar-month views use a canonical scoped monthly snapshot, a common builder and the same five-curve trace/axis policies. The snapshot is invalidated on storage collection and refreshed on manual refresh and tab entry. The active selection is shared in memory even if INI writes fail; persistence errors are indicated.
+- Other-currency nonzero closed events are identified separately by currency and count. No implicit FX conversion: known native-currency subtotals are marked partial; an unqualified zero or old zero sample does not establish a native realized result when the only known nonzero P/L is foreign. Raw open P/L remains available in the summary even when combined/stop totals are unavailable.
+- Correct native money interpretation consistently in all report paths, including bare dollar signs per the existing USD default. Keep original Position History records unchanged; the stored P/L string is part of the existing event identity. No currency is relabeled, no historical FX rates are invented, and no existing rows are deleted or rewritten.
+- Regression cases cover the EUR/USD mismatch in both month modes, optional curves, scope changes, failed preferences, new samples, native/foreign-only P/L and raw database event identity. Tracker Bridge V198 and database schema unchanged. PowerLanguage currency-service research is deferred.
+
+## 1.22.63 (Windows verification pending)
 
 - Open Positions P/L history defaults to the new **Performance History** linked mode. It follows the last valid Performance History broker, account, currency, year, month and optional curve selections, independent of the current open-position table's live scope. The chart and print explicitly identify their own scope. Both use the same calendar-month interval, observations, five curve values and axis range. Today, Month to date and Custom range remain independently selectable. Existing custom dates are retained, but the first upgrade defaults to linked mode; subsequent user choices persist.
 - Share fallback scope selection and axis policy. Use calendar-day ticks in the linked chart. Update the linked series when changing tabs and on normal refresh; no synthetic history or FX mixing.

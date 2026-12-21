@@ -149,7 +149,8 @@ using HMODULE=void*;
 constexpr DWORD LOAD_LIBRARY_SEARCH_SYSTEM32=1;
 constexpr UINT MB_ICONERROR=2000;
 struct SYSTEMTIME {unsigned short wYear=2026,wMonth=11,wDay=30,wHour=12,wMinute=0,wSecond=0,wMilliseconds=0;};
-inline void GetLocalTime(SYSTEMTIME*){}
+inline SYSTEMTIME mockLocalTime{};
+inline void GetLocalTime(SYSTEMTIME* time){if(time)*time=mockLocalTime;}
 inline bool mockLoadLibrary=false;
 inline std::map<std::string,void*> mockProcAddresses;
 inline HMODULE LoadLibraryExW(const wchar_t*,HANDLE,DWORD){return mockLoadLibrary?reinterpret_cast<HMODULE>(1):nullptr;}

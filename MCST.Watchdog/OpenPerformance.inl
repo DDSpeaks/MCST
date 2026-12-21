@@ -11,8 +11,8 @@ TrackerStatusSnapshot ReportCurrencySnapshot(TrackerStatusSnapshot snapshot)
         if (row.size() >= 4)
             for (std::size_t column = 2; column < (std::min)(row.size(), std::size_t{5}); ++column)
                 row[column] = mcst::ResolveReportedDollar(row[column], LoadPerformanceReportCurrency(row[0], row[1]));
-    for (auto& row : snapshot.positionHistory.rows)
-        if (row.size() >= 9) row[8] = mcst::ResolveReportedDollar(row[8], LoadPerformanceReportCurrency(row[1], row[2]));
+    // Position History is kept raw for its persistent event identity. Its
+    // eight-column P/L is at index 7, not 8. Normalize copies after DB reads.
     return snapshot;
 }
 
@@ -116,9 +116,11 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
         for(const auto& scope:ObservedPerformanceScopes(snapshot,orders))
             db.insert("INSERT OR IGNORE INTO performance_scope_catalog VALUES(?,?,?)",{scope.profile,scope.account,scope.currency});
         if (!snapshot.openPositions.ok) return;
+        ++historyStorageRevision;
         const auto terms = OpenTerms(snapshot);
         const auto today = openCaptured.substr(0, 10), month = today.substr(0, 7) + L"-01";
-        const auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
+        auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
+        NormalizeHistoryMoney(rows);
         for (const auto& series : OpenSeriesList(snapshot)) {
             if (series.currency.empty()) continue;
             const auto view = BuildOpenViewWithLogs(snapshot, orders, terms, series);
@@ -244,21 +246,28 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
     try {
         DB db;
         const auto today = now().substr(0, 10), month = today.substr(0, 7) + L"-01";
-        const auto history = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND profile=? AND account=? ORDER BY day,stamp", 9,
+        auto history = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND profile=? AND account=? ORDER BY day,stamp", 9,
             {month, today, openSelection.profile, openSelection.account});
+        NormalizeHistoryMoney(history);
         openMonthGroups=mcst::RealizedGroups(history,openSelection,month,today);
         openDayGroups=mcst::RealizedGroups(history,openSelection,today,today,
             openMonthGroups.size()==1 ? openMonthGroups.begin()->first : L"");
         auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
         auto to = openPreferences.period == 2 ? openPreferences.to : today;
         openHistoryScope=openSelection;openHistoryPeak=false;openHistoryDrawdown=false;
-        if(openPreferences.period==3) {
-            const auto prefs=LoadPerformanceHistoryPreferences();
-            openHistoryScope=ResolveHistoryScope(openChoices,{prefs.profile,prefs.account,prefs.currency});
-            const int year=prefs.year>=1000?prefs.year:std::stoi(today.substr(0,4));
-            const int selectedMonth=prefs.month>=1?prefs.month:std::stoi(today.substr(5,2));
-            from=date(year,selectedMonth,1);
-            to=from;openHistoryPeak=prefs.peak;openHistoryDrawdown=prefs.drawdown;
+        // Both calendar-month modes use the same persistent history scope and
+        // curve options. Only the time range differs: MTD is always this month.
+        // The live positions table remains independently selectable.
+        if(openPreferences.period==1||openPreferences.period==3) {
+            const auto prefs=ActiveHistoryPreferences();
+            openHistoryScope=ResolveHistoryScope(openChoices,PreferredHistoryScope(prefs));
+            openHistoryPeak=prefs.peak;openHistoryDrawdown=prefs.drawdown;
+            if(openPreferences.period==3) {
+                const int year=prefs.year>=1000?prefs.year:std::stoi(today.substr(0,4));
+                const int selectedMonth=prefs.month>=1?prefs.month:std::stoi(today.substr(5,2));
+                from=date(year,selectedMonth,1);
+            }
+            to=from;
         }
         // A current-month view has exactly the same interval and observations
         // as the corresponding monthly Performance History chart.
@@ -268,10 +277,11 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
             const auto tick=GetTickCount64();
             // Avoid re-reading an entire month's minute samples every five seconds.
             if(forceHistory||key!=openHistoryKey||tick-openHistoryLoadTick>=60000) {
-                openHistory=ReadOpenHistory(db,openHistoryScope,from,end);
+                openHistory=ReadOpenHistory(db,openHistoryScope,from,end,forceHistory);
                 openHistoryKey=key;openHistoryLoadTick=tick;
             }
             if(openHistory.excluded)openStatus+=L" | Partial history: "+std::to_wstring(openHistory.excluded)+L" excluded events.";
+            if(openHistory.foreignClosed)openStatus+=L" | "+HistoryForeignNote(openHistory);
         } else {
             openHistory={};openHistoryKey.clear();openStatus+=L" | Enter a valid custom date range (YYYY-MM-DD).";
         }
@@ -315,9 +325,9 @@ void LayoutOpenPanel(HWND h)
     for (int i = 0; i < 8; ++i) ListView_SetColumnWidth(GetDlgItem(h, kOpenTable), i, px(width - 54) * fractions[i] / 100);
     move(kOpenPeriod, 16, 966, 170, 180);
     move(kOpenFrom, 196, 966, 124, 26); move(kOpenTo, 330, 966, 124, 26);
-    const bool linked=openPreferences.period==3;
-    ShowWindow(GetDlgItem(h,kOpenFrom),linked?SW_HIDE:SW_SHOW);
-    ShowWindow(GetDlgItem(h,kOpenTo),linked?SW_HIDE:SW_SHOW);
+    const bool custom=openPreferences.period==2;
+    ShowWindow(GetDlgItem(h,kOpenFrom),custom?SW_SHOW:SW_HIDE);
+    ShowWindow(GetDlgItem(h,kOpenTo),custom?SW_SHOW:SW_HIDE);
     EnableWindow(GetDlgItem(h, kOpenFrom), openPreferences.period == 2);
     EnableWindow(GetDlgItem(h, kOpenTo), openPreferences.period == 2);
     RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
@@ -448,8 +458,10 @@ void PaintOpenPanel(HWND h, HDC dc)
     label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified   |   Select a row, then Instrument details to verify point value/currency.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
     label(L"P/L history", 16, 940, width - 32, 26, openHeading, navy);
-    if(openPreferences.period==3)label(L"Linked to Performance History month (change selection there)",196,966,width-212,26,openBody,muted);
-    else label(L"From / To for custom range (YYYY-MM-DD); press Refresh after editing",466,966,width-482,26,openBody,muted);
+    if(openPreferences.period==3)label(L"Linked to Performance History month and account/currency",196,966,width-212,26,openBody,muted);
+    else if(openPreferences.period==1)label(L"Current month; account/currency follows Performance History",196,966,width-212,26,openBody,muted);
+    else if(openPreferences.period==2)label(L"From / To (YYYY-MM-DD); press Refresh after editing",466,966,width-482,26,openBody,muted);
+    else label(L"Today; follows the live position selection",196,966,width-212,26,openBody,muted);
     const int plotLeft = 110, plotRight = width - 22, plotTop = 1040, plotBottom = 1220;
     const auto& period=openHistory;
     const auto range=ReportHistoryAxis(period,3,openHistoryPeak,openHistoryDrawdown);
@@ -466,7 +478,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     label(chartScope,plotLeft,994,width-plotLeft-22,22,openBody,navy);
     const auto chartStatus=L"Samples: "+std::to_wstring(period.sampleCount)+L" | Events: "+std::to_wstring(period.closedCount)+L" | Last sample: "+(period.lastSample.empty()?L"Unavailable":period.lastSample);
     label(chartStatus,plotLeft,1016,width-plotLeft-22,22,openBody,muted);
-    if(openPreferences.period==3&&period.from.size()==10&&period.endMinute>period.firstMinute) {
+    if((openPreferences.period==1||openPreferences.period==3)&&period.from.size()==10&&period.endMinute>period.firstMinute) {
         for(int day=1;day<=28;day+=7) {
             std::int64_t minute=0;
             const auto stamp=period.from.substr(0,8)+(day<10?L"0":L"")+std::to_wstring(day)+L" 00:00";
@@ -488,13 +500,16 @@ void PaintOpenPanel(HWND h, HDC dc)
         SelectObject(dc,oldPen);DeleteObject(pen);
     }
     const bool usable=std::any_of(period.points.begin(),period.points.end(),[](const auto& point){return point.value[0]||point.value[1]||point.value[2];});
-    if(!usable)label(period.points.empty()?L"No stored observations for this period":L"No usable P/L observations for this period",120,1120,width-150,30,openBody,muted);
-    else if(openPreferences.period!=3) {
+    if(!usable)label(period.points.empty()?L"No stored observations for this period":(period.foreignClosed?L"No usable selected-currency P/L; historical FX unavailable":L"No usable P/L observations for this period"),120,1120,width-150,30,openBody,muted);
+    else if(openPreferences.period!=3&&openPreferences.period!=1) {
         label(period.from,110,1224,230,22,openBody,muted);
         OpenText(dc,period.to+L" (exclusive)",box(width-290,1224,270,22),openBody,muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
     }
     label(L"Navy: realized MTD   |   Green: realized MTD + open P/L   |   Orange: realized MTD + estimated stop P/L",16,1252,width-32,24,openBody,muted);
-    label(openPreferences.period==3?L"Month: "+period.from.substr(0,7)+L" | Purple: peak; red: drawdown. Stop fills estimated.":L"Calendar-month basis; custom ranges reset at month boundaries. Missing data not invented; stop fills estimated.",16,1280,width-32,24,openBody,muted);
+    const bool monthlyMode=openPreferences.period==1||openPreferences.period==3;
+    auto note=monthlyMode?L"Month: "+period.from.substr(0,7)+L" | Purple: peak; red: drawdown. Stop fills estimated.":L"Calendar-month basis; custom ranges reset at month boundaries. Missing data not invented.";
+    if(period.foreignClosed)note=HistoryForeignNote(period);
+    label(note,16,1280,width-32,24,openBody,muted);
 }
 HWND logSettingsWindow = nullptr;
 LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM l)

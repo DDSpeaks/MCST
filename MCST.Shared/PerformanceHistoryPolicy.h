@@ -3,6 +3,7 @@
 #include <array>
 #include <optional>
 #include <algorithm>
+#include <set>
 
 namespace mcst {
 // Stored samples are in the account's reporting currency. This is not a return
@@ -19,8 +20,9 @@ struct HistoryPeriod {
     std::int64_t firstMinute = 0, endMinute = 0;
     std::vector<HistoryPoint> points;
     std::optional<std::int64_t> maximumDrawdown;
-    std::size_t sampleCount=0, closedCount=0, excluded=0, dateOnly=0, snapshotFallback=0;
+    std::size_t sampleCount=0, closedCount=0, excluded=0, foreignClosed=0, dateOnly=0, snapshotFallback=0;
     bool overflow=false;
+    std::set<std::wstring> foreignCurrencies;
     std::wstring lastSample;
 };
 // History uses a normalized day and the original broker timestamp (DD/MM/YYYY,
@@ -39,6 +41,7 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
     HistoryPeriod out;out.from=from;out.to=to;
     if(scope.currency.empty()||!PerformanceMinute(from+L" 00:00",out.firstMinute)||
        !PerformanceMinute(to+L" 00:00",out.endMinute)||out.endMinute<=out.firstMinute)return out;
+    bool nativeEvidence=false;
     struct Event {std::wstring stamp;PerformanceAmount closed;const std::vector<std::wstring>* sample=nullptr;};
     std::map<std::int64_t,Event> timeline;
     const auto parse=[&](const std::wstring& s)->std::optional<std::int64_t>{
@@ -51,11 +54,13 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
         std::wstring currency;std::int64_t cents=0;
         if(!ParseReportedMoney(row[8],currency,cents)) {
             if(!HistoryZero(row[8])){++out.excluded;continue;}
-        }else if(currency!=scope.currency)continue;
+        }else if(currency!=scope.currency){if(cents!=0){++out.foreignClosed;out.foreignCurrencies.insert(currency);}continue;}
+        else nativeEvidence=true;
         bool dateOnly=false;const auto stamp=HistoryEventStamp(row[2],row[3],dateOnly);std::int64_t minute=0;
         if(!PerformanceMinute(stamp,minute)){++out.excluded;continue;}
         if(dateOnly)++out.dateOnly;
         auto& e=timeline[minute];e.stamp=stamp;e.closed.Add(cents);++out.closedCount;
+
     }
     for(const auto& row:samples) {
         if(row.size()<4)continue;
@@ -63,19 +68,24 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
         if(!PerformanceMinute(row[0],minute)||minute<out.firstMinute||minute>=out.endMinute)continue;
         auto& e=timeline[minute];e.stamp=row[0];e.sample=&row;
     }
+    // If nonzero closed P/L is foreign and no event explicitly establishes
+    // the selected native currency, do not manufacture a zero from bare zero
+    // rows or old samples. Explicit native zero amounts remain valid partial
+    // subtotals, never converted full-account results.
+    const bool foreignOnly=out.foreignClosed&&!nativeEvidence;
     PerformanceAmount cumulative;std::optional<std::int64_t> peak;
     for(const auto& item:timeline) {
         const auto& e=item.second;HistoryPoint p;p.minute=item.first;p.stamp=e.stamp;
         if(e.closed.count){cumulative.count+=e.closed.count;if(e.closed.overflow||!AddReportedMoney(cumulative.cents,e.closed.cents))cumulative.overflow=true;}
-        if(cumulative.Available())p.value[0]=cumulative.cents;
+        if(!foreignOnly&&cumulative.Available())p.value[0]=cumulative.cents;
         // A reported-event series starts at zero before its first event. This
         // is the known reported subtotal, not proof of complete broker history.
-        else if(out.closedCount && !cumulative.overflow) p.value[0]=0;
+        else if(!foreignOnly&&out.closedCount && !cumulative.overflow) p.value[0]=0;
         if(e.sample) {
             p.sample=true;++out.sampleCount;out.lastSample=p.stamp;p.open=parse((*e.sample)[1]);
             // Legacy MTD samples can establish an explicit zero before the first
             // reported event. Never use a nonzero MTD value as an annual total.
-            if(!p.value[0]&&!cumulative.overflow&&!out.excluded) {
+            if(!foreignOnly&&!p.value[0]&&!cumulative.overflow&&!out.excluded) {
                 const auto saved=parse((*e.sample)[3]);
                 if(saved && p.stamp.substr(0,7)==from.substr(0,7) && (out.closedCount==0||*saved==0)) {
                     p.value[0]=saved;++out.snapshotFallback;

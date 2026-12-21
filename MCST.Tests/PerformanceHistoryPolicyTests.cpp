@@ -51,6 +51,16 @@ int main(){
  check(!mcst::HistorySummaryOpen(unavailable,L"2026-02-28")&&!mcst::HistorySummaryValue(unavailable,1,L"2026-02-28"),"Missing latest sample must not silently reuse stale data");
  const auto before=mcst::BuildPerformanceHistory({{L"2026-02-01 08:00",L"50.00",L"30.00",L""}},actual,scope,L"2026-02-01",L"2026-03-01",false);
  check(before.points.front().value[0]==0&&before.points.front().value[1]==5000,"Samples before first closed event were lost");
+ // EUR losses must not become a zero USD full-account result, even if an
+ // older snapshot and currencyless opening events both contain zero.
+ const mcst::PerformanceRows foreignRows={{L"Saxo",L"A1",L"2026-02-01",L"01/02/2026 09:00:00",L"ABC",L"Flat",L"0",L"0",L"EUR -253.05"},
+   {L"Saxo",L"A1",L"2026-02-01",L"01/02/2026 10:00:00",L"DEF",L"Long",L"1",L"10",L"0.00"}};
+ const mcst::PerformanceRows foreignSamples={{L"2026-02-02 12:00",L"195.81",L"51.34",L"0.00"}};
+ const auto foreign=mcst::BuildPerformanceHistory(foreignSamples,foreignRows,scope,L"2026-02-01",L"2026-03-01",false);
+ check(foreign.foreignClosed==1&&foreign.foreignCurrencies.count(L"EUR")&&foreign.points.back().open==19581&&!foreign.points.back().value[0]&&!foreign.points.back().value[1]&&!foreign.points.back().value[2],"Foreign-only realized history was treated as a native zero or open data lost");
+ auto explicitNative=foreignRows;explicitNative.push_back({L"Saxo",L"A1",L"2026-02-02",L"02/02/2026 11:00:00",L"DEF",L"Flat",L"0",L"0",L"USD 0.00"});
+ const auto native=mcst::BuildPerformanceHistory(foreignSamples,explicitNative,scope,L"2026-02-01",L"2026-03-01",false);
+ check(native.foreignClosed==1&&native.points.back().value[0]==0&&native.points.back().value[1]==19581&&native.points.back().value[2]==5134,"Explicit native zero subtotal or missing-FX metadata lost");
  const auto axis=mcst::HistoryNiceAxis(-25305,0);
  check(axis.lo<=-25305&&axis.hi==0&&axis.step==10000,"Nice axis does not cover losses");
  for(int width:{420,600,820,920,1099,1100,1500,2000})for(int height:{380,700,1100}){

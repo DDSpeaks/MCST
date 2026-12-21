@@ -30,6 +30,8 @@
 #include "../MCST.Shared/MonthlyRowsLayoutPolicy.h"
 namespace {
 std::mutex guard;
+// Changed only under guard, including failed writes that might have partially succeeded.
+std::uint64_t historyStorageRevision=0;
 HBRUSH monthlyLabelBackground = nullptr;
 std::wstring status=L"Waiting for first fresh Tracker snapshot";
 struct sqlite3; struct sqlite3_stmt;
@@ -120,17 +122,42 @@ std::wstring HistoryNextDay(const std::wstring& day) {
 mcst::PerformanceSeries ResolveHistoryScope(const std::vector<mcst::PerformanceSeries>& choices,const mcst::PerformanceSeries& preferred) {
     if(choices.empty())return {};
     if(std::find(choices.begin(),choices.end(),preferred)!=choices.end())return preferred;
+    const auto account=std::find_if(choices.begin(),choices.end(),[&](const auto& c){return c.profile==preferred.profile&&c.account==preferred.account&&!c.currency.empty();});
+    if(account!=choices.end())return *account;
     const auto broker=std::find_if(choices.begin(),choices.end(),[&](const auto& c){return c.profile==preferred.profile;});
     const auto& profile=broker==choices.end()?choices.front().profile:broker->profile;
     const auto known=std::find_if(choices.begin(),choices.end(),[&](const auto& c){return c.profile==profile&&!c.currency.empty();});
     if(known!=choices.end())return *known;
     return broker==choices.end()?choices.front():*broker;
 }
+// Shared UI-thread selection: a failed INI write must not split the two
+// month charts into different account/currency scopes during this session.
+std::optional<PerformanceHistoryPreferences> sharedHistorySelection;
+PerformanceHistoryPreferences ActiveHistoryPreferences() {
+    return sharedHistorySelection?*sharedHistorySelection:LoadPerformanceHistoryPreferences();
+}
+mcst::PerformanceSeries PreferredHistoryScope(const PerformanceHistoryPreferences& prefs) {
+    if(!prefs.profile.empty()&&!prefs.account.empty())return {prefs.profile,prefs.account,prefs.currency};
+    const auto live=LoadOpenPerformancePreferences();
+    return {live.profile,live.account,live.currency};
+}
+// All reporting paths interpret stored native money in the same way. Keep raw
+// DB rows intact: their original P/L text is part of the deduplication key.
+void NormalizeHistoryMoney(mcst::PerformanceRows& rows) {
+    std::map<std::pair<std::wstring,std::wstring>,std::wstring> configured;
+    for(auto& row:rows)if(row.size()>=9) {
+        const auto key=std::make_pair(row[0],row[1]);
+        auto it=configured.find(key);
+        if(it==configured.end())it=configured.emplace(key,LoadPerformanceReportCurrency(row[0],row[1])).first;
+        row[8]=mcst::ResolveReportedDollar(row[8],it->second);
+    }
+}
 struct HistoryInputs {mcst::PerformanceRows samples,closed;};
 HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {
     HistoryInputs inputs;
     inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
     inputs.closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});
+    NormalizeHistoryMoney(inputs.closed);
     return inputs;
 }
 std::wstring HistoryNextMonth(const std::wstring& day) {
@@ -139,11 +166,45 @@ std::wstring HistoryNextMonth(const std::wstring& day) {
     if(++month>12){month=1;++year;}
     return year<=9999?date(year,month,1):L"";
 }
+// Exactly one monthly report builder for both tabs. Caller holds guard.
+mcst::HistoryPeriod BuildMonthlyHistory(const HistoryInputs& inputs,const mcst::PerformanceSeries& scope,const std::wstring& first) {
+    const auto end=HistoryNextMonth(first);
+    if(end.empty())return {};
+    return mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,first,end,false);
+}
+// One canonical calendar-month snapshot. The year panel can supply its
+// already-read input under the same guard; Open Positions can reuse that
+// snapshot or read the identical scoped month. No cross-currency cache reuse.
+struct SharedHistoryMonth {
+    std::wstring key;
+    std::uint64_t revision=0;
+    ULONGLONG refreshed=0;
+    mcst::HistoryPeriod period;
+};
+SharedHistoryMonth sharedHistoryMonth;
+mcst::HistoryPeriod ReadSharedMonthlyHistory(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& first,
+    const HistoryInputs* inputs=nullptr,bool force=false) {
+    const auto end=HistoryNextMonth(first);
+    if(end.empty()||first.substr(8,2)!=L"01"||scope.profile.empty()||scope.account.empty()||scope.currency.empty())return {};
+    const auto key=raw({scope.profile,scope.account,scope.currency,first,end});
+    const auto tick=GetTickCount64();
+    if(!force&&!inputs&&sharedHistoryMonth.key==key&&sharedHistoryMonth.revision==historyStorageRevision&&
+       tick-sharedHistoryMonth.refreshed<60000)return sharedHistoryMonth.period;
+    auto period=inputs?BuildMonthlyHistory(*inputs,scope,first):BuildMonthlyHistory(ReadHistoryInputs(db,scope,first,end),scope,first);
+    sharedHistoryMonth={key,historyStorageRevision,tick,std::move(period)};
+    return sharedHistoryMonth.period;
+}
+std::wstring HistoryForeignNote(const mcst::HistoryPeriod& period) {
+    if(!period.foreignClosed)return {};
+    std::wstring currencies;
+    for(const auto& code:period.foreignCurrencies){if(!currencies.empty())currencies+=L", ";currencies+=code;}
+    return L"Other-currency P/L excluded ("+currencies+L"): "+std::to_wstring(period.foreignClosed)+L"; no historical FX conversion.";
+}
 // Preserve Open Positions' MTD basis for Today and Custom range: build the
 // same full calendar-month series as Performance History, then clip to the
 // selected window. This avoids treating a stored MTD subtotal as a daily one.
 // A multi-month custom range deliberately resets at each month boundary.
-mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& end) {
+mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& end,bool forceMonthRefresh=true) {
     mcst::HistoryPeriod result;result.from=from;result.to=end;
     if(scope.profile.empty()||scope.account.empty()||scope.currency.empty()||
        !mcst::ChartIsoDate(from)||!mcst::ChartIsoDate(end)||from>=end||
@@ -152,9 +213,9 @@ mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,
     const auto first=from.substr(0,7)+L"-01";
     const auto last=end.substr(8,2)==L"01"?end:HistoryNextMonth(end);
     if(last.empty())return result;
-    const auto inputs=ReadHistoryInputs(db,scope,first,last);
     if(first==from&&end==last&&HistoryNextMonth(first)==last)
-        return mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,first,last,false);
+        return ReadSharedMonthlyHistory(db,scope,first,nullptr,forceMonthRefresh);
+    const auto inputs=ReadHistoryInputs(db,scope,first,last);
     // Group actual observations by month, rather than repeatedly scanning all
     // input rows or inventing samples for empty months of a large date range.
     std::map<std::wstring,HistoryInputs> months;
@@ -164,8 +225,8 @@ mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,
         months[row[2].substr(0,7)+L"-01"].closed.push_back(row);
     for(const auto& entry:months) {
         const auto next=HistoryNextMonth(entry.first);if(next.empty()||entry.first<first||entry.first>=last)continue;
-        auto month=mcst::BuildPerformanceHistory(entry.second.samples,entry.second.closed,scope,entry.first,next,false);
-        result.excluded+=month.excluded;result.closedCount+=month.closedCount;result.dateOnly+=month.dateOnly;
+        auto month=BuildMonthlyHistory(entry.second,scope,entry.first);
+        result.excluded+=month.excluded;result.foreignClosed+=month.foreignClosed;result.foreignCurrencies.insert(month.foreignCurrencies.begin(),month.foreignCurrencies.end());result.closedCount+=month.closedCount;result.dateOnly+=month.dateOnly;
         result.snapshotFallback+=month.snapshotFallback;result.overflow=result.overflow||month.overflow;
         for(auto& point:month.points)if(point.minute>=result.firstMinute&&point.minute<result.endMinute) {
             if(point.sample){++result.sampleCount;result.lastSample=point.stamp;}
@@ -239,6 +300,7 @@ void report(HWND h){
   contextRows=db.query("SELECT h.profile,h.account,h.day,h.stamp,h.instrument,h.position,h.quantity,h.price,h.pl FROM history h WHERE h.day<=? AND (?='' OR h.account=?) AND (?='' OR h.profile=?) AND (h.day>=? OR h.day=(SELECT MAX(p.day) FROM history p WHERE p.profile=h.profile AND p.account=h.account AND p.instrument=h.instrument AND p.day<?)) ORDER BY h.day,h.stamp",9,{to,account,account,profile,profile,from,from});
   const auto today=now().substr(0,10);
   currentRows=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND (?='' OR account=?) AND (?='' OR profile=?) ORDER BY day,stamp",9,{today.substr(0,7)+L"-01",today,account,account,profile,profile});
+  NormalizeHistoryMoney(chartRows);NormalizeHistoryMoney(contextRows);NormalizeHistoryMoney(currentRows);
   chartFrom=from;chartTo=to;chartAccount=account;chartProfile=profile;chartReady=true;
   for(const auto& r:chartRows){
    if(r[2]<from||r[2]>to||!matches(r[0],r[1]))continue;
@@ -425,6 +487,7 @@ void CollectTradingPerformance(const TrackerStatusSnapshot& original,const std::
   const auto s = ReportCurrencySnapshot(original);
   std::lock_guard<std::mutex> l(guard);
   if(!s.accounts.ok&&!s.positionHistory.ok){status=L"Accounts unavailable: "+s.accounts.diagnostic+L" | Position History unavailable: "+s.positionHistory.diagnostic+L". Run Test Tracker and confirm all four pages to enable History. Existing stored records remain available.";return;}
+  ++historyStorageRevision;
   DB db;const auto stamp=now();db.sql("BEGIN IMMEDIATE");std::size_t skipped=0,accounts=0,history=0;
   try{
    if(s.accounts.ok)for(const auto& r:s.accounts.rows)if(r.size()>=4&&!r[0].empty()&&!r[1].empty()&&!r[2].empty()&&!r[3].empty()){
