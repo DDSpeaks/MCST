@@ -1,6 +1,10 @@
-﻿# MCST 1.22.66 Research Source Candidate
+﻿# MCST 1.22.67 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.67 (Windows verification pending)
+
+- Restore position P/L labels to individual bar tips on screen and Print/PDF. Stagger nearby labels with connectors when needed. Retain ten positions per page and alphabetical ordering. No trading, FX, DB or Bridge change.
 
 ## 1.22.66 (Windows verification pending)
 

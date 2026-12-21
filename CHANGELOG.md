@@ -1,4 +1,8 @@
-﻿## 1.22.66 (Windows verification pending)
+﻿## 1.22.67 (Windows verification pending)
+
+- Restore position P/L labels to individual bar tips on screen and Print/PDF. Stagger nearby labels with connectors when needed. Retain ten positions per page and alphabetical ordering. No trading, FX, DB or Bridge change.
+
+## 1.22.66 (Windows verification pending)
 
 - Show up to ten alphabetical open-position groups per chart page; adapt paired bar widths to available space. Compact value rows keep labels separate, with ticker below. Same sorted position data used by the table, chart and Print/PDF; print groups ten per page. No trading, FX, DB or Bridge change.
 

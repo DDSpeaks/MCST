@@ -246,6 +246,30 @@ inline PositionChartSlot PositionSlot(int left, int right, std::size_t index, st
     const int bw = (std::max)(1, half - (std::min)(8, (std::max)(2, half/3)));
     return {a,b,bw,a+(half-bw)/2,a+half+(b-a-half-bw)/2};
 }
+// Layout labels at their own bar tips; stagger vertically only when necessary.
+struct PositionLabelRect { int left, top, right, bottom; };
+inline bool PositionLabelOverlap(const PositionLabelRect& a, const PositionLabelRect& b)
+{
+    return a.left < b.right+2 && a.right+2 > b.left && a.top < b.bottom+1 && a.bottom+1 > b.top;
+}
+inline PositionLabelRect PositionTipLabel(int center, int tip, bool negative, int w, int h,
+    int left, int right, int top, int bottom, const std::vector<PositionLabelRect>& occupied)
+{
+    w=(std::min)(w,right-left);
+    const int x=(std::max)(left,(std::min)(right-w,center-w/2));
+    const int ideal=negative?tip+3:tip-h-3;
+    const auto rectAt=[&](int y){return PositionLabelRect{x,y,x+w,y+h};};
+    const int start=(std::max)(top,(std::min)(bottom-h,ideal));
+    for(int distance=0;distance<=bottom-top;++distance) {
+        for(int direction : {negative?1:-1,negative?-1:1}) {
+            const int y=start+direction*distance;
+            if(y<top||y+h>bottom)continue;
+            const auto candidate=rectAt(y);
+            if(std::none_of(occupied.begin(),occupied.end(),[&](const auto& other){return PositionLabelOverlap(candidate,other);}))return candidate;
+        }
+    }
+    return rectAt(start); // Extremely narrow windows: retain the value, never silently hide it.
+}
 struct OpenPerformanceData
 {
     PerformanceSeries series;

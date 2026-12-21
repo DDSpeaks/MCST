@@ -50,6 +50,9 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
             html << L"<line x1='112' x2='980' y1='" << y(static_cast<long double>(value)) << L"' y2='" << y(static_cast<long double>(value)) << L"' stroke='#dce4ec'/><text x='104' y='" << y(static_cast<long double>(value)) + 4 << L"' text-anchor='end'>" << PrintMoney(static_cast<long double>(value)) << L"</text>";
         }
         html << L"<line x1='112' x2='980' y1='" << y(0) << L"' y2='" << y(0) << L"' stroke='#1a2b3e' stroke-width='2'/>";
+        struct PrintTip { std::wstring text,color; int center,point; bool negative; };
+        std::vector<PrintTip> tips;
+        std::vector<PositionLabelRect> occupied;
         for (std::size_t i = 0; i < count; ++i) {
             const auto& bar = bars[start + i]; const int width = 868 / static_cast<int>(count);
             const int x = 112 + static_cast<int>(i) * width;
@@ -58,7 +61,7 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
                 const auto slot = PositionSlot(112,980,i,count);
                 const int bw = paired ? slot.barWidth : width - 18;
                 const int bx = paired ? (j ? slot.secondBar : slot.firstBar) : x + 7;
-                if (!value) { html << L"<text x='" << (paired ? (slot.left+slot.right)/2 : bx) << L"' y='" << (paired ? 231+j*14 : y(0)-7) << L"' text-anchor='middle'>N/A</text>"; continue; }
+                if (!value) { if(paired)tips.push_back({L"N/A",L"#64748b",bx+bw/2,y(0),false});else html << L"<text x='" << bx << L"' y='" << y(0)-7 << L"' text-anchor='middle'>N/A</text>"; continue; }
                 const int point = y(static_cast<long double>(*value)), top = (std::min)(point, y(0)), height = (std::max)(2, std::abs(point - y(0)));
                 const auto color = PrintColor(*value);
                 html << L"<rect x='" << bx << L"' y='" << top << L"' width='" << bw << L"' height='" << height << L"' fill='" << (j ? L"white" : color) << L"' stroke='" << color << L"' stroke-width='2'/>";
@@ -66,9 +69,20 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
                     const auto id = L"stop-" + std::to_wstring(start + i);
                     html << L"<defs><pattern id='" << id << L"' width='6' height='6' patternUnits='userSpaceOnUse' patternTransform='rotate(40)'><line y2='6' stroke='" << color << L"'/></pattern></defs><rect x='" << bx << L"' y='" << top << L"' width='" << bw << L"' height='" << height << L"' fill='url(#" << id << L")'/>";
                 }
-                html << L"<text x='" << (paired ? (slot.left+slot.right)/2 : bx+bw/2) << L"' y='" << (paired ? 231+j*14 : *value < 0 ? point + 17 : point - 8) << L"' text-anchor='middle' fill='" << color << L"'>" << PrintMoney(static_cast<long double>(*value)) << L"</text>";
+                if(paired) {
+                    occupied.push_back({bx,top,bx+bw,top+height});
+                    tips.push_back({PrintMoney(*value),color,bx+bw/2,point,*value<0});
+                } else html << L"<text x='" << bx+bw/2 << L"' y='" << (*value < 0 ? point + 17 : point - 8) << L"' text-anchor='middle' fill='" << color << L"'>" << PrintMoney(*value) << L"</text>";
             }
             html << L"<text x='" << (paired ? (PositionSlot(112,980,i,count).left+PositionSlot(112,980,i,count).right)/2 : x+width/2) << L"' y='264' text-anchor='middle'>" << PrintEscape(bar.label) << L"</text>";
+        }
+        for(const auto& tip:tips) {
+            const auto r=PositionTipLabel(tip.center,tip.point,tip.negative,static_cast<int>(tip.text.size())*8+4,15,112,980,20,251,occupied);
+            occupied.push_back(r);
+            const int center=(r.left+r.right)/2, edge=tip.negative?r.top:r.bottom;
+            if(std::abs(edge-tip.point)>5||std::abs(center-tip.center)>2)
+                html << L"<line x1='" << tip.center << L"' y1='" << tip.point << L"' x2='" << center << L"' y2='" << edge << L"' stroke='" << tip.color << L"'/>";
+            html << L"<rect x='" << r.left << L"' y='" << r.top << L"' width='" << r.right-r.left << L"' height='" << r.bottom-r.top << L"' fill='white'/><text x='" << center << L"' y='" << r.top+12 << L"' text-anchor='middle' fill='" << tip.color << L"'>" << tip.text << L"</text>";
         }
         html << L"</svg></div>";
     }
@@ -92,7 +106,7 @@ inline std::wstring PrintDocument(const std::wstring& title, const std::wstring&
 {
     return L"<!doctype html><html lang='en'><meta charset='utf-8'><title>MCST - " + PrintEscape(title) +
         L"</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:12px 'Segoe UI',sans-serif;color:#1a2b3e;margin:20px}h1{font-size:25px}h2{font-size:17px;border-bottom:3px ridge #bdc5cf;padding-bottom:7px;margin-top:24px}p{line-height:1.5}.scope{background:#e1e5eb;padding:15px}.chart{break-inside:avoid;page-break-inside:avoid;margin:10px 0}svg{display:block;width:100%;height:auto;max-height:170mm}svg text{font:12px 'Segoe UI',sans-serif}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #cbd4df;padding:6px;vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f7;text-align:left}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}.cards{display:flex;gap:12px;margin:12px 0}.card{flex:1;background:#f8fafc;padding:12px;border:1px solid #dce4ec}.card strong{display:block;font-size:21px;margin-top:5px}.tools{margin-bottom:20px}button{padding:10px 18px;font:inherit;cursor:pointer}@media print{body{margin:0}.tools{display:none}a{color:inherit}}</style>" +
-        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.66</p></div>" + body +
+        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.67</p></div>" + body +
         L"<p>Snapshot report. Missing data is not zero. Stop scenarios are not guaranteed executions; log-derived levels are not broker-confirmed.</p></html>";
 }
 }

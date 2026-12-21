@@ -1,0 +1,5 @@
+1. Build Release x64 in Visual Studio 2022.
+2. Open Positions: verify 9 and 10 positions fit in By position, alphabetical order unchanged.
+3. Positive P/L labels above their bar tip; negative below; nearby labels staggered with short connectors as needed. Verify zero and unavailable values too.
+4. Check Print / PDF and narrow window widths / DPI. Extremely narrow layouts may still crowd labels.
+5. Existing history DB and Bridge V198 remain unchanged.

@@ -1,0 +1,6 @@
+Version 1.22.67: targeted portable validation
+PASS: Tools/Validate-Source.py (371 checks)
+PASS: OpenPerformancePolicyTests (including nine/ten-position label collision and endpoint tests)
+PASS: PerformancePrintPolicyTests
+PASS: OpenPerformanceHarness (Win32/SQLite substitutes)
+Pending: native Windows/MSVC build, visual validation at actual DPI and complete regression suite.

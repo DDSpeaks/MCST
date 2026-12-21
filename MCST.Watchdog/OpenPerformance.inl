@@ -440,13 +440,13 @@ void PaintOpenPanel(HWND h, HDC dc)
     }
     const int zero = yValue(0);
     OpenFill(dc, box(left, zero, right - left, 2), navy);
+    struct Tip { std::wstring text; int center, point; bool negative; COLORREF color; };
+    std::vector<Tip> tips;
+    std::vector<mcst::PositionLabelRect> occupied;
     for (std::size_t i = begin; i < end; ++i) {
         const auto& position = openView.positions[i];
         const auto slot = mcst::PositionSlot(left, right, i-begin, end-begin);
         const int columnWidth = slot.right-slot.left;
-        // Compact charts reserve separate full-group value rows, so neighbouring
-        // numeric labels cannot overlap even when bars are very narrow.
-        const bool compact = end-begin > 6 || columnWidth < 100;
         for (int j = 0; j < 2; ++j) {
             const bool known = j == 0 ? position.currentKnown : position.stopKnown;
             const auto amount = j == 0 ? position.current : position.stop;
@@ -454,20 +454,42 @@ void PaintOpenPanel(HWND h, HDC dc)
             const int point = known ? yValue(static_cast<long double>(amount)) : zero;
             if (known) {
                 const auto area = box(bx, (std::min)(zero, point), slot.barWidth, (std::max)(2, std::abs(point - zero)));
+                occupied.push_back({bx,(std::min)(zero,point),bx+slot.barWidth,(std::max)(zero,point)+2});
                 if (j) {
                     const auto brush = CreateHatchBrush(HS_BDIAGONAL, OpenSign(amount));
                     SetBkColor(dc, RGB(241, 249, 243)); FillRect(dc, &area, brush); DeleteObject(brush);
                 } else OpenFill(dc, area, OpenSign(amount));
             }
             const auto value = known ? SignedMonthlyMoney(amount) : std::wstring(L"N/A");
-            const auto bounds = compact ? box(slot.left+1, 657+j*16, columnWidth-2, 16)
-                : box(j ? slot.left+columnWidth/2 : slot.left, !known ? zero-24 : amount<0 ? point+2 : point-24, columnWidth/2, 22);
-            OpenText(dc, value, bounds, openBody, known ? OpenSign(amount) : muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            tips.push_back({value,bx+slot.barWidth/2,point,known&&amount<0,known?OpenSign(amount):muted});
         }
-        OpenText(dc, position.instrument, box(slot.left+1, compact ? 689 : 682, columnWidth-2, 18), openBody, navy, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        OpenText(dc, position.instrument, box(slot.left+1, 687, columnWidth-2, 18), openBody, navy, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    // Draw after all bars, using measured text width and a short connector when staggered.
+    for(const auto& tip:tips) {
+        SIZE extent{};
+        const auto oldFont=SelectObject(dc,openBody);
+        GetTextExtentPoint32W(dc,tip.text.c_str(),static_cast<int>(tip.text.size()),&extent);
+        SelectObject(dc,oldFont);
+        const int tw=MulDiv(static_cast<int>(extent.cx),96,dpi)+4;
+        const int th=(std::max)(16,MulDiv(static_cast<int>(extent.cy),96,dpi)+2);
+        const auto r=mcst::PositionTipLabel(tip.center,tip.point,tip.negative,tw,th,left,right,459,684,occupied);
+        occupied.push_back(r);
+        const auto bounds=box(r.left,r.top,r.right-r.left,r.bottom-r.top);
+        const int edge=tip.negative?r.top:r.bottom;
+        if(std::abs(edge-tip.point)>5||std::abs((r.left+r.right)/2-tip.center)>2) {
+            const auto anchor=box(tip.center,tip.point,0,0);
+            const auto target=box((r.left+r.right)/2,edge,0,0);
+            const auto pen=CreatePen(PS_SOLID,1,tip.color);
+            const auto previous=SelectObject(dc,pen);
+            MoveToEx(dc,anchor.left,anchor.top,nullptr); LineTo(dc,target.left,target.top);
+            SelectObject(dc,previous); DeleteObject(pen);
+        }
+        OpenFill(dc,bounds,RGB(255,255,255));
+        OpenText(dc,tip.text,bounds,openBody,tip.color,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
     }
     if (openView.positions.empty()) label(L"No positions available in the selected scope", 120, 554, width - 150, 26, openBody, muted);
-    label(L"Solid / first value: current P/L   |   Hatched / second value: stop estimate, fills unverified.", 16, 707, width - 32, 24, openBody, muted);
+    label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
     label(L"P/L history", 16, 940, width - 32, 26, openHeading, navy);
     if(openPreferences.period==3)label(L"Linked to Performance History month and account/currency",196,966,width-212,26,openBody,muted);

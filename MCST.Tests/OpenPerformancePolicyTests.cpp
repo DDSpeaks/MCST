@@ -30,6 +30,22 @@ int main()
         }
         Check(last==width,"Unused or clipped plot width");
     }
+    for(int count : {9,10}) {
+        std::vector<mcst::PositionLabelRect> used;
+        for(int i=0;i<count;++i) {
+            auto slot=mcst::PositionSlot(110,800,i,count);
+            for(int j=0;j<2;++j) {
+                int center=(j?slot.secondBar:slot.firstBar)+slot.barWidth/2;
+                auto r=mcst::PositionTipLabel(center,550,j!=0,55,16,110,800,459,684,used);
+                Check(r.left>=110&&r.right<=800&&r.top>=459&&r.bottom<=684,"Tip label outside plot");
+                for(const auto& other:used) Check(!mcst::PositionLabelOverlap(r,other),"Tip labels overlap");
+                used.push_back(r);
+            }
+        }
+    }
+    auto above=mcst::PositionTipLabel(200,510,false,50,16,110,800,459,684,{});
+    auto below=mcst::PositionTipLabel(200,610,true,50,16,110,800,459,684,{});
+    Check(above.bottom==507&&below.top==613,"Labels not anchored to bar tip");
     const mcst::PerformanceSeries series{L"Broker", L"Account", L"USD"};
     const mcst::InstrumentTermsMap terms{{{L"Broker", L"Account", L"ABC"}, {L"USD", 1}}};
     auto build = [&](const Rows& positions, const Rows& orders, bool ok = true) {
