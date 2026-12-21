@@ -1,1 +1,0 @@
-MCST-Watchdog 1.22.49 - Tracker instrument field research source candidate. Windows/MSVC and MultiCharts runtime verification pending. Bridge internal V196 and Protocol V2 unchanged.

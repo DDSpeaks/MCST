@@ -1,3 +1,16 @@
+﻿## 1.22.60 (Windows verification pending)
+
+- Performance History merges stored reported Position History events with open/stop samples; old accounts can show realized history without samples.
+- Closed periods show only realized totals in cards/summary; historical combined and stop curves remain.
+- Excluded rows, date-only events and fallback counts are reported. No database reset or schema change.
+- Reported P/L is provisional; no FX conversion or synthetic open history.
+
+## 1.22.59 (development / Windows verification pending)
+
+- Centered history card captions, stacked options, wider history tab, six cards, month names, summary and legend, visible isolated samples.
+- Added history print preview and CSV export, account discovery from available order identities, periodic refresh.
+- Bridge V198 unchanged.
+
 ## 1.22.58 preview 2
 - Reuse existing detail popup for clipped Open and Closed Positions cells.
 - Optional High Water Mark and Drawdown lines in history.

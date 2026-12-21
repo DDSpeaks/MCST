@@ -1,62 +1,341 @@
-// Embedded read-only history panel. Values remain in the selected reporting currency.
-HWND historyPanel=nullptr;
+// Native, embedded read-only Performance History panel. All geometry uses the
+// same logical pixels, font and header colour as Closed / Open Positions.
+HWND historyPanel = nullptr;
+constexpr int historyScopeId=401, historyYearId=402, historyMonthId=403,
+    historyRefreshId=404, historyPeakId=405, historyDrawdownId=406,
+    historyBrokerId=407, historyPrintId=408, historyExportId=409, historyHelpId=410;
+constexpr UINT_PTR historyTimer=1;
+const wchar_t* historyMonths[] = {L"January",L"February",L"March",L"April",L"May",L"June",L"July",L"August",L"September",L"October",L"November",L"December"};
+const wchar_t* historyShortMonths[] = {L"Jan",L"Feb",L"Mar",L"Apr",L"May",L"Jun",L"Jul",L"Aug",L"Sep",L"Oct",L"Nov",L"Dec"};
+const wchar_t* historyNames[] = {L"Realized P/L",L"Realized + open",L"Estimated P/L at stops",L"High Water Mark",L"Drawdown"};
+const wchar_t* historyCardNames[] = {L"Realized P/L",L"Combined P/L",L"P/L at stop loss"};
+const COLORREF historyColors[] = {RGB(20,54,125),RGB(36,117,68),RGB(220,125,30),RGB(125,75,170),RGB(185,45,55)};
+const wchar_t* historyHex[] = {L"#14367d",L"#247544",L"#dc7d1e",L"#7d4baa",L"#b92d37"};
+const COLORREF historyNavy=RGB(26,43,62), historyMuted=RGB(97,109,124), historyHeader=RGB(225,229,235), historySection=RGB(34,76,115);
 std::vector<OpenSeries> historyScopes;
-constexpr int historyScopeId=401, historyYearId=402, historyMonthId=403, historyRefreshId=404, historyPeakId=405, historyDrawdownId=406;
-void HistoryChoices(HWND h){
- auto selected=SendDlgItemMessageW(h,historyScopeId,CB_GETCURSEL,0,0);
- OpenSeries prior; if(selected>=0 && static_cast<size_t>(selected)<historyScopes.size()) prior=historyScopes[selected];
- historyScopes.clear();
- try{DB db;for(const auto& r:db.query("SELECT DISTINCT profile,account,currency FROM performance_samples ORDER BY profile,account,currency",3))historyScopes.push_back({r[0],r[1],r[2]});}catch(...){}
- SendDlgItemMessageW(h,historyScopeId,CB_RESETCONTENT,0,0);
- for(const auto& s:historyScopes){auto label=s.profile+L" / "+s.account+L" / "+s.currency;SendDlgItemMessageW(h,historyScopeId,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));}
- auto it=std::find(historyScopes.begin(),historyScopes.end(),prior);
- if(!historyScopes.empty())SendDlgItemMessageW(h,historyScopeId,CB_SETCURSEL,it==historyScopes.end()?0:it-historyScopes.begin(),0);
+std::vector<std::wstring> historyBrokers;
+OpenSeries historySelected;
+mcst::HistoryPeriod historyAnnual, historyMonthly;
+mcst::HistoryLayout historyLayout;
+std::wstring historyNote=L"Waiting for stored snapshots", historyLoadedKey;
+HFONT historyBody=nullptr, historyHeading=nullptr, historyNumber=nullptr;
+HBRUSH historyHeaderBrush=nullptr;
+int historyScroll=0, historyWheel=0, historyDpi=96, historyMonth=0, historyYear=0;
+bool historyInitializing=false;
+
+OpenSeries HistorySelection(HWND h) {
+    const auto selected=SendDlgItemMessageW(h,historyScopeId,CB_GETCURSEL,0,0);
+    if(selected>=0) {
+        const auto i=SendDlgItemMessageW(h,historyScopeId,CB_GETITEMDATA,selected,0);
+        if(i>=0&&static_cast<std::size_t>(i)<historyScopes.size())return historyScopes[static_cast<std::size_t>(i)];
+    }
+    return {};
 }
-void PaintHistoryPanel(HWND h,HDC dc){
- RECT rc{};GetClientRect(h,&rc);OpenFill(dc,rc,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
- auto font=static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
- auto label=[&](const std::wstring& s,int x,int y,int r,int b,COLORREF c){OpenText(dc,s,RECT{x,y,r,b},font,c);};
- const COLORREF colors[]={RGB(26,43,62),RGB(36,117,68),RGB(220,125,30),RGB(125,75,170),RGB(185,45,55)};
- OpenFill(dc,RECT{0,0,rc.right,110},RGB(205,211,220));
- label(L"PERFORMANCE HISTORY",16,8,rc.right,30,colors[0]);
- label(L"Broker / Account / Currency                         Year                 Month",16,32,rc.right,52,colors[0]);
- label(L"Navy: Realized P/L",16,84,200,106,colors[0]);label(L"Green: Realized + open",210,84,420,106,colors[1]);label(L"Orange: Realized + estimated stops",430,84,rc.right,106,colors[2]);
- auto index=SendDlgItemMessageW(h,historyScopeId,CB_GETCURSEL,0,0);
- if(index<0||static_cast<size_t>(index)>=historyScopes.size()){label(L"No stored snapshots",16,125,rc.right,150,colors[0]);return;}
- auto scope=historyScopes[index];auto year=text(h,historyYearId);auto month=text(h,historyMonthId);
- if(year.size()!=4||month.size()!=2||!mcst::ChartIsoDate(year+L"-"+month+L"-01"))return;
- try{DB db;
- auto draw=[&](std::wstring from,std::wstring to,int top,int bottom,const std::wstring& title,bool annual){
- label(title,16,top,rc.right,top+24,colors[0]);
- auto rows=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
- auto closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});
- struct P{std::int64_t minute=0,v[5]{};bool ok[5]{};};std::vector<P> points;long double lo=0,hi=100;
- std::int64_t start=0,end=0;mcst::PerformanceMinute(from+L" 00:00",start);mcst::PerformanceMinute(to+L" 00:00",end);
- std::wstring lastMonth;mcst::PerformanceAmount prior;
- std::int64_t peak=0; bool peakKnown=false;
- const bool showPeak=SendDlgItemMessageW(h,historyPeakId,BM_GETCHECK,0,0)==BST_CHECKED, showDrawdown=SendDlgItemMessageW(h,historyDrawdownId,BM_GETCHECK,0,0)==BST_CHECKED;
- for(const auto& row:rows){P p;std::wstring unit; if(!mcst::PerformanceMinute(row[0],p.minute))continue;
- auto m=row[0].substr(0,7);if(m!=lastMonth){mcst::PerformanceRows earlier;for(const auto& r:closed)if(r[2]<m+L"-01")earlier.push_back(r);prior=mcst::ReportedPerformanceRange(earlier,scope,from,m+L"-01");lastMonth=m;}
- p.ok[0]=!row[3].empty()&&mcst::ParseReportedMoney(row[3]+L" "+scope.currency,unit,p.v[0]);
- if(annual){if(prior.missing||prior.overflow)p.ok[0]=false;else p.ok[0]=p.ok[0]&&mcst::AddReportedMoney(p.v[0],prior.cents);}
- for(int j=1;j<3;++j){std::int64_t value=0;p.v[j]=p.v[0];p.ok[j]=p.ok[0]&&!row[j].empty()&&mcst::ParseReportedMoney(row[j]+L" "+scope.currency,unit,value)&&mcst::AddReportedMoney(p.v[j],value);}
- if(p.ok[1]){if(!peakKnown||p.v[1]>peak)peak=p.v[1];peakKnown=true;p.v[3]=peak;p.ok[3]=showPeak; p.v[4]=p.v[1]; if(peak!=INT64_MIN) p.ok[4]=showDrawdown&&mcst::AddReportedMoney(p.v[4],-peak);}
- for(int j=0;j<5;++j)if(p.ok[j]){lo=(std::min)(lo,static_cast<long double>(p.v[j]));hi=(std::max)(hi,static_cast<long double>(p.v[j]));}
- points.push_back(p);}
- int left=100,right=rc.right-20,yTop=top+35,yBottom=bottom-30;if(right<=left||yBottom<=yTop)return;
- for(int k=0;k<=4;++k){int y=yTop+(yBottom-yTop)*k/4;OpenFill(dc,RECT{left,y,right,y+1},RGB(220,226,234));label(mcst::ReportedMoneyText(static_cast<std::int64_t>(hi-(hi-lo)*k/4)),4,y-10,left-4,y+10,colors[0]);}
- for(int j=0;j<5;++j){auto pen=CreatePen(PS_SOLID,2,colors[j]);auto old=SelectObject(dc,pen);bool prev=false;std::int64_t last=0;for(const auto& p:points){if(!p.ok[j]){prev=false;continue;}int x=left+static_cast<int>((p.minute-start)*(right-left)/(std::max)(std::int64_t{1},end-start));int y=yTop+static_cast<int>((hi-static_cast<long double>(p.v[j]))*(yBottom-yTop)/(hi-lo));if(prev&&p.minute-last<=5)LineTo(dc,x,y);else MoveToEx(dc,x,y,nullptr);OpenFill(dc,RECT{x,y,x+1,y+1},colors[j]);prev=true;last=p.minute;}SelectObject(dc,old);DeleteObject(pen);}
- label(from,100,bottom-26,250,bottom,colors[0]);label(to,rc.right-150,bottom-26,rc.right,bottom,colors[0]);if(points.empty())label(L"No stored snapshots for this period",120,yTop+20,right,yTop+45,colors[0]);
- };
- int middle=110+(rc.bottom-140)/2;draw(year+L"-01-01",std::to_wstring(std::stoi(year)+1)+L"-01-01",115,middle,L"ANNUAL PERFORMANCE (reported history)",true);
- int m=std::stoi(month);auto next=m==12?std::to_wstring(std::stoi(year)+1)+L"-01-01":date(std::stoi(year),m+1,1);draw(year+L"-"+month+L"-01",next,middle,rc.bottom-22,L"MONTHLY PERFORMANCE (MTD + open levels)",false);
- label(L"Stored samples only. Not account return; no FX conversion; stop fills are estimates.",16,rc.bottom-22,rc.right,rc.bottom,colors[0]);
- }catch(...){label(L"History unavailable",16,125,rc.right,150,colors[0]);}
+void HistoryAccounts(HWND h,const OpenSeries& prior) {
+    const auto broker=SendDlgItemMessageW(h,historyBrokerId,CB_GETCURSEL,0,0);
+    SendDlgItemMessageW(h,historyScopeId,CB_RESETCONTENT,0,0);
+    int chosen=-1, first=-1, known=-1;
+    for(std::size_t i=0;i<historyScopes.size();++i) {
+        const auto& s=historyScopes[i];
+        if(broker<0||static_cast<std::size_t>(broker)>=historyBrokers.size()||s.profile!=historyBrokers[static_cast<std::size_t>(broker)])continue;
+        const auto label=s.account+L" / "+(s.currency.empty()?L"Unknown currency":s.currency);
+        const auto item=SendDlgItemMessageW(h,historyScopeId,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+        if(item>=0) {
+            SendDlgItemMessageW(h,historyScopeId,CB_SETITEMDATA,item,static_cast<LPARAM>(i));
+            if(first<0)first=static_cast<int>(item);
+            if(known<0&&!s.currency.empty())known=static_cast<int>(item);
+            if(s==prior)chosen=static_cast<int>(item);
+        }
+    }
+    SendDlgItemMessageW(h,historyScopeId,CB_SETCURSEL,chosen>=0?chosen:known>=0?known:first,0);
 }
-LRESULT CALLBACK HistoryPanelProc(HWND h,UINT msg,WPARAM w,LPARAM l){
- if(msg==WM_CREATE){auto add=[&](const wchar_t* cls,const wchar_t* title,DWORD style,int id,int x,int width){auto c=CreateWindowExW(0,cls,title,WS_CHILD|WS_VISIBLE|style,x,53,width,cls[0]==L'C'?240:26,h,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),0);};auto today=now();add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyScopeId,16,350);add(L"EDIT",today.substr(0,4).c_str(),WS_BORDER|ES_NUMBER,historyYearId,380,70);add(L"EDIT",today.substr(5,2).c_str(),WS_BORDER|ES_NUMBER,historyMonthId,465,60);add(L"BUTTON",L"Refresh",BS_PUSHBUTTON,historyRefreshId,540,100);add(L"BUTTON",L"High Water Mark",BS_AUTOCHECKBOX,historyPeakId,650,135);add(L"BUTTON",L"Drawdown",BS_AUTOCHECKBOX,historyDrawdownId,790,100);HistoryChoices(h);return 0;}
- if(msg==WM_COMMAND){if(LOWORD(w)==historyRefreshId)HistoryChoices(h);InvalidateRect(h,nullptr,TRUE);return 0;}
- if(msg==WM_SIZE){InvalidateRect(h,nullptr,TRUE);return 0;}
- if(msg==WM_PAINT){PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);PaintHistoryPanel(h,dc);EndPaint(h,&ps);return 0;}
- if(msg==WM_DESTROY){historyPanel=nullptr;return 0;}return DefWindowProcW(h,msg,w,l);
+void HistoryChoices(HWND h, const OpenSeries& preferred={},bool force=false) {
+    auto prior=HistorySelection(h);
+    if(prior.profile.empty())prior=preferred;
+    std::vector<OpenSeries> choices;
+    {std::lock_guard<std::mutex> lock(guard);choices=PerformanceScopeChoices(openLatest);}
+    if(!force&&choices==historyScopes)return;
+    historyScopes=std::move(choices);historyBrokers.clear();
+    SendDlgItemMessageW(h,historyBrokerId,CB_RESETCONTENT,0,0);
+    for(const auto& s:historyScopes)if(std::find(historyBrokers.begin(),historyBrokers.end(),s.profile)==historyBrokers.end()) {
+        historyBrokers.push_back(s.profile);
+        SendDlgItemMessageW(h,historyBrokerId,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(s.profile.c_str()));
+    }
+    const auto it=std::find(historyBrokers.begin(),historyBrokers.end(),prior.profile);
+    if(!historyBrokers.empty())SendDlgItemMessageW(h,historyBrokerId,CB_SETCURSEL,it==historyBrokers.end()?0:it-historyBrokers.begin(),0);
+    HistoryAccounts(h,prior);
+}
+bool HistoryDates(HWND h,int& year,int& month) {
+    const auto y=text(h,historyYearId);const auto m=SendDlgItemMessageW(h,historyMonthId,CB_GETCURSEL,0,0);
+    if(y.size()!=4||!mcst::ChartIsoDate(y+L"-01-01")||y==L"9999"||m<0||m>11)return false;
+    year=std::stoi(y);month=static_cast<int>(m)+1;return year>=1000&&year<=9998;
+}
+void ReloadHistoryData(HWND h) {
+    const auto scope=HistorySelection(h);int year=0,month=0;
+    const bool validDates=HistoryDates(h,year,month);
+    if(scope.profile.empty()||scope.account.empty()||scope.currency.empty()||!validDates) {
+        historyYear=validDates?year:0;historyMonth=validDates?month:0;
+        historyAnnual={};historyMonthly={};historyLoadedKey.clear();historySelected=scope;
+        historyNote=scope.profile.empty()?L"No broker/account identity has been received from MultiCharts."
+            :scope.currency.empty()?L"Reporting currency unresolved for this account; no totals calculated."
+            :L"Choose a valid four-digit year and month.";
+        InvalidateRect(h,nullptr,FALSE);return;
+    }
+    const auto from=date(year,1,1),to=date(year+1,1,1),monthFrom=date(year,month,1),monthTo=month==12?to:date(year,month+1,1);
+    const auto key=raw({scope.profile,scope.account,scope.currency,from,monthFrom});
+    const bool same=key==historyLoadedKey;
+    try {
+        mcst::PerformanceRows rows,closed;
+        {std::lock_guard<std::mutex> lock(guard);DB db;
+        rows=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
+        closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});}
+        auto annual=mcst::BuildPerformanceHistory(rows,closed,scope,from,to,true);
+        auto monthly=mcst::BuildPerformanceHistory(rows,closed,scope,monthFrom,monthTo,false);
+        historyAnnual=std::move(annual);historyMonthly=std::move(monthly);historyLoadedKey=key;
+        historyNote=L"Reported events: "+std::to_wstring(historyAnnual.closedCount)+L" / "+std::to_wstring(historyMonthly.closedCount)+
+            L" | Snapshots: "+std::to_wstring(historyAnnual.sampleCount)+L" / "+std::to_wstring(historyMonthly.sampleCount)+
+            L" | Excluded: "+std::to_wstring(historyAnnual.excluded)+L" / "+std::to_wstring(historyMonthly.excluded);
+        if(historyAnnual.excluded)historyNote+=L" (partial reported P/L)";
+        if(!historyAnnual.lastSample.empty())historyNote+=L" | Last sample: "+historyAnnual.lastSample;
+    } catch(...) {
+        if(!same){historyAnnual={};historyMonthly={};historyLoadedKey.clear();}
+        historyNote=same?L"History refresh failed; showing the previous successful read.":L"Stored history unavailable for this selection.";
+    }
+    historySelected=scope;historyYear=year;historyMonth=month;
+    InvalidateRect(h,nullptr,FALSE);
+}
+std::wstring HistoryAmount(const std::optional<std::int64_t>& value,const std::wstring& currency) {
+    return value?mcst::PrintMoney(*value)+(currency.empty()?L"":L" "+currency):L"Unavailable";
+}
+std::optional<std::int64_t> HistoryLast(const mcst::HistoryPeriod& period,int curve) {
+    return mcst::HistorySummaryValue(period,curve,now());
+}
+std::optional<std::int64_t> HistoryOpenLast(const mcst::HistoryPeriod& period) {
+    return period.points.empty()||mcst::HistoryPeriodEnded(period,now())?std::optional<std::int64_t>{}:period.points.back().open;
+}
+std::wstring HistorySummaryText(const mcst::HistoryPeriod& period,int curve,const std::wstring& currency) {
+    if(curve!=0&&mcst::HistoryPeriodEnded(period,now()))return L"Closed period";
+    const auto value=curve<0?HistoryOpenLast(period):HistoryLast(period,curve);
+    auto result=HistoryAmount(value,currency);
+    if(value&&curve>=0&&period.excluded)result=L"~ "+result;
+    return result;
+}
+bool HistoryCurveVisible(HWND h,int curve) {
+    return curve<3||SendDlgItemMessageW(h,curve==3?historyPeakId:historyDrawdownId,BM_GETCHECK,0,0)==BST_CHECKED;
+}
+int HistoryPx(int value){return MulDiv(value,historyDpi,96);}
+RECT HistoryRect(const mcst::HistoryBox& b){return RECT{HistoryPx(b.x),HistoryPx(b.y)-historyScroll,HistoryPx(b.Right()),HistoryPx(b.Bottom())-historyScroll};}
+void HistoryText(HDC dc,const std::wstring& textValue,const mcst::HistoryBox& b,HFONT font,COLORREF color,UINT flags=DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS) {
+    OpenText(dc,textValue,HistoryRect(b),font,color,flags|DT_NOPREFIX);
+}
+void HistoryFill(HDC dc,const mcst::HistoryBox& b,COLORREF color){OpenFill(dc,HistoryRect(b),color);}
+void LayoutHistoryPanel(HWND h) {
+    RECT client{};GetClientRect(h,&client);historyDpi=MonthlyDpi(h);
+    const auto logical=[](long n){return MulDiv(static_cast<int>(n),96,historyDpi);};
+    historyLayout=mcst::MakeHistoryLayout(logical(client.right),logical(client.bottom));
+    historyScroll=(std::max)(0,(std::min)(historyScroll,HistoryPx(historyLayout.height)-static_cast<int>(client.bottom)));
+    SCROLLINFO info{};info.cbSize=sizeof(info);info.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;info.nMax=HistoryPx(historyLayout.height)-1;info.nPage=static_cast<UINT>((std::max)(0,static_cast<int>(client.bottom)));info.nPos=historyScroll;SetScrollInfo(h,SB_VERT,&info,TRUE);
+    GetClientRect(h,&client);historyLayout=mcst::MakeHistoryLayout(logical(client.right),logical(client.bottom));
+    historyScroll=(std::max)(0,(std::min)(historyScroll,HistoryPx(historyLayout.height)-static_cast<int>(client.bottom)));
+    const auto move=[&](int id,const mcst::HistoryBox& b,bool combo=false){MoveWindow(GetDlgItem(h,id),HistoryPx(b.x),HistoryPx(b.y)-historyScroll,HistoryPx(b.w),HistoryPx(combo?270:b.h),FALSE);};
+    move(historyBrokerId,historyLayout.broker,true);move(historyScopeId,historyLayout.account,true);move(historyYearId,historyLayout.year);move(historyMonthId,historyLayout.month,true);
+    move(historyRefreshId,historyLayout.refresh);move(historyPeakId,historyLayout.peak);move(historyDrawdownId,historyLayout.drawdown);
+    move(historyPrintId,historyLayout.print);move(historyExportId,historyLayout.exportCsv);move(historyHelpId,historyLayout.help);
+    RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+}
+mcst::HistoryBox HistoryPlot(const mcst::HistoryBox& chart){return {chart.x+86,chart.y+47,(std::max)(1,chart.w-104),(std::max)(1,chart.h-105)};}
+struct HistoryScale {long double lo=0,hi=100;};
+HistoryScale HistoryRange(HWND h,const mcst::HistoryPeriod& period) {
+    HistoryScale range;bool visible[5]{};for(int j=0;j<5;++j)visible[j]=HistoryCurveVisible(h,j);
+    for(const auto& p:period.points)for(int j=0;j<5;++j)if(visible[j]&&p.value[j]){
+        const auto v=static_cast<long double>(*p.value[j]);range.lo=(std::min)(range.lo,v);range.hi=(std::max)(range.hi,v);
+    }
+    return range;
+}
+int HistoryX(const mcst::HistoryPeriod& p,std::int64_t minute,int width) {
+    return static_cast<int>((minute-p.firstMinute)*width/(std::max)(std::int64_t{1},p.endMinute-p.firstMinute));
+}
+int HistoryY(const HistoryScale& range,std::int64_t value,int height) {
+    return static_cast<int>((range.hi-static_cast<long double>(value))*height/(range.hi-range.lo));
+}
+// At yearly scale many observations occupy one pixel. Keep the first, last and
+// both extrema in chronological order per pixel, and never connect outages.
+struct HistoryTracePoint {int x=0,y=0;bool connect=false;};
+std::vector<HistoryTracePoint> HistoryTrace(const mcst::HistoryPeriod& p,int curve,const HistoryScale& range,int width,int height) {
+    std::vector<HistoryTracePoint> trace;
+    std::array<std::size_t,4> group{};bool active=false,join=false;int x=0,minY=0,maxY=0;std::int64_t lastMinute=0;
+    const auto y=[&](std::size_t i){return HistoryY(range,*p.points[i].value[curve],height);};
+    const auto flush=[&](){if(!active)return;auto sorted=group;std::sort(sorted.begin(),sorted.end());auto last=std::unique(sorted.begin(),sorted.end());bool connect=join;for(auto it=sorted.begin();it!=last;++it){trace.push_back({x,y(*it),connect});connect=true;}active=false;};
+    for(std::size_t i=0;i<p.points.size();++i){const auto& point=p.points[i];if(!point.value[curve]){flush();join=false;continue;}
+        const int nextX=HistoryX(p,point.minute,width),nextY=y(i);const bool continuous=active&&(curve==0||point.minute-lastMinute<=5);
+        if(!active||!continuous||nextX!=x){flush();group={i,i,i,i};x=nextX;minY=maxY=nextY;active=true;join=continuous;}
+        else{group[3]=i;if(nextY<minY){minY=nextY;group[1]=i;}if(nextY>maxY){maxY=nextY;group[2]=i;}}
+        lastMinute=point.minute;
+    }
+    flush();
+    if(curve==0 && trace.size()>1) {
+        std::vector<HistoryTracePoint> steps;steps.reserve(trace.size()*2);
+        for(const auto& item:trace) {
+            if(item.connect&&!steps.empty()&&item.x!=steps.back().x&&item.y!=steps.back().y)
+                steps.push_back({item.x,steps.back().y,true});
+            steps.push_back(item);
+        }
+        return steps;
+    }
+    return trace;
+}
+void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst::HistoryBox& chart,const std::wstring& title,bool annual) {
+    HistoryFill(dc,chart,RGB(250,251,253));HistoryFill(dc,{chart.x,chart.y,chart.w,30},historySection);
+    HistoryText(dc,title,{chart.x+10,chart.y,chart.w-20,30},historyHeading,RGB(255,255,255));
+    const auto plot=HistoryPlot(chart);const auto range=HistoryRange(h,period);
+    HistoryFill(dc,plot,RGB(255,255,255));
+    if(annual&&historyYear&&historyMonth&&period.endMinute>period.firstMinute){std::int64_t a=0,b=0;mcst::PerformanceMinute(date(historyYear,historyMonth,1)+L" 00:00",a);mcst::PerformanceMinute((historyMonth==12?date(historyYear+1,1,1):date(historyYear,historyMonth+1,1))+L" 00:00",b);const int x=HistoryX(period,a,plot.w),right=HistoryX(period,b,plot.w);HistoryFill(dc,{plot.x+x,plot.y,(std::max)(1,right-x),plot.h},RGB(229,237,251));}
+    for(int k=0;k<=4;++k){const int y=plot.y+plot.h*k/4;HistoryFill(dc,{plot.x,y,plot.w,1},RGB(220,226,234));const auto v=static_cast<std::int64_t>(range.hi-(range.hi-range.lo)*k/4);HistoryText(dc,mcst::ReportedMoneyText(v),{chart.x+3,y-10,79,20},historyBody,historyMuted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+    if(period.endMinute>period.firstMinute&&historyYear&&historyMonth){
+        const auto tick=[&](int y,int m,int d,const std::wstring& caption){std::int64_t minute=0;if(!mcst::PerformanceMinute(date(y,m,d)+L" 00:00",minute)||minute>=period.endMinute)return;const int x=plot.x+HistoryX(period,minute,plot.w);HistoryFill(dc,{x,plot.y,1,plot.h},RGB(230,235,241));HistoryText(dc,caption,{x-17,plot.Bottom()+3,34,22},historyBody,historyMuted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);};
+        if(annual){for(int i=1;i<=12;++i)tick(historyYear,i,1,historyShortMonths[i-1]);}
+        else{for(int i=1;i<=28;i+=7)tick(historyYear,historyMonth,i,std::to_wstring(i));}
+    }
+    for(int j=0;j<5;++j)if(HistoryCurveVisible(h,j)){
+        const auto pen=CreatePen(PS_SOLID,(std::max)(1,HistoryPx(2)),historyColors[j]);const auto old=SelectObject(dc,pen);
+        for(const auto& point:HistoryTrace(period,j,range,plot.w,plot.h)){
+            const int x=plot.x+point.x,y=plot.y+point.y;
+            if(point.connect)LineTo(dc,HistoryPx(x),HistoryPx(y)-historyScroll);
+            else{MoveToEx(dc,HistoryPx(x),HistoryPx(y)-historyScroll,nullptr);HistoryFill(dc,{x-2,y-2,5,5},historyColors[j]);}
+        }
+        SelectObject(dc,old);DeleteObject(pen);
+    }
+    const bool hasValues=std::any_of(period.points.begin(),period.points.end(),[](const mcst::HistoryPoint& p){return p.value[0]||p.value[1]||p.value[2];});
+    if(!hasValues)HistoryText(dc,period.points.empty()?L"No stored observations for this period":L"No usable P/L observations for this period",{plot.x,plot.y+plot.h/2-14,plot.w,28},historyHeading,historyMuted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    else HistoryText(dc,L"First: "+period.points.front().stamp+L"   |   Last: "+period.points.back().stamp,{chart.x+10,chart.Bottom()-26,chart.w-20,22},historyBody,historyMuted);
+}
+mcst::PerformanceRows HistorySummaryRows() {
+    const auto& currency=historySelected.currency;const auto& y=historyAnnual;const auto& m=historyMonthly;
+    mcst::PerformanceRows rows;
+    for(int i=0;i<3;++i)rows.push_back({historyCardNames[i],HistorySummaryText(y,i,currency),HistorySummaryText(m,i,currency)});
+    rows.insert(rows.begin()+1,{L"Open P/L",HistorySummaryText(y,-1,currency),HistorySummaryText(m,-1,currency)});
+    rows.push_back({L"Max observed drawdown",HistoryAmount(y.maximumDrawdown,currency),HistoryAmount(m.maximumDrawdown,currency)});
+    rows.push_back({L"Stored samples",std::to_wstring(y.sampleCount),std::to_wstring(m.sampleCount)});
+    return rows;
+}
+void PaintHistoryPanel(HWND h,HDC dc) {
+    RECT client{};GetClientRect(h,&client);OpenFill(dc,client,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
+    const auto& l=historyLayout;HistoryFill(dc,{0,0,l.width,l.headerHeight},historyHeader);
+    HistoryText(dc,L"Performance History",{16,10,(std::max)(120,l.print.x-25),28},historyHeading,historyNavy);
+    const auto filterLabel=[&](const std::wstring& name,const mcst::HistoryBox& b){HistoryText(dc,name,{b.x,b.y-23,b.w,22},historyBody,historyNavy);};
+    filterLabel(L"Broker",l.broker);filterLabel(L"Account / Currency",l.account);filterLabel(L"Year",l.year);filterLabel(L"Month",l.month);
+    for(int i=0;i<6;++i){const int curve=i%3;const auto& card=l.cards[i];const auto& period=i<3?historyAnnual:historyMonthly;
+        HistoryFill(dc,card,curve==0?RGB(235,242,252):curve==1?RGB(235,248,237):RGB(255,244,229));
+        HistoryText(dc,std::wstring(historyCardNames[curve])+(i<3?L" (Year)":L" (Month)"),{card.x+6,card.y+6,card.w-12,23},historyBody,historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        const auto value=HistorySummaryText(period,curve,historySelected.currency);
+        HistoryText(dc,value,{card.x+6,card.y+30,card.w-12,35},value.size()>17?historyBody:historyNumber,historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        // Use the exact same card rectangle for the caption, not fixed x offsets.
+        HistoryText(dc,historyNames[curve],l.captions[i],historyBody,historyColors[curve],DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+    }
+    OpenGroove(dc,HistoryRect({0,l.headerHeight-4,l.width,8}));
+    const auto year=historyYear?std::to_wstring(historyYear):L"Selected year";
+    const std::wstring month=historyMonth?historyMonths[historyMonth-1]:L"Selected month";
+    DrawHistoryChart(h,dc,historyAnnual,l.annual,L"Annual Performance - "+year+L" (reported P/L)",true);
+    DrawHistoryChart(h,dc,historyMonthly,l.monthly,month+L" "+year+L" - Monthly Performance",false);
+    const auto& s=l.summary;HistoryFill(dc,s,RGB(250,251,253));HistoryFill(dc,{s.x,s.y,s.w,30},historySection);HistoryText(dc,L"Performance Summary",{s.x+10,s.y,s.w-20,30},historyHeading,RGB(255,255,255));
+    const int first=s.w*46/100,second=(s.w-first)/2;const auto rows=HistorySummaryRows();
+    HistoryFill(dc,{s.x,s.y+30,s.w,24},RGB(225,229,235));HistoryText(dc,L"Metric",{s.x+6,s.y+30,first-8,24},historyBody,historyNavy);HistoryText(dc,L"Year",{s.x+first,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);HistoryText(dc,L"Month",{s.x+first+second,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    for(std::size_t i=0;i<rows.size();++i){const int y=s.y+55+static_cast<int>(i)*29;HistoryFill(dc,{s.x,y,s.w,28},i%2?RGB(237,242,247):RGB(250,251,253));HistoryText(dc,rows[i][0],{s.x+6,y,first-8,28},historyBody,historyNavy);for(int c=1;c<=2;++c)HistoryText(dc,rows[i][c],{s.x+first+(c-1)*second,y,second-4,28},historyBody,historyNavy,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
+    HistoryText(dc,L"Currency: "+(historySelected.currency.empty()?L"Unknown":historySelected.currency),{s.x+6,s.Bottom()-38,s.w-12,25},historyBody,historyMuted);
+    const auto& g=l.legend;HistoryFill(dc,g,RGB(250,251,253));HistoryFill(dc,{g.x,g.y,g.w,30},historySection);HistoryText(dc,L"Legend & Information",{g.x+10,g.y,g.w-20,30},historyHeading,RGB(255,255,255));
+    for(int j=0;j<5;++j){const int y=g.y+34+j*24;HistoryFill(dc,{g.x+10,y+10,24,3},historyColors[j]);HistoryText(dc,historyNames[j],{g.x+44,y,g.w-52,24},historyBody,historyColors[j]);}
+    HistoryText(dc,L"Closed periods: realized totals only; historical open/stop curves retained. ~ = partial reported P/L. Stop fills are estimates. Open P/L from entry; no FX conversion.",{g.x+10,g.y+157,g.w-20,g.h-160},historyBody,historyMuted,DT_WORDBREAK);
+    HistoryText(dc,historyNote,{16,l.height-30,l.width-32,26},historyBody,historyMuted);
+}
+
+std::wstring HistorySvg(HWND h,const mcst::HistoryPeriod& p,const std::wstring& title) {
+    const auto range=HistoryRange(h,p);std::wostringstream out;
+    out<<L"<h2>"<<mcst::PrintEscape(title)<<L"</h2>";
+    if(p.points.empty()){out<<L"<p>No stored observations for this period.</p>";return out.str();}
+    out<<L"<div class='chart'><svg viewBox='0 0 1000 300' role='img' aria-label='P/L history'>";
+    for(int k=0;k<=4;++k){const int y=20+k*55;const auto v=static_cast<std::int64_t>(range.hi-(range.hi-range.lo)*k/4);out<<L"<line x1='112' x2='980' y1='"<<y<<L"' y2='"<<y<<L"' stroke='#dce4ec'/><text x='104' y='"<<y+4<<L"' text-anchor='end'>"<<mcst::PrintMoney(v)<<L"</text>";}
+    for(int j=0;j<5;++j)if(HistoryCurveVisible(h,j)){
+        const auto trace=HistoryTrace(p,j,range,868,220);out<<L"<path fill='none' stroke='"<<historyHex[j]<<L"' stroke-width='2' d='";
+        for(const auto& point:trace)out<<(point.connect?L"L":L"M")<<112+point.x<<L","<<20+point.y<<L" ";
+        out<<L"'/>";
+        for(const auto& point:trace)if(!point.connect)out<<L"<circle cx='"<<112+point.x<<L"' cy='"<<20+point.y<<L"' r='2' fill='"<<historyHex[j]<<L"'/>";
+    }
+    out<<L"<text x='112' y='265'>"<<mcst::PrintEscape(p.from)<<L"</text><text x='980' y='265' text-anchor='end'>"<<mcst::PrintEscape(p.to)<<L" (exclusive)</text></svg><p>First: "<<mcst::PrintEscape(p.points.front().stamp)<<L" | Last: "<<mcst::PrintEscape(p.points.back().stamp)<<L"</p></div>";
+    return out.str();
+}
+void PrintHistory(HWND h) {
+    const auto scope=historySelected.profile+L" / "+historySelected.account+L" / "+historySelected.currency;
+    std::wstring body=mcst::PrintTable({L"Metric",L"Year",L"Month"},HistorySummaryRows());
+    body+=HistorySvg(h,historyAnnual,L"Annual Performance - "+std::to_wstring(historyYear));
+    body+=HistorySvg(h,historyMonthly,L"Monthly Performance - "+historyMonthly.from);
+    body+=L"<p>"+mcst::PrintEscape(historyNote)+L"</p><p>Closed periods: realized totals only. Historical open/stop curves retained. Reported history may be partial. Open P/L from entry; not account return. Stop fills are estimates. No FX conversion.</p>";
+    for(int j=0;j<5;++j)if(HistoryCurveVisible(h,j))body+=L"<span style='color:"+std::wstring(historyHex[j])+L";margin-right:20px'>"+historyNames[j]+L"</span>";
+    OpenPerformancePrintPreview(h,L"Performance History",mcst::PrintDocument(L"Performance History",scope,now(),body));
+}
+std::wstring HistoryCsvCell(const std::wstring& value){std::wstring escaped=L"\"";for(wchar_t c:value){escaped+=c;if(c==L'\"')escaped+=c;}return escaped+L"\"";}
+void ExportHistory(HWND h) {
+    try {
+        if(historyAnnual.points.empty()&&historyMonthly.points.empty()){MessageBoxW(h,L"No stored observations to export.",L"Export CSV",MB_OK);return;}
+        auto stamp=now();for(auto& c:stamp)if(c==L':'||c==L' ')c=L'-';
+        const auto path=std::filesystem::path(GetApplicationDirectory())/L"TradingData"/(L"PerformanceHistory-"+stamp+L"-"+std::to_wstring(GetTickCount64())+L".csv");
+        std::ofstream out(path,std::ios::binary|std::ios::trunc);out<<"\xef\xbb\xbfPeriod,Timestamp,Profile,Account,Currency,Realized,OpenPL,Combined,AtStops,HighWaterMark,Drawdown\r\n";
+        const auto encode=[](const std::wstring& textValue){const int n=static_cast<int>(textValue.size());const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,textValue.data(),n,nullptr,0,nullptr,nullptr);if(bytes<=0)throw std::runtime_error("CSV Unicode");std::string value(static_cast<std::size_t>(bytes),'\0');if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,textValue.data(),n,value.data(),bytes,nullptr,nullptr)!=bytes)throw std::runtime_error("CSV Unicode");return value;};
+        const auto emit=[&](const mcst::HistoryPeriod& period,const wchar_t* name){for(const auto& p:period.points){std::vector<std::wstring> fields{name,p.stamp,historySelected.profile,historySelected.account,historySelected.currency};const auto amount=[](const std::optional<std::int64_t>& v){return v?mcst::ReportedMoneyText(*v):L"";};fields.push_back(amount(p.value[0]));fields.push_back(amount(p.open));for(int j=1;j<5;++j)fields.push_back(amount(p.value[j]));std::wstring line;for(std::size_t j=0;j<fields.size();++j){if(j)line+=L",";line+=HistoryCsvCell(fields[j]);}out<<encode(line)<<"\r\n";}};
+        emit(historyAnnual,L"Year");emit(historyMonthly,L"Month");out.close();if(!out)throw std::runtime_error("CSV write");MessageBoxW(h,path.wstring().c_str(),L"Export CSV",MB_OK);
+    }catch(...){MessageBoxW(h,L"CSV export failed. Check write access to TradingData.",L"Export CSV",MB_OK|MB_ICONERROR);}
+}
+void SaveHistoryView(HWND h) {
+    if(historyInitializing)return;
+    int year=0,month=0;if(!HistoryDates(h,year,month))return;
+    const auto selection=HistorySelection(h);PerformanceHistoryPreferences p;
+    p.profile=selection.profile;p.account=selection.account;p.currency=selection.currency;p.year=year;p.month=month;
+    p.peak=HistoryCurveVisible(h,3);p.drawdown=HistoryCurveVisible(h,4);SavePerformanceHistoryPreferences(p);
+}
+void ScrollHistoryPanel(HWND h,int requested){historyScroll=requested;LayoutHistoryPanel(h);}
+LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
+    if(message==WM_CREATE){
+        historyInitializing=true;historyDpi=MonthlyDpi(h);historyScroll=historyWheel=0;
+        const auto font=[](int points,int weight){return CreateFontW(-MulDiv(points,historyDpi,72),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");};
+        historyBody=font(10,FW_NORMAL);historyHeading=font(11,FW_SEMIBOLD);historyNumber=font(17,FW_SEMIBOLD);historyHeaderBrush=CreateSolidBrush(historyHeader);
+        const auto add=[&](const wchar_t* cls,const std::wstring& title,DWORD style,int id){auto child=CreateWindowExW(0,cls,title.c_str(),WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS|WS_TABSTOP|style,0,0,1,1,h,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(historyBody),FALSE);};
+        auto prefs=LoadPerformanceHistoryPreferences();const auto today=now();
+        add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyBrokerId);add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyScopeId);
+        add(L"EDIT",prefs.year?std::to_wstring(prefs.year):today.substr(0,4),WS_BORDER|ES_NUMBER,historyYearId);SendDlgItemMessageW(h,historyYearId,EM_SETLIMITTEXT,4,0);
+        add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyMonthId);for(auto name:historyMonths)SendDlgItemMessageW(h,historyMonthId,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name));SendDlgItemMessageW(h,historyMonthId,CB_SETCURSEL,prefs.month>=1&&prefs.month<=12?prefs.month-1:std::stoi(today.substr(5,2))-1,0);
+        add(L"BUTTON",L"Refresh",BS_PUSHBUTTON,historyRefreshId);add(L"BUTTON",L"High Water Mark",BS_AUTOCHECKBOX,historyPeakId);add(L"BUTTON",L"Drawdown",BS_AUTOCHECKBOX,historyDrawdownId);
+        SendDlgItemMessageW(h,historyPeakId,BM_SETCHECK,prefs.peak?BST_CHECKED:BST_UNCHECKED,0);SendDlgItemMessageW(h,historyDrawdownId,BM_SETCHECK,prefs.drawdown?BST_CHECKED:BST_UNCHECKED,0);
+        add(L"BUTTON",L"Print / PDF",BS_PUSHBUTTON,historyPrintId);add(L"BUTTON",L"Export CSV",BS_PUSHBUTTON,historyExportId);add(L"BUTTON",L"Help",BS_PUSHBUTTON,historyHelpId);
+        historyScopes.clear();historyBrokers.clear();HistoryChoices(h,{prefs.profile,prefs.account,prefs.currency},true);historyInitializing=false;
+        LayoutHistoryPanel(h);ReloadHistoryData(h);SetTimer(h,historyTimer,60000,nullptr);return 0;
+    }
+    if(message==WM_COMMAND){if(historyInitializing)return 0;const auto id=LOWORD(w),notification=HIWORD(w);
+        if(id==historyPrintId&&notification==BN_CLICKED){PrintHistory(h);return 0;}
+        if(id==historyExportId&&notification==BN_CLICKED){ExportHistory(h);return 0;}
+        if(id==historyHelpId&&notification==BN_CLICKED){const auto diagnostic=historyNote+L"\r\nDate-only events (end-of-day): "+std::to_wstring(historyAnnual.dateOnly)+L"\r\nLegacy sample fallback: "+std::to_wstring(historyAnnual.snapshotFallback)+L"\r\n\r\n"+L"Choose a broker, account/currency, year and month. Click a month on the annual chart to select it. Navy = reported realized P/L; green = realized + open; orange = realized + estimated stop P/L. Purple/red are optional observed peak/drawdown. Values are stored observations, not account return; no synthetic history or FX conversion. Open P/L is measured from entry. Missing stop data remains unavailable. Print / PDF opens the browser preview; CSV includes every stored observation in the selected year and month. Closed periods show realized totals only. Historical curves remain available.";MessageBoxW(h,diagnostic.c_str(),L"Performance History",MB_OK);return 0;}
+        if(id==historyRefreshId&&notification==BN_CLICKED){HistoryChoices(h);ReloadHistoryData(h);}
+        else if(id==historyBrokerId&&notification==CBN_SELCHANGE){HistoryAccounts(h,{});ReloadHistoryData(h);}
+        else if((id==historyScopeId||id==historyMonthId)&&notification==CBN_SELCHANGE)ReloadHistoryData(h);
+        else if(id==historyYearId&&notification==EN_CHANGE)ReloadHistoryData(h);
+        else if((id==historyPeakId||id==historyDrawdownId)&&notification==BN_CLICKED)InvalidateRect(h,nullptr,FALSE);
+        else return 0;
+        SaveHistoryView(h);return 0;
+    }
+    if(message==WM_LBUTTONDOWN){
+        const int x=MulDiv(static_cast<short>(LOWORD(l)),96,historyDpi),y=MulDiv(static_cast<short>(HIWORD(l))+historyScroll,96,historyDpi);const auto plot=HistoryPlot(historyLayout.annual);
+        if(historyYear&&historyAnnual.endMinute>historyAnnual.firstMinute&&x>=plot.x&&x<=plot.Right()&&y>=plot.y&&y<=plot.Bottom()){
+            const auto minute=historyAnnual.firstMinute+(historyAnnual.endMinute-historyAnnual.firstMinute)*(x-plot.x)/(std::max)(1,plot.w);
+            int month=12;for(int m=2;m<=12;++m){std::int64_t start=0;mcst::PerformanceMinute(date(historyYear,m,1)+L" 00:00",start);if(minute<start){month=m-1;break;}}
+            SendDlgItemMessageW(h,historyMonthId,CB_SETCURSEL,month-1,0);ReloadHistoryData(h);SaveHistoryView(h);
+        }
+        SetFocus(h);return 0;
+    }
+    if(message==WM_VSCROLL&&l==0){SCROLLINFO info{};info.cbSize=sizeof(info);info.fMask=SIF_ALL;GetScrollInfo(h,SB_VERT,&info);int requested=historyScroll;switch(LOWORD(w)){case SB_LINEUP:requested-=HistoryPx(28);break;case SB_LINEDOWN:requested+=HistoryPx(28);break;case SB_PAGEUP:requested-=static_cast<int>(info.nPage);break;case SB_PAGEDOWN:requested+=static_cast<int>(info.nPage);break;case SB_THUMBTRACK:case SB_THUMBPOSITION:requested=info.nTrackPos;break;case SB_TOP:requested=0;break;case SB_BOTTOM:requested=HistoryPx(historyLayout.height);break;default:break;}ScrollHistoryPanel(h,requested);return 0;}
+    if(message==WM_MOUSEWHEEL){historyWheel+=GET_WHEEL_DELTA_WPARAM(w);const int ticks=historyWheel/WHEEL_DELTA;historyWheel%=WHEEL_DELTA;ScrollHistoryPanel(h,historyScroll-ticks*HistoryPx(84));return 0;}
+    if(message==WM_CTLCOLORSTATIC||message==WM_CTLCOLORBTN){auto dc=reinterpret_cast<HDC>(w);SetBkColor(dc,historyHeader);return reinterpret_cast<LRESULT>(historyHeaderBrush);}
+    if(message==WM_SIZE){if(!historyInitializing&&historyLayout.width)LayoutHistoryPanel(h);return 0;}
+    if(message==WM_ERASEBKGND)return 1;
+    if(message==WM_PAINT){PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);PaintHistoryPanel(h,dc);EndPaint(h,&ps);return 0;}
+    if(message==WM_TIMER&&w==historyTimer){if(IsWindowVisible(h)){HistoryChoices(h);ReloadHistoryData(h);}return 0;}
+    if(message==WM_DESTROY){KillTimer(h,historyTimer);for(HFONT font:{historyBody,historyHeading,historyNumber})if(font)DeleteObject(font);if(historyHeaderBrush)DeleteObject(historyHeaderBrush);historyBody=historyHeading=historyNumber=nullptr;historyHeaderBrush=nullptr;historyPanel=nullptr;return 0;}
+    return DefWindowProcW(h,message,w,l);
 }

@@ -10,6 +10,8 @@ int main() {
     check(!state.GetOriginal(original),"A normal tab has a report snapshot");
     check(state.Enter(&window)&&window.height==1280,"Report entry did not retain the existing enlargement");
     check(state.GetOriginal(original)&&same(original.rcNormalPosition,RECT{70,80,1050,1040}),"Original size/position was not captured before enlargement");
+    state.FitHistory(&window,true);check(window.width==1500,"History did not widen");
+    state.FitHistory(&window,false);check(window.width==980,"Returning to another report did not restore report width");
     SetWindowPos(&window,nullptr,12,15,1400,1800,0);
     check(state.Enter(&window),"Repeated report entry failed");
     WINDOWPLACEMENT savedForClose{};

@@ -1,4 +1,4 @@
-// Included by AppConfig.cpp after its local INI helpers.
+﻿// Included by AppConfig.cpp after its local INI helpers.
 
 TradingPerformancePreferences LoadTradingPerformancePreferences()
 {
@@ -152,4 +152,22 @@ bool SavePerformanceReportCurrency(const std::wstring& profile, const std::wstri
     const bool ok = WritePrivateProfileStringW(L"PerformanceReportCurrency", key.c_str(), currency.c_str(), path.c_str()) != FALSE;
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     return ok;
+}
+
+PerformanceHistoryPreferences LoadPerformanceHistoryPreferences() {
+    PerformanceHistoryPreferences p;const auto path=GetConfigPath();
+    const auto read=[&](const wchar_t* key){auto v=ReadString(path,L"PerformanceHistory",key,L"");if(v.size()>255||v.find_first_of(L"\r\n")!=std::wstring::npos)v.clear();return v;};
+    p.profile=read(L"profile");p.account=read(L"account");p.currency=read(L"currency");
+    auto year=read(L"year"),month=read(L"month");
+    if(year.size()==4&&year!=L"9999"&&mcst::ChartIsoDate(year+L"-01-01"))p.year=std::stoi(year);
+    if(!month.empty()&&month.size()<=2&&month.find_first_not_of(L"0123456789")==std::wstring::npos){const int m=std::stoi(month);if(m>=1&&m<=12)p.month=m;}
+    p.peak=ReadBool(path,L"PerformanceHistory",L"high_water_mark",false);p.drawdown=ReadBool(path,L"PerformanceHistory",L"drawdown",false);return p;
+}
+bool SavePerformanceHistoryPreferences(const PerformanceHistoryPreferences& p) {
+    if(p.year<1000||p.year>9998||p.month<1||p.month>12)return false;
+    const auto path=GetConfigPath();
+    const std::pair<const wchar_t*,std::wstring> fields[]={{L"profile",p.profile},{L"account",p.account},{L"currency",p.currency},{L"year",std::to_wstring(p.year)},{L"month",std::to_wstring(p.month)},{L"high_water_mark",p.peak?L"true":L"false"},{L"drawdown",p.drawdown?L"true":L"false"}};
+    for(const auto& f:fields)if(f.second.size()>255||f.second.find_first_of(L"\r\n")!=std::wstring::npos)return false;
+    bool ok=true;for(const auto& f:fields)ok=WritePrivateProfileStringW(L"PerformanceHistory",f.first,f.second.c_str(),path.c_str())&&ok;
+    WritePrivateProfileStringW(nullptr,nullptr,nullptr,path.c_str());return ok;
 }

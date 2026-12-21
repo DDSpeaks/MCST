@@ -1,1 +1,2 @@
-MCST-Watchdog 1.22.58 preview / V198 unchanged. Windows acceptance pending.
+MCST-Watchdog 1.22.60 / Tracker Bridge V198 unchanged.
+Development source candidate based on 1.22.59; native Windows MSVC build and live MC acceptance pending.

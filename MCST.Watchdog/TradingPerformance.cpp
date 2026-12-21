@@ -17,6 +17,7 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include "../MCST.Shared/PerformancePrintPolicy.h"
+#include "../MCST.Shared/PerformanceHistoryPolicy.h"
 #include <commctrl.h>
 #include <array>
 #include <chrono>
@@ -48,6 +49,7 @@ struct DB {
  auto dir=std::filesystem::path(GetApplicationDirectory())/L"TradingData";std::filesystem::create_directories(dir);if(open((dir/L"TradingPerformance.db").c_str(),&db))throw std::runtime_error("Database open failed");
  sql("CREATE TABLE IF NOT EXISTS monthly(profile TEXT, account TEXT, month TEXT, captured TEXT, balance TEXT, equity TEXT, raw TEXT, PRIMARY KEY(profile,account,month)); CREATE TABLE IF NOT EXISTS history(profile TEXT,account TEXT,day TEXT,stamp TEXT,instrument TEXT,position TEXT,quantity TEXT,price TEXT,pl TEXT,occurrence TEXT,PRIMARY KEY(profile,account,stamp,instrument,position,quantity,price,pl,occurrence));");
  sql("CREATE TABLE IF NOT EXISTS performance_samples(profile TEXT,account TEXT,currency TEXT,stamp TEXT,open_pl TEXT,stop_pl TEXT,realized_pl TEXT,source_utc TEXT,PRIMARY KEY(profile,account,currency,stamp));");
+ sql("CREATE TABLE IF NOT EXISTS performance_scope_catalog(profile TEXT,account TEXT,currency TEXT,PRIMARY KEY(profile,account,currency));");
  sql("CREATE INDEX IF NOT EXISTS history_day_stamp ON history(day,stamp);");
  sql("CREATE INDEX IF NOT EXISTS history_position_day ON history(profile,account,instrument,day);");
  sql("CREATE TABLE IF NOT EXISTS monthly_latest(profile TEXT,account TEXT,month TEXT,captured TEXT,balance TEXT,equity TEXT,raw TEXT,PRIMARY KEY(profile,account,month)); INSERT OR IGNORE INTO monthly_latest SELECT * FROM monthly;");
@@ -455,7 +457,18 @@ bool HandleOpenPerformanceMessage(MSG* message)
 }
 void SaveOpenPerformanceView() { if (openWindow) SaveOpenView(); }
 
-void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds){
- if(!historyPanel&&visible){WNDCLASSW c{};c.lpfnWndProc=HistoryPanelProc;c.hInstance=GetModuleHandleW(nullptr);c.lpszClassName=L"MCSTHistoryPanel";c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);RegisterClassW(&c);historyPanel=CreateWindowExW(0,c.lpszClassName,L"Performance History",WS_CHILD|WS_CLIPCHILDREN,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,owner,nullptr,c.hInstance,nullptr);}
- if(historyPanel){if(visible){MoveWindow(historyPanel,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,TRUE);if(!IsWindowVisible(historyPanel))HistoryChoices(historyPanel);}ShowWindow(historyPanel,visible?SW_SHOW:SW_HIDE);}
+void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds) {
+    if(!historyPanel&&visible){WNDCLASSW c{};c.lpfnWndProc=HistoryPanelProc;c.hInstance=GetModuleHandleW(nullptr);c.lpszClassName=L"MCSTHistoryPanel";c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
+        if(!RegisterClassW(&c)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return;
+        historyPanel=CreateWindowExW(WS_EX_CONTROLPARENT,c.lpszClassName,L"Performance History",WS_CHILD|WS_CLIPCHILDREN|WS_VSCROLL,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,owner,nullptr,c.hInstance,nullptr);
+    }
+    if(!historyPanel)return;
+    const bool wasVisible=IsWindowVisible(historyPanel)!=FALSE;
+    if(visible){RECT current{};GetWindowRect(historyPanel,&current);MapWindowPoints(nullptr,owner,reinterpret_cast<POINT*>(&current),2);
+        if(current.left!=bounds.left||current.top!=bounds.top||current.right!=bounds.right||current.bottom!=bounds.bottom)MoveWindow(historyPanel,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,TRUE);
+        if(!wasVisible){historyScroll=historyWheel=0;HistoryChoices(historyPanel);LayoutHistoryPanel(historyPanel);ReloadHistoryData(historyPanel);}
+    }else if(wasVisible){SaveHistoryView(historyPanel);if(GetFocus()==historyPanel||IsChild(historyPanel,GetFocus()))SetFocus(owner);}
+    if(visible!=wasVisible)ShowWindow(historyPanel,visible?SW_SHOW:SW_HIDE);
 }
+bool HandleHistoryPerformanceMessage(MSG* message){return historyPanel&&IsWindowVisible(historyPanel)&&(message->hwnd==historyPanel||IsChild(historyPanel,message->hwnd))&&IsDialogMessageW(historyPanel,message)!=FALSE;}
+void SaveHistoryPerformanceView(){if(historyPanel)SaveHistoryView(historyPanel);}

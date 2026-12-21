@@ -1,0 +1,17 @@
+MCST-Watchdog 1.22.59 - Windows acceptance checklist
+
+Build Release | x64 in Visual Studio 2022. Tracker Bridge V198 source is unchanged.
+Back up the current EXE and INI before deploying. Preserve TradingData/TradingPerformance.db.
+
+1. Switch among Closed Positions, Open Positions and Performance History. Check consistent title font and RGB(225,229,235) header. History should widen within monitor bounds; leaving reports restores ordinary placement.
+2. Verify six cards with captions directly centered under each card. High Water Mark and Drawdown must be stacked and fully visible. Resize/collapse System Status; use the vertical scrollbar on shorter screens.
+3. Verify year/month choices, annual month highlighting and click-to-select month. The right-hand summary and legend appear alongside charts at sufficient width, below at narrow widths.
+4. Check TradeStation, Saxo and Paper accounts actually exposed by the Tracker. Known identities should remain selectable after disconnect/restart. Unknown currency must not produce zero or combined amounts. No fabricated broker/account data.
+5. A single stored sample must show as a point. Missing stop data remains Unavailable. Annual totals carry prior reported closed results forward; monthly levels retain MTD realized plus open P/L from entry. This is not a rebased account-return curve. History coverage is provisional.
+6. Print / PDF opens browser preview. Export CSV creates a timestamped UTF-8 file in TradingData. Check broker/account/currency, period, timestamps and monetary values. CSV includes both year and selected month sections.
+7. Check last broker/account/year/month and option state after restart. Check long table-cell popups in Open and Closed Positions.
+8. Check history scrolling and ordinary Watchdog status, monitoring, refresh and Bridge connection.
+
+Not included: free zoom and hover readout; combined all-broker/account series; win rate/profit factor from unverified event semantics. Live data from an unobserved MultiCharts instance is not fabricated. Native UI fidelity, load/performance for a full year of minute samples, and actual broker visibility require Windows testing.
+
+Validation: 360 portable source checks passed; new policy and actual history panel harness passed (Win32/SQLite substitutes); existing closed/open panel harnesses and placement test passed. The full portable test runner was interrupted by the execution time limit; not all suites were rerun to completion. Native MSVC build not run.

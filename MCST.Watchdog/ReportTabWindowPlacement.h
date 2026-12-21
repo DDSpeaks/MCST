@@ -30,6 +30,20 @@ public:
         return true;
     }
 
+    // History has a wider chart-and-summary layout. Keep the saved normal placement intact.
+    void FitHistory(HWND window, bool wide)
+    {
+        if (!hasOriginal_ || IsZoomed(window)) return;
+        RECT frame{}; if (!GetWindowRect(window, &frame)) return;
+        MONITORINFO monitor{}; monitor.cbSize = sizeof(monitor);
+        if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+        const auto work = monitor.rcWork;
+        const int base = static_cast<int>(original_.rcNormalPosition.right - original_.rcNormalPosition.left);
+        const int width = (std::min)(static_cast<int>(work.right-work.left), wide ? (std::max)(base, 1500) : (std::max)(base, 920));
+        const int left = (std::max)(static_cast<int>(work.left),(std::min)(static_cast<int>(frame.left),static_cast<int>(work.right)-width));
+        SetWindowPos(window,nullptr,left,frame.top,width,frame.bottom-frame.top,SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+
     bool Leave(HWND window)
     {
         if (!hasOriginal_) return false;

@@ -1,0 +1,6 @@
+1.22.60 portable validation
+PASS: PerformanceHistoryPolicyTests (including 116 blank realized samples, historical broker without samples, month and year rollover, partial totals and currency isolation).
+PASS: PerformanceHistoryHarness compiled with g++ -std=c++17 -Wall -Wextra -Werror -pedantic using Win32/SQLite substitutes.
+PASS: Tools/Validate-Source.py (360 checks plus native Instrument Scan dispatch/directory checks).
+Broader Run-PerformanceValidation.py timed out after ten successful suites; remaining suites not verified in this run.
+Native Windows MSVC build, actual SQLite database and MultiCharts live acceptance not performed. No schema changes; V198 unchanged.

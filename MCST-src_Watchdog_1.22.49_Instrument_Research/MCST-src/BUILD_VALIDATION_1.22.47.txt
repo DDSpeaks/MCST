@@ -1,3 +1,0 @@
-Source checks: export declaration, definition, .def and PL call match; default test disabled; one-shot guard present; prior host preserved; ZIP CRC verified.
-Not run: Windows/MSVC Release|x64, MultiCharts PowerLanguage compile/runtime, Tools/Validate-Release.ps1 (PowerShell unavailable).
-No binary/runtime success claimed. Run required Windows checks before deployment.

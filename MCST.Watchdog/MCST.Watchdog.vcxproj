@@ -52,6 +52,7 @@
     <ClInclude Include="InstrumentScan.h" />
     <ClInclude Include="OpenPerformance.inl" />
     <ClInclude Include="HistoryPanel.inl" />
+    <ClInclude Include="../MCST.Shared/PerformanceHistoryPolicy.h" />
     <ClInclude Include="PerformancePrinting.inl" />
     <ClInclude Include="../MCST.Shared/PerformancePrintPolicy.h" />
     <ClInclude Include="StrategyStopLogs.inl" />

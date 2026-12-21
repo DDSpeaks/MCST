@@ -22,5 +22,7 @@ bool HandleOpenPerformanceMessage(MSG* message);
 void SaveOpenPerformanceView();
 
 void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds);
+bool HandleHistoryPerformanceMessage(MSG* message);
+void SaveHistoryPerformanceView();
 
 void ShowPerformanceCellDetail(HWND owner, const std::wstring& title, const std::wstring& value, POINT point);

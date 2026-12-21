@@ -1,6 +1,8 @@
 // Exercise actual collection/report code. Win32 and SQLite function dispatch are mocked.
 #include "../MCST.Watchdog/TradingPerformance.cpp"
 #include <iostream>
+std::wstring mockCellTitle, mockCellValue;
+void ShowPerformanceCellDetail(HWND,const std::wstring& title,const std::wstring& value,POINT){mockCellTitle=title;mockCellValue=value;}
 std::wstring GetApplicationDirectory(){return L"/tmp/mcst-monthly-component";}
 std::map<std::wstring, std::wstring> preferenceIni;
 std::wstring GetConfigPath(){return L"test.ini";}
@@ -30,6 +32,7 @@ struct sqlite3_stmt {std::string sql;std::vector<std::wstring> values;std::vecto
 using Rows=std::vector<std::vector<std::wstring>>;
 std::map<std::vector<std::wstring>,std::vector<std::wstring>> firstRows,lastRows;
 Rows historyRows;
+std::set<std::vector<std::wstring>> scopeCatalog;
 std::map<std::vector<std::wstring>, std::vector<std::wstring>> performanceSampleRows;
 int mockOpen(const void*,sqlite3** db){*db=new sqlite3;return 0;}
 int mockClose(sqlite3* db){delete db;return 0;}
@@ -40,7 +43,11 @@ int mockStep(sqlite3_stmt* q){
  const auto& sql=q->sql;const auto& v=q->values;
  if(sql.find("SELECT ")==0){
   if(q->position==0){
-   if(sql.find("FROM performance_samples")!=std::string::npos) {
+   if(sql.find("FROM performance_scope_catalog")!=std::string::npos){for(const auto& r:scopeCatalog)q->rows.push_back(r);}
+   else if(sql.find("SELECT DISTINCT profile,account,currency FROM performance_samples")!=std::string::npos){std::set<std::vector<std::wstring>> choices;for(const auto& item:performanceSampleRows)choices.insert({item.second[0],item.second[1],item.second[2]});for(const auto& r:choices)q->rows.push_back(r);}
+   else if(sql.find("SELECT DISTINCT profile,account,pl FROM history")!=std::string::npos){std::set<std::vector<std::wstring>> choices;for(const auto& r:historyRows)choices.insert({r[0],r[1],r[8]});for(const auto& r:choices)q->rows.push_back(r);}
+   else if(sql.find("SELECT DISTINCT profile,account,equity FROM monthly_latest")!=std::string::npos){for(const auto& item:lastRows)q->rows.push_back({item.second[0],item.second[1],item.second[5]});}
+   else if(sql.find("FROM performance_samples")!=std::string::npos) {
     for(const auto& item:performanceSampleRows) {
      const auto& row=item.second;
      if(v.size()>=5 && row[0]==v[0]&&row[1]==v[1]&&row[2]==v[2]&&row[3]>=v[3]&&row[3]<v[4])
@@ -53,7 +60,8 @@ int mockStep(sqlite3_stmt* q){
   if(q->position>=q->rows.size())return 101;
   ++q->position;return 100;
  }
- if(sql.find("INSERT OR IGNORE INTO monthly") == 0){auto& dest=sql.find("monthly_latest")!=std::string::npos?lastRows:firstRows;dest.emplace(std::vector<std::wstring>{v[0],v[1],v[2]},v);}
+ if(sql.find("INSERT OR IGNORE INTO performance_scope_catalog")==0)scopeCatalog.insert(v);
+ else if(sql.find("INSERT OR IGNORE INTO monthly") == 0){auto& dest=sql.find("monthly_latest")!=std::string::npos?lastRows:firstRows;dest.emplace(std::vector<std::wstring>{v[0],v[1],v[2]},v);}
  else if(sql.find("UPDATE monthly_latest")==0){auto& old=lastRows[{v[4],v[5],v[6]}];if(old[6]!=v[7]||old[3].substr(0,10)!=v[8])old={v[4],v[5],v[6],v[0],v[1],v[2],v[3]};}
  else if(sql.find("INSERT OR REPLACE INTO performance_samples")==0)performanceSampleRows[{v[0],v[1],v[2],v[3]}]=v;
  else if(sql.find("INSERT OR IGNORE INTO history")==0&&std::find(historyRows.begin(),historyRows.end(),v)==historyRows.end())historyRows.push_back(v);

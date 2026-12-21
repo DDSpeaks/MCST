@@ -1,0 +1,9 @@
+1.22.60 Windows acceptance
+Back up existing Watchdog EXE and TradingData; do not delete the database. Build Release x64. Bridge V198 unchanged.
+1. Select the same account/currency/year/month as Closed Positions. Compare realized totals using identical dates.
+2. Test an older broker without samples: navy reported history must appear; open/stop curves may be absent.
+3. Test the account with 116 stored observations: if stored realized values are blank but reported events exist, navy and green should appear; orange requires actual stop samples.
+4. Select a completed month/year: cards show realized only; historical open/stop curves remain when recorded.
+5. Help shows source row and excluded counts. Partial reported history is not verified net profit.
+6. Compare export/print with the screen, verify no currency mixing or duplicate realized totals.
+Limitations: existing samples are minute-resolution; event timestamps without a usable time are placed at end of day. No past open P/L is reconstructed, no FX conversion, no native Windows acceptance yet.

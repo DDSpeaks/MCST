@@ -54,6 +54,55 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
     }
     return {found.begin(), found.end()};
 }
+// Account discovery is deliberately independent of current open positions.
+// A known account can be selectable even with no current positions or currency.
+std::set<OpenSeries> ObservedPerformanceScopes(const TrackerStatusSnapshot& snapshot,const TrackerBridgeSection& orders)
+{
+    std::set<OpenSeries> found;
+    if(snapshot.trackerCompatibilityProfile.find(L"ISOLATED TEST ONLY")!=std::wstring::npos)return found;
+    std::map<std::pair<std::wstring,std::wstring>,std::wstring> currencyCache;
+    const auto add=[&](const std::wstring& profile,const std::wstring& account,const std::wstring& money){
+        if(profile.empty()||account.empty())return;
+        std::wstring currency;std::int64_t amount=0;
+        const auto key=std::make_pair(profile,account);auto it=currencyCache.find(key);if(it==currencyCache.end())it=currencyCache.emplace(key,LoadPerformanceReportCurrency(profile,account)).first;
+        const auto& configured=it->second;
+        if(!mcst::ParseReportedMoney(mcst::ResolveReportedDollar(money,configured),currency,amount))currency.clear();
+        if(currency.empty())currency=configured;
+        found.insert({profile,account,currency});
+    };
+    if(snapshot.openPositions.ok)for(const auto& r:snapshot.openPositions.rows)if(r.size()>=8)add(r[0],r[1],r[6]);
+    if(snapshot.accounts.ok)for(const auto& r:snapshot.accounts.rows)if(r.size()>=4)add(r[0],r[1],r[3]);
+    if(snapshot.positionHistory.ok)for(const auto& r:snapshot.positionHistory.rows)if(r.size()>=8)add(r[1],r[2],r[7]);
+    if(orders.ok)for(const auto& r:orders.rows)if(r.size()>=3&&!r[0].empty()&&!r[1].empty()){
+        const bool known=std::any_of(found.begin(),found.end(),[&](const OpenSeries& item){return item.profile==r[0]&&item.account==r[1];});
+        if(!known)add(r[0],r[1],L"");
+    }
+    return found;
+}
+std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& snapshot)
+{
+    auto found=ObservedPerformanceScopes(snapshot,openLatestOrders);
+    std::map<std::pair<std::wstring,std::wstring>,std::wstring> currencyCache;
+    const auto add=[&](const std::wstring& profile,const std::wstring& account,const std::wstring& money){
+        if(profile.empty()||account.empty())return;
+        std::wstring currency;std::int64_t amount=0;
+        const auto key=std::make_pair(profile,account);auto it=currencyCache.find(key);if(it==currencyCache.end())it=currencyCache.emplace(key,LoadPerformanceReportCurrency(profile,account)).first;
+        const auto& configured=it->second;
+        if(!mcst::ParseReportedMoney(mcst::ResolveReportedDollar(money,configured),currency,amount))currency.clear();
+        if(currency.empty())currency=configured;
+        found.insert({profile,account,currency});
+    };
+    try {
+        DB db;
+        for(const auto& r:db.query("SELECT DISTINCT profile,account,currency FROM performance_samples",3))if(!r[0].empty()&&!r[1].empty())found.insert({r[0],r[1],r[2]});
+        for(const auto& r:db.query("SELECT DISTINCT profile,account,pl FROM history",3))add(r[0],r[1],r[2]);
+        for(const auto& r:db.query("SELECT DISTINCT profile,account,equity FROM monthly_latest",3))add(r[0],r[1],r[2]);
+        for(const auto& r:db.query("SELECT DISTINCT profile,account,currency FROM performance_scope_catalog",3))if(!r[0].empty()&&!r[1].empty())found.insert({r[0],r[1],r[2].empty()?LoadPerformanceReportCurrency(r[0],r[1]):r[2]});
+    }catch(...){}
+    // Do not offer a redundant unknown-currency row if a known series exists.
+    for(auto it=found.begin();it!=found.end();){if(it->currency.empty()&&std::any_of(found.begin(),found.end(),[&](const OpenSeries& other){return other.profile==it->profile&&other.account==it->account&&!other.currency.empty();}))it=found.erase(it);else ++it;}
+    return {found.begin(),found.end()};
+}
 void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders)
 {
     const auto logSettings = LoadStrategyStopLogSettings();
@@ -62,8 +111,11 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
     openLogSettings = logSettings; openStrategyLogs = logData;
     openLatest = snapshot; openLatestOrders = orders; openCaptured = now(); openCollectionError.clear();
     try {
-        if (!snapshot.openPositions.ok) return;
         DB db;
+        // Catalog only: never generate a P/L sample for a historical or order-only account.
+        for(const auto& scope:ObservedPerformanceScopes(snapshot,orders))
+            db.insert("INSERT OR IGNORE INTO performance_scope_catalog VALUES(?,?,?)",{scope.profile,scope.account,scope.currency});
+        if (!snapshot.openPositions.ok) return;
         const auto terms = OpenTerms(snapshot);
         const auto today = openCaptured.substr(0, 10), month = today.substr(0, 7) + L"-01";
         const auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
@@ -133,8 +185,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
 {
     std::lock_guard<std::mutex> lock(guard);
     if (rebuildChoices) {
-        auto choices = OpenSeriesList(openLatest);
-        try { DB db; for (const auto& r : db.query("SELECT DISTINCT profile,account,currency FROM performance_samples",3)) choices.push_back({r[0],r[1],r[2]}); } catch (...) {}
+        auto choices = PerformanceScopeChoices(openLatest);
         std::sort(choices.begin(),choices.end()); choices.erase(std::unique(choices.begin(),choices.end()),choices.end());
         if (!(choices == openChoices)) {
             openChoices = choices;
@@ -175,6 +226,11 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
     if (!openCollectionError.empty()) openStatus += L" | " + openCollectionError;
     if (openSaveFailed) openStatus += L" | Could not save preferences.";
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
+    const auto liveScopes = OpenSeriesList(openLatest);
+    if (std::find(liveScopes.begin(), liveScopes.end(), openSelection) == liveScopes.end()) {
+        openView.current = {}; openView.stop = {};
+        openStatus += L" | Live data unavailable for selected account.";
+    }
     if (!selectionPresent || openSelection.currency.empty()) {
         openView.current = {}; openView.stop = {};
         openStatus += L" | P/L currency unresolved: native reporting currency is missing; instrument price currency cannot establish it.";
@@ -277,7 +333,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     };
     const COLORREF navy = RGB(26, 43, 62), muted = RGB(97, 109, 124);
     OpenFill(dc, box(0, 0, width, 260), RGB(225, 229, 235));
-    label(L"Open Positions", 16, 10, width - 32, 32, openHeading, navy);
+    label(L"Open Positions", 16, 10, width - 32, 28, openHeading, navy);
     OpenText(dc, openStatus, box(16, 90, width - 32, 40), openBody, muted, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
     const wchar_t* labels[] = {L"Realized today", L"Realized this month", L"Open P/L now", L"Month realized + open"};
     const mcst::MoneyGroups amounts[] = {openDayGroups,openMonthGroups,
@@ -610,7 +666,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         const int dpi = MonthlyDpi(h);
         openBody = CreateFontW(-MulDiv(10, dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        openHeading = CreateFontW(-MulDiv(16, dpi, 72), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+        openHeading = CreateFontW(-MulDiv(11, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         openNumber = CreateFontW(-MulDiv(18, dpi, 72), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");

@@ -1,3 +1,14 @@
+﻿# MCST-Watchdog 1.22.60 / Tracker Bridge V198 unchanged
+
+- Performance History merges stored reported Position History events with open/stop samples; old accounts can show realized history without samples.
+- Closed periods show only realized totals in cards/summary; historical combined and stop curves remain.
+- Excluded rows, date-only events and fallback counts are reported. No database reset or schema change.
+- Reported P/L is provisional; no FX conversion or synthetic open history.
+
+# MCST-Watchdog 1.22.59 / Tracker Bridge V198 unchanged
+
+Development candidate based on 1.22.58 Preview 3. Wider responsive Performance History, aligned six year/month cards, stacked optional curves, summary and legend, persistent observed broker/account catalogue, month selection, visible individual samples, print/export and settings persistence. See TESTI_1.22.59.txt for limitations and Windows acceptance.
+
 # MCST-Watchdog 1.22.57 / Tracker Bridge V198 unchanged
 
 MSVC build fix: rename small variable and explicitly convert chart coordinates to long double. No intended functional changes.

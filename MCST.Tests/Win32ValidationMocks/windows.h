@@ -11,7 +11,7 @@
 using DWORD=std::uint32_t;using UINT=unsigned;using BOOL=int;using ULONGLONG=std::uint64_t;
 using WPARAM=std::uintptr_t;using LPARAM=std::intptr_t;using LRESULT=std::intptr_t;using LONG_PTR=std::intptr_t;using INT_PTR=std::intptr_t;using UINT_PTR=std::uintptr_t;
 using HANDLE=void*;using HGLOBAL=void*;using HFONT=void*;using HBRUSH=void*;using HCURSOR=void*;using HINSTANCE=void*;using HMENU=void*;
-struct MockWindow {bool visible=false;int virtualCount=0;std::map<int,int> columns;MockWindow* parent=nullptr;std::vector<std::wstring> items;std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
+struct MockWindow {bool visible=false;int virtualCount=0;std::map<int,int> columns;MockWindow* parent=nullptr;std::vector<std::wstring> items;std::map<int,LPARAM> itemData;std::wstring text;bool enabled=true;int check=0,selection=0;LONG_PTR user=0;int x=0,y=0,width=0,height=0;};
 using HWND=MockWindow*;
 inline std::map<int,MockWindow> mockControls;
 inline int mockClipboardBusy=0;inline bool mockClipboardSetFail=false,mockFilePartial=false,mockDialog=true;
@@ -24,7 +24,7 @@ inline bool mockGlobalAllocFail=false,mockFileCreateFail=false;
 #define HIWORD(v) (static_cast<unsigned>(((v)>>16)&0xffff))
 #define TRUE 1
 #define FALSE 0
-struct POINT {long x=0,y=0;};struct RECT{long left=0,top=0,right=1060,bottom=820;};struct MINMAXINFO{POINT ptMinTrackSize;};
+struct POINT {long x=0,y=0;};struct SIZE{long cx=0,cy=0;};struct RECT{long left=0,top=0,right=1060,bottom=820;};struct MINMAXINFO{POINT ptMinTrackSize;};
 struct CREATESTRUCTW {void* lpCreateParams;};struct MSG {WPARAM wParam=0;MockWindow* hwnd=nullptr;};
 struct WNDCLASSW {LRESULT (*lpfnWndProc)(HWND,UINT,WPARAM,LPARAM)=nullptr;HINSTANCE hInstance=nullptr;const wchar_t* lpszClassName=nullptr;HCURSOR hCursor=nullptr;HBRUSH hbrBackground=nullptr;};
 constexpr unsigned WM_APP=100;
@@ -94,8 +94,8 @@ inline int GetWindowTextLengthW(HWND w){return static_cast<int>(w->text.size());
 inline int GetWindowTextW(HWND w,wchar_t* out,int n){auto count=(std::min)(w->text.size(),static_cast<std::size_t>(n-1));std::copy_n(w->text.data(),count,out);out[count]=0;return static_cast<int>(count);}
 inline BOOL SetDlgItemTextW(HWND w,int id,const wchar_t* text){GetDlgItem(w,id)->text=text;return TRUE;}
 inline BOOL EnableWindow(HWND w,BOOL enabled){w->enabled=enabled;return TRUE;}
-constexpr UINT CB_RESETCONTENT=2104,CB_GETCOUNT=2105;
-inline LRESULT SendDlgItemMessageW(HWND w,int id,UINT m,WPARAM a,LPARAM l){auto c=GetDlgItem(w,id);if(m==CB_RESETCONTENT){c->items.clear();c->selection=-1;}if(m==CB_ADDSTRING){c->items.emplace_back(reinterpret_cast<const wchar_t*>(l));return static_cast<LRESULT>(c->items.size()-1);}if(m==CB_GETCOUNT)return static_cast<LRESULT>(c->items.size());if(m==CB_GETCURSEL)return c->selection;if(m==CB_SETCURSEL)c->selection=static_cast<int>(a);if(m==BM_GETCHECK)return c->check;if(m==BM_SETCHECK)c->check=static_cast<int>(a);return 0;}
+constexpr UINT CB_RESETCONTENT=2104,CB_GETCOUNT=2105,CB_SETITEMDATA=2106,CB_GETITEMDATA=2107;
+inline LRESULT SendDlgItemMessageW(HWND w,int id,UINT m,WPARAM a,LPARAM l){auto c=GetDlgItem(w,id);if(m==CB_RESETCONTENT){c->items.clear();c->itemData.clear();c->selection=-1;}if(m==CB_ADDSTRING){c->items.emplace_back(reinterpret_cast<const wchar_t*>(l));return static_cast<LRESULT>(c->items.size()-1);}if(m==CB_SETITEMDATA){c->itemData[static_cast<int>(a)]=l;return 0;}if(m==CB_GETITEMDATA){auto it=c->itemData.find(static_cast<int>(a));return it==c->itemData.end()?-1:it->second;}if(m==CB_GETCOUNT)return static_cast<LRESULT>(c->items.size());if(m==CB_GETCURSEL)return c->selection;if(m==CB_SETCURSEL)c->selection=static_cast<int>(a);if(m==BM_GETCHECK)return c->check;if(m==BM_SETCHECK)c->check=static_cast<int>(a);return 0;}
 inline LRESULT SendMessageW(HWND,UINT,WPARAM,LPARAM){return 0;}
 inline BOOL GetClientRect(HWND w,RECT* r){if(w&&w->width>0)r->right=w->width;if(w&&w->height>0)r->bottom=w->height;return TRUE;}
 inline BOOL MoveWindow(HWND w,int x,int y,int width,int height,BOOL){w->x=x;w->y=y;w->width=width;w->height=height;return TRUE;}
@@ -179,6 +179,7 @@ inline int SetBkMode(HDC,int mode){const int old=mockBackgroundMode;mockBackgrou
 inline COLORREF mockTextColor=0;
 inline std::vector<std::pair<std::wstring,COLORREF>> mockColoredText;
 inline COLORREF SetTextColor(HDC,COLORREF c){const auto previous=mockTextColor;mockTextColor=c;return previous;}
+inline BOOL GetTextExtentPoint32W(HDC,const wchar_t*,int n,SIZE* size){size->cx=n*8;size->cy=16;return TRUE;}
 inline int DrawTextW(HDC,const wchar_t* text,int n,RECT*,UINT){mockDrawTexts.emplace_back(text,static_cast<std::size_t>(n));mockColoredText.emplace_back(std::wstring(text,static_cast<std::size_t>(n)),mockTextColor);return n;}
 inline std::vector<std::pair<RECT,HBRUSH>> mockFilledRects;
 inline int FillRect(HDC,const RECT* area,HBRUSH brush){mockFilledRects.emplace_back(*area,brush);return 1;}
@@ -196,6 +197,7 @@ inline BOOL DeleteDC(HDC){return TRUE;}
 inline BOOL SystemParametersInfoW(UINT,UINT,void* p,UINT){*static_cast<RECT*>(p)=RECT{};return TRUE;}
 
 constexpr UINT WM_KEYDOWN=2301,WM_NOTIFY=2302,WM_MOUSEWHEEL=2303,WM_VSCROLL=2304,WM_CTLCOLORSTATIC=2305;
+constexpr UINT WM_GETFONT=2311,WM_CTLCOLORBTN=2312;
 constexpr UINT EN_SETFOCUS=2306,CBN_SETFOCUS=2307,BN_SETFOCUS=2308;
 constexpr WPARAM VK_LEFT=37,VK_RIGHT=39,VK_HOME=36,VK_END=35;
 constexpr DWORD WS_CLIPCHILDREN=0x1000000,WS_EX_CONTROLPARENT=0x2000000;
