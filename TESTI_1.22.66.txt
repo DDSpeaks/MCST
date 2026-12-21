@@ -1,0 +1,1 @@
+Release x64: Rebuild Solution. Verify 1, 6, 9, 10, 11 positions; at 9 and 10 all groups visible; at 11 Next shows remaining position. Compare ticker order to table and Print/PDF. Verify negative/positive/unknown values and resize/DPI. Preserve database and Bridge V198.

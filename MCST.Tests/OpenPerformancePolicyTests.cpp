@@ -15,6 +15,21 @@ std::vector<std::wstring> Order(const std::wstring& quantity = L"10", const std:
 }
 int main()
 {
+    std::vector<mcst::PositionPerformance> sorted(3);
+    sorted[0].instrument=L"SATL"; sorted[1].instrument=L"axti"; sorted[2].instrument=L"BLZE";
+    sorted[0].current=123;
+    mcst::SortPositionReports(sorted);
+    Check(sorted[0].instrument==L"axti" && sorted[1].instrument==L"BLZE" && sorted[2].current==123, "Ticker order or row identity failed");
+    Check(mcst::kPositionChartPageSize==10, "Page size wrong");
+    for (int width : {400, 600, 800}) for (std::size_t n=1;n<=10;++n) {
+        int last=110;
+        for(std::size_t i=0;i<n;++i) {
+            const auto slot=mcst::PositionSlot(110,width,i,n);
+            Check(slot.left==last && slot.firstBar>=slot.left && slot.firstBar+slot.barWidth<=slot.secondBar && slot.secondBar+slot.barWidth<=slot.right, "Bars overlap or escape slot");
+            last=slot.right;
+        }
+        Check(last==width,"Unused or clipped plot width");
+    }
     const mcst::PerformanceSeries series{L"Broker", L"Account", L"USD"};
     const mcst::InstrumentTermsMap terms{{{L"Broker", L"Account", L"ABC"}, {L"USD", 1}}};
     auto build = [&](const Rows& positions, const Rows& orders, bool ok = true) {

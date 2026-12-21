@@ -301,9 +301,9 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
     ListView_SetItemCountEx(GetDlgItem(h, kOpenTable), static_cast<int>(openTableRows.size()), 0);
     const int extra=24*(std::max)(0,static_cast<int>((std::min)(openTableRows.size(),std::size_t{20}))-6);
     if(extra!=openTableExtra){openTableExtra=extra;LayoutOpenPanel(h);}
-    openPage = (std::min)(openPage, openView.positions.empty() ? std::size_t{0} : (openView.positions.size() - 1) / 6);
+    openPage = (std::min)(openPage, openView.positions.empty() ? std::size_t{0} : (openView.positions.size() - 1) / mcst::kPositionChartPageSize);
     EnableWindow(GetDlgItem(h, kOpenPrevious), openPage > 0);
-    EnableWindow(GetDlgItem(h, kOpenNext), (openPage + 1) * 6 < openView.positions.size());
+    EnableWindow(GetDlgItem(h, kOpenNext), (openPage + 1) * mcst::kPositionChartPageSize < openView.positions.size());
     InvalidateRect(h, nullptr, FALSE);
     InvalidateRect(GetDlgItem(h, kOpenTable), nullptr, FALSE);
 }
@@ -424,7 +424,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     if (std::any_of(openView.positions.begin(), openView.positions.end(), [](const auto& p) { return p.logStop; })) coverage += L" | LOG ESTIMATE: not broker-confirmed";
     label(coverage, 16, 390, width - 32, 26, openBody, muted);
     label(L"By position", 16, 424, width - 276, 28, openHeading, navy);
-    const std::size_t begin = openPage * 6, end = (std::min)(begin + 6, openView.positions.size());
+    const std::size_t begin = openPage * mcst::kPositionChartPageSize, end = (std::min)(begin + mcst::kPositionChartPageSize, openView.positions.size());
     long double lo = 0, hi = 0;
     for (const auto& p : openView.positions) {
         if (p.currentKnown) { lo = (std::min)(lo, static_cast<long double>(p.current)); hi = (std::max)(hi, static_cast<long double>(p.current)); }
@@ -442,26 +442,32 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenFill(dc, box(left, zero, right - left, 2), navy);
     for (std::size_t i = begin; i < end; ++i) {
         const auto& position = openView.positions[i];
-        const int columnWidth = (right - left) / static_cast<int>((std::max)(std::size_t{1}, end - begin));
-        const int x = left + static_cast<int>(i - begin) * columnWidth;
+        const auto slot = mcst::PositionSlot(left, right, i-begin, end-begin);
+        const int columnWidth = slot.right-slot.left;
+        // Compact charts reserve separate full-group value rows, so neighbouring
+        // numeric labels cannot overlap even when bars are very narrow.
+        const bool compact = end-begin > 6 || columnWidth < 100;
         for (int j = 0; j < 2; ++j) {
             const bool known = j == 0 ? position.currentKnown : position.stopKnown;
             const auto amount = j == 0 ? position.current : position.stop;
-            const int bx = x + 8 + j * (columnWidth / 2);
-            if (!known) { label(L"N/A", bx, zero - 24, columnWidth / 2 - 8, 20, openBody, muted); continue; }
-            const int point = yValue(static_cast<long double>(amount));
-            const auto area = box(bx, (std::min)(zero, point), (std::max)(2, columnWidth / 2 - 16), (std::max)(2, std::abs(point - zero)));
-            if (j) {
-                const auto brush = CreateHatchBrush(HS_BDIAGONAL, OpenSign(amount));
-                SetBkColor(dc, RGB(241, 249, 243)); FillRect(dc, &area, brush); DeleteObject(brush);
-            } else OpenFill(dc, area, OpenSign(amount));
-            label(SignedMonthlyMoney(amount), bx - 4, amount < 0 ? point + 2 : point - 24,
-                columnWidth / 2, 22, openBody, OpenSign(amount));
+            const int bx = j ? slot.secondBar : slot.firstBar;
+            const int point = known ? yValue(static_cast<long double>(amount)) : zero;
+            if (known) {
+                const auto area = box(bx, (std::min)(zero, point), slot.barWidth, (std::max)(2, std::abs(point - zero)));
+                if (j) {
+                    const auto brush = CreateHatchBrush(HS_BDIAGONAL, OpenSign(amount));
+                    SetBkColor(dc, RGB(241, 249, 243)); FillRect(dc, &area, brush); DeleteObject(brush);
+                } else OpenFill(dc, area, OpenSign(amount));
+            }
+            const auto value = known ? SignedMonthlyMoney(amount) : std::wstring(L"N/A");
+            const auto bounds = compact ? box(slot.left+1, 657+j*16, columnWidth-2, 16)
+                : box(j ? slot.left+columnWidth/2 : slot.left, !known ? zero-24 : amount<0 ? point+2 : point-24, columnWidth/2, 22);
+            OpenText(dc, value, bounds, openBody, known ? OpenSign(amount) : muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
         }
-        label(position.instrument, x, 682, columnWidth - 4, 22, openBody, navy);
+        OpenText(dc, position.instrument, box(slot.left+1, compact ? 689 : 682, columnWidth-2, 18), openBody, navy, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
     if (openView.positions.empty()) label(L"No positions available in the selected scope", 120, 554, width - 150, 26, openBody, muted);
-    label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified   |   Select a row, then Instrument details to verify point value/currency.", 16, 707, width - 32, 24, openBody, muted);
+    label(L"Solid / first value: current P/L   |   Hatched / second value: stop estimate, fills unverified.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
     label(L"P/L history", 16, 940, width - 32, 26, openHeading, navy);
     if(openPreferences.period==3)label(L"Linked to Performance History month and account/currency",196,966,width-212,26,openBody,muted);
@@ -770,7 +776,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         if (id == kOpenTerms && notification == BN_CLICKED) { ShowPerformanceTerms(h); return 0; }
         if ((id == kOpenPrevious || id == kOpenNext) && notification == BN_CLICKED) {
             if (id == kOpenPrevious && openPage) --openPage;
-            if (id == kOpenNext && (openPage + 1) * 6 < openView.positions.size()) ++openPage;
+            if (id == kOpenNext && (openPage + 1) * mcst::kPositionChartPageSize < openView.positions.size()) ++openPage;
             RefreshOpenView(h, false); return 0;
         }
         if (notification == EN_SETFOCUS || notification == CBN_SETFOCUS || notification == BN_SETFOCUS) {

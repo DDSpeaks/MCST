@@ -1,6 +1,10 @@
-﻿# MCST 1.22.65 Research Source Candidate
+﻿# MCST 1.22.66 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.66 (Windows verification pending)
+
+- Show up to ten alphabetical open-position groups per chart page; adapt paired bar widths to available space. Compact value rows keep labels separate, with ticker below. Same sorted position data used by the table, chart and Print/PDF; print groups ten per page. No trading, FX, DB or Bridge change.
 
 ## 1.22.65 (Windows verification pending)
 

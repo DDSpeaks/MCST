@@ -9,7 +9,7 @@ int main()
     for(int i=0;i<13;++i)bars.push_back({L"Ticker-"+std::to_wstring(i),i*100,-i*100});
     const auto chart=mcst::PrintBars(bars,true,L"USD");
     std::size_t count=0,pos=0;while((pos=chart.find(L"<svg",pos))!=std::wstring::npos){++count;pos+=4;}
-    check(count==3&&chart.find(L"Ticker-12")!=std::wstring::npos,"All chart pages were not included");
+    check(count==2&&chart.find(L"Ticker-12")!=std::wstring::npos,"All chart pages were not included");
     check(chart.find(L"patternUnits")!=std::wstring::npos&&chart.find(L"#b03b35")!=std::wstring::npos,"Stop pattern/negative colors missing");
     mcst::PerformanceRows rows(200,{L"<external>",L"42"});
     const auto table=mcst::PrintTable({L"Name",L"Value"},rows);

@@ -1,4 +1,8 @@
-﻿## 1.22.65 (Windows verification pending)
+﻿## 1.22.66 (Windows verification pending)
+
+- Show up to ten alphabetical open-position groups per chart page; adapt paired bar widths to available space. Compact value rows keep labels separate, with ticker below. Same sorted position data used by the table, chart and Print/PDF; print groups ten per page. No trading, FX, DB or Bridge change.
+
+## 1.22.65 (Windows verification pending)
 
 - Fix Bridge stop estimates: validation records typed candidate evidence independent of the warning label. Sent, Submitted, Working, Accepted and Partially filled stop-market candidates may contribute estimates, with unverified warnings retained. Terminal/rejected, duplicate/conflicting, quantity mismatch and missing metadata/currency safeguards remain. The same calculation supplies live display and complete historical stop samples.
 - Format parsed report prices and quantities using decimal dots, preserving precision and raw broker/DB identity. Entry-price decimal evidence from the stop price resolves single-separator ambiguity where supported. Ambiguous source text is retained rather than guessed. Applies to Closed/Open report table display and their print paths; history monetary output already uses invariant cents formatting.

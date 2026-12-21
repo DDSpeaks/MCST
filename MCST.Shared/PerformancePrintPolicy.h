@@ -40,7 +40,7 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
     const auto axis=HistoryNiceAxis(static_cast<long double>(minimum),static_cast<long double>(maximum));
     const auto y = [&](long double amount) { return 45 + static_cast<int>((axis.hi-amount)*170/(axis.hi-axis.lo)); };
     std::wostringstream html;
-    const std::size_t perChart = paired ? 6 : 12;
+    const std::size_t perChart = paired ? kPositionChartPageSize : 12;
     for (std::size_t start = 0; start < bars.size(); start += perChart) {
         const auto count = (std::min)(perChart, bars.size() - start);
         html << L"<div class='chart'><svg viewBox='0 0 1000 280' role='img' aria-label='Profit and loss bars'><text x='8' y='16'>" << PrintEscape(currency) << L"</text>";
@@ -55,9 +55,10 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
             const int x = 112 + static_cast<int>(i) * width;
             for (int j = 0; j < (paired ? 2 : 1); ++j) {
                 const auto& value = j ? bar.second : bar.first;
-                const int bw = paired ? width / 2 - 12 : width - 18;
-                const int bx = x + 7 + (j ? width / 2 : 0);
-                if (!value) { html << L"<text x='" << bx << L"' y='" << y(0) - 7 << L"'>N/A</text>"; continue; }
+                const auto slot = PositionSlot(112,980,i,count);
+                const int bw = paired ? slot.barWidth : width - 18;
+                const int bx = paired ? (j ? slot.secondBar : slot.firstBar) : x + 7;
+                if (!value) { html << L"<text x='" << (paired ? (slot.left+slot.right)/2 : bx) << L"' y='" << (paired ? 231+j*14 : y(0)-7) << L"' text-anchor='middle'>N/A</text>"; continue; }
                 const int point = y(static_cast<long double>(*value)), top = (std::min)(point, y(0)), height = (std::max)(2, std::abs(point - y(0)));
                 const auto color = PrintColor(*value);
                 html << L"<rect x='" << bx << L"' y='" << top << L"' width='" << bw << L"' height='" << height << L"' fill='" << (j ? L"white" : color) << L"' stroke='" << color << L"' stroke-width='2'/>";
@@ -65,9 +66,9 @@ inline std::wstring PrintBars(const std::vector<PrintBar>& bars, bool paired, co
                     const auto id = L"stop-" + std::to_wstring(start + i);
                     html << L"<defs><pattern id='" << id << L"' width='6' height='6' patternUnits='userSpaceOnUse' patternTransform='rotate(40)'><line y2='6' stroke='" << color << L"'/></pattern></defs><rect x='" << bx << L"' y='" << top << L"' width='" << bw << L"' height='" << height << L"' fill='url(#" << id << L")'/>";
                 }
-                html << L"<text x='" << bx + bw / 2 << L"' y='" << (*value < 0 ? point + 17 : point - 8) << L"' text-anchor='middle' fill='" << color << L"'>" << PrintMoney(static_cast<long double>(*value)) << L"</text>";
+                html << L"<text x='" << (paired ? (slot.left+slot.right)/2 : bx+bw/2) << L"' y='" << (paired ? 231+j*14 : *value < 0 ? point + 17 : point - 8) << L"' text-anchor='middle' fill='" << color << L"'>" << PrintMoney(static_cast<long double>(*value)) << L"</text>";
             }
-            html << L"<text x='" << x + width / 2 << L"' y='260' text-anchor='middle'>" << PrintEscape(bar.label) << L"</text>";
+            html << L"<text x='" << (paired ? (PositionSlot(112,980,i,count).left+PositionSlot(112,980,i,count).right)/2 : x+width/2) << L"' y='264' text-anchor='middle'>" << PrintEscape(bar.label) << L"</text>";
         }
         html << L"</svg></div>";
     }
@@ -91,7 +92,7 @@ inline std::wstring PrintDocument(const std::wstring& title, const std::wstring&
 {
     return L"<!doctype html><html lang='en'><meta charset='utf-8'><title>MCST - " + PrintEscape(title) +
         L"</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:12px 'Segoe UI',sans-serif;color:#1a2b3e;margin:20px}h1{font-size:25px}h2{font-size:17px;border-bottom:3px ridge #bdc5cf;padding-bottom:7px;margin-top:24px}p{line-height:1.5}.scope{background:#e1e5eb;padding:15px}.chart{break-inside:avoid;page-break-inside:avoid;margin:10px 0}svg{display:block;width:100%;height:auto;max-height:170mm}svg text{font:12px 'Segoe UI',sans-serif}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #cbd4df;padding:6px;vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f7;text-align:left}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}.cards{display:flex;gap:12px;margin:12px 0}.card{flex:1;background:#f8fafc;padding:12px;border:1px solid #dce4ec}.card strong{display:block;font-size:21px;margin-top:5px}.tools{margin-bottom:20px}button{padding:10px 18px;font:inherit;cursor:pointer}@media print{body{margin:0}.tools{display:none}a{color:inherit}}</style>" +
-        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.65</p></div>" + body +
+        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.66</p></div>" + body +
         L"<p>Snapshot report. Missing data is not zero. Stop scenarios are not guaranteed executions; log-derived levels are not broker-confirmed.</p></html>";
 }
 }

@@ -226,6 +226,26 @@ inline void CalculatePositionStop(PositionPerformance& position, const Performan
     if (metadata->second.currency != position.currency)
         position.stopStatus += L" | MC currency conversion estimate; quote timestamp unavailable";
 }
+inline constexpr std::size_t kPositionChartPageSize = 10;
+inline void SortPositionReports(std::vector<PositionPerformance>& positions)
+{
+    const auto key = [](const PositionPerformance& p) {
+        auto ticker = p.instrument;
+        for (auto& ch : ticker) if (ch >= L'a' && ch <= L'z') ch -= L'a' - L'A';
+        return std::make_tuple(ticker, p.key, p.side);
+    };
+    std::stable_sort(positions.begin(), positions.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
+}
+struct PositionChartSlot { int left, right, barWidth, firstBar, secondBar; };
+inline PositionChartSlot PositionSlot(int left, int right, std::size_t index, std::size_t count)
+{
+    const int n = static_cast<int>((std::max)(std::size_t{1}, count));
+    const int a = left + (right-left)*static_cast<int>(index)/n;
+    const int b = left + (right-left)*static_cast<int>(index+1)/n;
+    const int half = (b-a)/2;
+    const int bw = (std::max)(1, half - (std::min)(8, (std::max)(2, half/3)));
+    return {a,b,bw,a+(half-bw)/2,a+half+(b-a-half-bw)/2};
+}
 struct OpenPerformanceData
 {
     PerformanceSeries series;

@@ -97,5 +97,6 @@ mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& sna
             p.stopStatus=L"WARNING: stop unverified | "+p.stopStatus;
     }
     mcst::EstimateBridgeStops(view,convertedTerms);
+    mcst::SortPositionReports(view.positions);
     return view;
 }

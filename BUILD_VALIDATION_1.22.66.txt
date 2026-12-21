@@ -1,0 +1,3 @@
+Windows MSVC and live visual validation pending.
+
+371 source checks passed; OpenPerformancePolicyTests and PerformancePrintPolicyTests compiled with g++ C++17 and passed.
