@@ -9,8 +9,8 @@ const wchar_t* historyMonths[] = {L"January",L"February",L"March",L"April",L"May
 const wchar_t* historyShortMonths[] = {L"Jan",L"Feb",L"Mar",L"Apr",L"May",L"Jun",L"Jul",L"Aug",L"Sep",L"Oct",L"Nov",L"Dec"};
 const wchar_t* historyNames[] = {L"Realized P/L",L"Realized + open",L"Estimated P/L at stops",L"High Water Mark",L"Drawdown"};
 const wchar_t* historyCardNames[] = {L"Realized P/L",L"Combined P/L",L"P/L at stop loss"};
-const COLORREF historyColors[] = {RGB(20,54,125),RGB(36,117,68),RGB(220,125,30),RGB(125,75,170),RGB(185,45,55)};
-const wchar_t* historyHex[] = {L"#14367d",L"#247544",L"#dc7d1e",L"#7d4baa",L"#b92d37"};
+const auto& historyColors=reportHistoryColors;
+const auto& historyHex=reportHistoryHex;
 const COLORREF historyNavy=RGB(26,43,62), historyMuted=RGB(97,109,124), historyHeader=RGB(225,229,235), historySection=RGB(34,76,115);
 std::vector<OpenSeries> historyScopes;
 std::vector<std::wstring> historyBrokers;
@@ -85,12 +85,10 @@ void ReloadHistoryData(HWND h) {
     const auto key=raw({scope.profile,scope.account,scope.currency,from,monthFrom});
     const bool same=key==historyLoadedKey;
     try {
-        mcst::PerformanceRows rows,closed;
-        {std::lock_guard<std::mutex> lock(guard);DB db;
-        rows=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
-        closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});}
-        auto annual=mcst::BuildPerformanceHistory(rows,closed,scope,from,to,true);
-        auto monthly=mcst::BuildPerformanceHistory(rows,closed,scope,monthFrom,monthTo,false);
+        HistoryInputs inputs;
+        {std::lock_guard<std::mutex> lock(guard);DB db;inputs=ReadHistoryInputs(db,scope,from,to);}
+        auto annual=mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,from,to,true);
+        auto monthly=mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,monthFrom,monthTo,false);
         historyAnnual=std::move(annual);historyMonthly=std::move(monthly);historyLoadedKey=key;
         historyNote=L"Reported events: "+std::to_wstring(historyAnnual.closedCount)+L" / "+std::to_wstring(historyMonthly.closedCount)+
             L" | Snapshots: "+std::to_wstring(historyAnnual.sampleCount)+L" / "+std::to_wstring(historyMonthly.sampleCount)+
@@ -154,38 +152,6 @@ HistoryScale HistoryRange(HWND h,const mcst::HistoryPeriod& period) {
     }
     return mcst::HistoryNiceAxis(range.lo,range.hi);
 }
-int HistoryX(const mcst::HistoryPeriod& p,std::int64_t minute,int width) {
-    return static_cast<int>((minute-p.firstMinute)*width/(std::max)(std::int64_t{1},p.endMinute-p.firstMinute));
-}
-int HistoryY(const HistoryScale& range,std::int64_t value,int height) {
-    return static_cast<int>((range.hi-static_cast<long double>(value))*height/(range.hi-range.lo));
-}
-// At yearly scale many observations occupy one pixel. Keep the first, last and
-// both extrema in chronological order per pixel, and never connect outages.
-struct HistoryTracePoint {int x=0,y=0;bool connect=false;};
-std::vector<HistoryTracePoint> HistoryTrace(const mcst::HistoryPeriod& p,int curve,const HistoryScale& range,int width,int height) {
-    std::vector<HistoryTracePoint> trace;
-    std::array<std::size_t,4> group{};bool active=false,join=false;int x=0,minY=0,maxY=0;std::int64_t lastMinute=0;
-    const auto y=[&](std::size_t i){return HistoryY(range,*p.points[i].value[curve],height);};
-    const auto flush=[&](){if(!active)return;auto sorted=group;std::sort(sorted.begin(),sorted.end());auto last=std::unique(sorted.begin(),sorted.end());bool connect=join;for(auto it=sorted.begin();it!=last;++it){trace.push_back({x,y(*it),connect});connect=true;}active=false;};
-    for(std::size_t i=0;i<p.points.size();++i){const auto& point=p.points[i];if(curve!=0&&!point.sample)continue; if(!point.value[curve]){flush();join=false;continue;}
-        const int nextX=HistoryX(p,point.minute,width),nextY=y(i);const bool continuous=active&&(curve==0||point.minute-lastMinute<=5);
-        if(!active||!continuous||nextX!=x){flush();group={i,i,i,i};x=nextX;minY=maxY=nextY;active=true;join=continuous;}
-        else{group[3]=i;if(nextY<minY){minY=nextY;group[1]=i;}if(nextY>maxY){maxY=nextY;group[2]=i;}}
-        lastMinute=point.minute;
-    }
-    flush();
-    if(curve==0 && trace.size()>1) {
-        std::vector<HistoryTracePoint> steps;steps.reserve(trace.size()*2);
-        for(const auto& item:trace) {
-            if(item.connect&&!steps.empty()&&item.x!=steps.back().x&&item.y!=steps.back().y)
-                steps.push_back({item.x,steps.back().y,true});
-            steps.push_back(item);
-        }
-        return steps;
-    }
-    return trace;
-}
 void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst::HistoryBox& chart,const std::wstring& title,bool annual) {
     HistoryFill(dc,chart,RGB(250,251,253));HistoryFill(dc,{chart.x,chart.y,chart.w,30},historySection);
     HistoryText(dc,title,{chart.x+10,chart.y,chart.w-20,30},historyHeading,RGB(255,255,255));
@@ -235,9 +201,10 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     filterLabel(L"Broker",l.broker);filterLabel(L"Account / Currency",l.account);filterLabel(L"Year",l.year);filterLabel(L"Month",l.month);
     for(int i=0;i<6;++i){const int curve=i%3;const auto& card=l.cards[i];const auto& period=i<3?historyAnnual:historyMonthly;
         HistoryFill(dc,card,curve==0?RGB(235,242,252):curve==1?RGB(235,248,237):RGB(255,244,229));
-        HistoryText(dc,std::wstring(historyCardNames[curve])+(i<3?L" (Year)":L" (Month)"),{card.x+6,card.y+6,card.w-12,23},historyBody,historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        HistoryText(dc,std::wstring(historyCardNames[curve])+(i<3?L" (Year)":L" (Month)"),{card.x+6,card.y+6,card.w-12,23},historyBody,RGB(77,91,109),DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
         const auto value=HistorySummaryText(period,curve,historySelected.currency);
-        HistoryText(dc,value,{card.x+6,card.y+30,card.w-12,35},value.size()>17?historyBody:historyNumber,historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        const mcst::HistoryBox amountBox{card.x+6,card.y+30,card.w-12,35};
+        HistoryText(dc,value,amountBox,ReportCardValueFont(dc,value,HistoryRect(amountBox),historyNumber,historyHeading),historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
         // Use the exact same card rectangle for the caption, not fixed x offsets.
         HistoryText(dc,historyNames[curve],l.captions[i],historyBody,historyColors[curve],DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
@@ -304,8 +271,10 @@ void ScrollHistoryPanel(HWND h,int requested){historyScroll=requested;LayoutHist
 LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
     if(message==WM_CREATE){
         historyInitializing=true;historyDpi=MonthlyDpi(h);historyScroll=historyWheel=0;
-        const auto font=[](int points,int weight){return CreateFontW(-MulDiv(points,historyDpi,72),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");};
-        historyBody=font(10,FW_NORMAL);historyHeading=font(11,FW_SEMIBOLD);historyNumber=font(17,FW_SEMIBOLD);historyHeaderBrush=CreateSolidBrush(historyHeader);
+        historyBody=CreateReportFont(historyDpi,ReportFontRole::Body);
+        historyHeading=CreateReportFont(historyDpi,ReportFontRole::Heading);
+        historyNumber=CreateReportFont(historyDpi,ReportFontRole::Number);
+        historyHeaderBrush=CreateSolidBrush(historyHeader);
         const auto add=[&](const wchar_t* cls,const std::wstring& title,DWORD style,int id){auto child=CreateWindowExW(0,cls,title.c_str(),WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS|WS_TABSTOP|style,0,0,1,1,h,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(historyBody),FALSE);};
         auto prefs=LoadPerformanceHistoryPreferences();const auto today=now();
         add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyBrokerId);add(L"COMBOBOX",L"",CBS_DROPDOWNLIST,historyScopeId);

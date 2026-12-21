@@ -1,4 +1,16 @@
-﻿## 1.22.61 (Windows verification pending)
+﻿# MCST 1.22.62 Research Source Candidate
+
+Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.62 (Windows verification pending)
+
+- Use Closed Positions' font roles in all three report tabs: Segoe UI 10 pt normal, 11 pt semibold headings and 17 pt semibold amount cards. Use the same measured compact fallback; multi-currency rows remain compact.
+- Open Positions P/L history now shares the same scoped SQL input, closed-event/sample merge, curve traces, currency isolation, axis rounding and colours as Performance History. Print/PDF uses the same calculated history.
+- Month-to-date uses the same calendar-month interval as Performance History. Today/custom views preserve the MTD basis and display only the selected date window; custom ranges break at calendar-month boundaries.
+- Read all observations before display pixel reduction; refresh historical series at minute cadence on automatic updates (manual refresh and scope/range changes reload immediately).
+- No database schema, trading logic or Tracker Bridge V198 changes. No fabricated open/stop samples. Native Windows compilation and the customer database remain to be verified.
+
+## 1.22.61 (Windows verification pending)
 
 - Fix history summaries after a closed-only event; preserve last sample timestamp and missing values.
 - Restore reported subtotal before first event, skip non-sample events in open traces, draw green above peak, use rounded axes and stronger zero line.

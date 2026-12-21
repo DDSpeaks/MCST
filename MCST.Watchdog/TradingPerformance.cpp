@@ -88,6 +88,121 @@ void ShowClippedPerformanceCell(HWND panel, const NMITEMACTIVATE& click, const s
     MapWindowPoints(list, panel, &point, 1);
     ShowPerformanceCellDetail(panel, title[0] ? title : L"Cell details", value, point);
 }
+// Shared report typography: Closed Positions is the reference for all three tabs.
+enum class ReportFontRole { Body, Heading, Number, Diagnostic };
+HFONT CreateReportFont(int dpi, ReportFontRole role) {
+    const int points=role==ReportFontRole::Number?17:role==ReportFontRole::Heading?11:10;
+    const int weight=(role==ReportFontRole::Number||role==ReportFontRole::Heading)?FW_SEMIBOLD:FW_NORMAL;
+    return CreateFontW(-MulDiv(points,dpi,72),0,0,0,weight,FALSE,FALSE,FALSE,
+        DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,
+        role==ReportFontRole::Diagnostic?L"Consolas":L"Segoe UI");
+}
+// Keep the same semibold amount font wherever it fits. The same compact
+// semibold fallback is used by all three panels at narrow widths / high DPI.
+HFONT ReportCardValueFont(HDC dc,const std::wstring& value,const RECT& bounds,HFONT normal,HFONT compact) {
+    const auto previous=SelectObject(dc,normal);SIZE extent{};
+    const bool fits=!GetTextExtentPoint32W(dc,value.c_str(),static_cast<int>(value.size()),&extent)||extent.cx<=bounds.right-bounds.left;
+    SelectObject(dc,previous);
+    return fits?normal:compact;
+}
+// Inclusive date selectors are converted to the policy's exclusive end date.
+std::wstring HistoryNextDay(const std::wstring& day) {
+    std::int64_t minute=0;
+    if(day.size()!=10||!mcst::PerformanceMinute(day+L" 00:00",minute))return {};
+    int y=std::stoi(day.substr(0,4)),m=std::stoi(day.substr(5,2)),d=std::stoi(day.substr(8,2));
+    const int days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    if(++d>days[m-1]+(m==2&&y%4==0&&(y%100!=0||y%400==0)?1:0)){d=1;if(++m>12){m=1;++y;}}
+    return y<=9999?date(y,m,d):L"";
+}
+struct HistoryInputs {mcst::PerformanceRows samples,closed;};
+HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {
+    HistoryInputs inputs;
+    inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
+    inputs.closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});
+    return inputs;
+}
+std::wstring HistoryNextMonth(const std::wstring& day) {
+    if(!mcst::ChartIsoDate(day))return {};
+    int year=std::stoi(day.substr(0,4)),month=std::stoi(day.substr(5,2));
+    if(++month>12){month=1;++year;}
+    return year<=9999?date(year,month,1):L"";
+}
+// Preserve Open Positions' MTD basis for Today and Custom range: build the
+// same full calendar-month series as Performance History, then clip to the
+// selected window. This avoids treating a stored MTD subtotal as a daily one.
+// A multi-month custom range deliberately resets at each month boundary.
+mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& end) {
+    mcst::HistoryPeriod result;result.from=from;result.to=end;
+    if(scope.profile.empty()||scope.account.empty()||scope.currency.empty()||
+       !mcst::ChartIsoDate(from)||!mcst::ChartIsoDate(end)||from>=end||
+       !mcst::PerformanceMinute(from+L" 00:00",result.firstMinute)||
+       !mcst::PerformanceMinute(end+L" 00:00",result.endMinute))return result;
+    const auto first=from.substr(0,7)+L"-01";
+    const auto last=end.substr(8,2)==L"01"?end:HistoryNextMonth(end);
+    if(last.empty())return result;
+    const auto inputs=ReadHistoryInputs(db,scope,first,last);
+    if(first==from&&end==last&&HistoryNextMonth(first)==last)
+        return mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,first,last,false);
+    // Group actual observations by month, rather than repeatedly scanning all
+    // input rows or inventing samples for empty months of a large date range.
+    std::map<std::wstring,HistoryInputs> months;
+    for(const auto& row:inputs.samples)if(row.size()>=4&&row[0].size()>=10)
+        months[row[0].substr(0,7)+L"-01"].samples.push_back(row);
+    for(const auto& row:inputs.closed)if(row.size()>=9&&row[2].size()==10)
+        months[row[2].substr(0,7)+L"-01"].closed.push_back(row);
+    for(const auto& entry:months) {
+        const auto next=HistoryNextMonth(entry.first);if(next.empty()||entry.first<first||entry.first>=last)continue;
+        auto month=mcst::BuildPerformanceHistory(entry.second.samples,entry.second.closed,scope,entry.first,next,false);
+        result.excluded+=month.excluded;result.closedCount+=month.closedCount;result.dateOnly+=month.dateOnly;
+        result.snapshotFallback+=month.snapshotFallback;result.overflow=result.overflow||month.overflow;
+        for(auto& point:month.points)if(point.minute>=result.firstMinute&&point.minute<result.endMinute) {
+            if(point.sample){++result.sampleCount;result.lastSample=point.stamp;}
+            result.points.push_back(std::move(point));
+        }
+    }
+    return result;
+}
+mcst::HistoryAxis ReportHistoryAxis(const mcst::HistoryPeriod& period,int curves) {
+    long double lo=0,hi=0;
+    for(const auto& point:period.points)for(int j=0;j<curves;++j)if(point.value[j]){
+        const auto v=static_cast<long double>(*point.value[j]);lo=(std::min)(lo,v);hi=(std::max)(hi,v);
+    }
+    return mcst::HistoryNiceAxis(lo,hi);
+}
+const COLORREF reportHistoryColors[]={RGB(20,54,125),RGB(36,117,68),RGB(220,125,30),RGB(125,75,170),RGB(185,45,55)};
+const wchar_t* reportHistoryHex[]={L"#14367d",L"#247544",L"#dc7d1e",L"#7d4baa",L"#b92d37"};
+int HistoryX(const mcst::HistoryPeriod& p,std::int64_t minute,int width) {
+    return static_cast<int>((minute-p.firstMinute)*width/(std::max)(std::int64_t{1},p.endMinute-p.firstMinute));
+}
+int HistoryY(const mcst::HistoryAxis& range,std::int64_t value,int height) {
+    return static_cast<int>((range.hi-static_cast<long double>(value))*height/(range.hi-range.lo));
+}
+// At yearly scale many observations occupy one pixel. Keep the first, last and
+// both extrema in chronological order per pixel, and never connect outages.
+struct HistoryTracePoint {int x=0,y=0;bool connect=false;};
+std::vector<HistoryTracePoint> HistoryTrace(const mcst::HistoryPeriod& p,int curve,const mcst::HistoryAxis& range,int width,int height,bool resetMonthly=false) {
+    std::vector<HistoryTracePoint> trace;
+    std::array<std::size_t,4> group{};bool active=false,join=false;int x=0,minY=0,maxY=0;std::int64_t lastMinute=0;std::wstring lastMonth;
+    const auto y=[&](std::size_t i){return HistoryY(range,*p.points[i].value[curve],height);};
+    const auto flush=[&](){if(!active)return;auto sorted=group;std::sort(sorted.begin(),sorted.end());auto last=std::unique(sorted.begin(),sorted.end());bool connect=join;for(auto it=sorted.begin();it!=last;++it){trace.push_back({x,y(*it),connect});connect=true;}active=false;};
+    for(std::size_t i=0;i<p.points.size();++i){const auto& point=p.points[i];if(curve!=0&&!point.sample)continue; if(!point.value[curve]){flush();join=false;continue;}
+        const int nextX=HistoryX(p,point.minute,width),nextY=y(i);const bool continuous=active&&(!resetMonthly||lastMonth==point.stamp.substr(0,7))&&(curve==0||point.minute-lastMinute<=5);
+        if(!active||!continuous||nextX!=x){flush();group={i,i,i,i};x=nextX;minY=maxY=nextY;active=true;join=continuous;}
+        else{group[3]=i;if(nextY<minY){minY=nextY;group[1]=i;}if(nextY>maxY){maxY=nextY;group[2]=i;}}
+        lastMinute=point.minute;if(resetMonthly)lastMonth=point.stamp.substr(0,7);
+    }
+    flush();
+    if(curve==0 && trace.size()>1) {
+        std::vector<HistoryTracePoint> steps;steps.reserve(trace.size()*2);
+        for(const auto& item:trace) {
+            if(item.connect&&!steps.empty()&&item.x!=steps.back().x&&item.y!=steps.back().y)
+                steps.push_back({item.x,steps.back().y,true});
+            steps.push_back(item);
+        }
+        return steps;
+    }
+    return trace;
+}
 #include "MonthlyChart.inl"
 #include "MonthlyPanel.inl"
 #include "OpenPerformance.inl"
@@ -406,7 +521,7 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
     }
 }
 void RefreshVisiblePositions(){
-    if(openWindow && IsWindowVisible(openWindow) && !termsWindow) RefreshOpenView(openWindow,true);
+    if(openWindow && IsWindowVisible(openWindow) && !termsWindow) RefreshOpenView(openWindow,true,false);
 }
 void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
 {

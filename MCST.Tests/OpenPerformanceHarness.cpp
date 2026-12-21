@@ -29,11 +29,56 @@ int main()
 
     check(openView.current.Complete() && openView.stop.Complete(), "New panel did not use captured state");
     check(GetDlgItem(&panel, kOpenTable)->virtualCount == 1, "Position detail rows missing");
-    check(openDayGroups.at(L"USD").cents == 5000 && openMonthGroups.at(L"USD").cents == 5000 && openSamples.size() == 1, "Panel totals/history missing");
+    check(openDayGroups.at(L"USD").cents == 5000 && openMonthGroups.at(L"USD").cents == 5000 && openHistory.sampleCount == 1, "Panel totals/history missing");
     mockDrawTexts.clear(); PaintOpenPanel(&panel, reinterpret_cast<HDC>(1));
     const auto has = [&](const std::wstring& value) { return std::find(mockDrawTexts.begin(), mockDrawTexts.end(), value) != mockDrawTexts.end(); };
     check(has(L"Open Positions") && has(L"+200.00 USD") && has(L"+100.00 USD"), "Header/combined/stop amounts not painted");
     check(openTableRows[0][1] == L"Long" && openTableRows[0][5] == L"+100.00", "Position side or stop table incorrect");
+    // Regression: legacy snapshots omit realized P/L; both panels must merge
+    // reported history and yield the same first three curves at each minute.
+    const auto originalSamples=performanceSampleRows;
+    for(auto& row:performanceSampleRows)row.second[6].clear();
+    RefreshOpenView(&panel,false);
+    check(openHistory.sampleCount==1&&openHistory.points.back().value[0]==5000&&openHistory.points.back().value[1]==20000&&openHistory.points.back().value[2]==15000,"Open chart still depended on stored realized_pl");
+    const auto sameOpenHistory=openHistory;
+    mockDrawTexts.clear();mockFilledRects.clear();PaintOpenPanel(&panel,reinterpret_cast<HDC>(1));
+    const auto marker=[&](COLORREF color){for(const auto& item:mockFilledRects)if(item.second==CreateSolidBrush(color)&&item.first.right-item.first.left==5&&item.first.bottom-item.first.top==5)return true;return false;};
+    check(marker(reportHistoryColors[0])&&marker(reportHistoryColors[1])&&marker(reportHistoryColors[2]),"Open native chart omitted a single valid observation");
+    const auto html=BuildOpenPrintDocument();
+    check(html.find(L"<circle")!=std::wstring::npos&&html.find(L"#247544")!=std::wstring::npos&&html.find(L"#dc7d1e")!=std::wstring::npos,"Open print failed to reuse calculated chart");
+    PerformanceHistoryPreferences histPref;histPref.profile=L"Broker";histPref.account=L"A1";histPref.currency=L"USD";histPref.year=2026;histPref.month=11;
+    check(SavePerformanceHistoryPreferences(histPref),"History comparison preferences not saved");
+    MockWindow historyTest;historyTest.width=1440;historyTest.height=750;historyTest.visible=true;historyPanel=&historyTest;
+    HistoryPanelProc(&historyTest,WM_CREATE,0,0);
+    check(historyMonthly.from==sameOpenHistory.from&&historyMonthly.to==sameOpenHistory.to&&historyMonthly.points.size()==sameOpenHistory.points.size(),"Open and History monthly observations differ");
+    for(std::size_t i=0;i<sameOpenHistory.points.size();++i)for(int j=0;j<3;++j)check(sameOpenHistory.points[i].minute==historyMonthly.points[i].minute&&sameOpenHistory.points[i].value[j]==historyMonthly.points[i].value[j],"Open and History P/L differ");
+    HistoryPanelProc(&historyTest,WM_DESTROY,0,0);
+    performanceSampleRows.clear();RefreshOpenView(&panel,false);
+    check(openHistory.closedCount==1&&openHistory.sampleCount==0&&openHistory.points.back().value[0]==5000&&!openHistory.points.back().value[1],"Closed-only broker cannot show Open realized history");
+    performanceSampleRows=originalSamples;RefreshOpenView(&panel,false);
+    // Daily view keeps month-to-date baseline and clips the visible range;
+    // test December/year boundaries, missing observations and gap handling.
+    check(HistoryNextDay(L"2024-02-29")==L"2024-03-01"&&HistoryNextDay(L"2026-12-31")==L"2027-01-01"&&HistoryNextDay(L"2026-02-29").empty(),"History date bounds");
+    {DB db;const auto daily=ReadOpenHistory(db,openSelection,L"2026-11-30",L"2026-12-01");
+    check(daily.points.size()==1&&daily.points.back().value[1]==20000&&daily.from==L"2026-11-30","Daily range does not preserve monthly calculation");}
+    // Today is a view into the monthly series, not a new realized baseline.
+    const auto savedClosed=historyRows;const auto savedSamples=performanceSampleRows;
+    historyRows={{L"Broker",L"A1",L"2026-11-29",L"29/11/2026 10:00:00",L"ABC",L"Flat",L"0",L"0",L"USD 50.00",L"1"},
+                 {L"Broker",L"A1",L"2026-12-01",L"01/12/2026 00:01:00",L"ABC",L"Flat",L"0",L"0",L"USD 20.00",L"1"}};
+    performanceSampleRows.clear();
+    const std::vector<std::wstring> novSample{L"Broker",L"A1",L"USD",L"2026-11-30 23:59",L"150.00",L"100.00",L"",L"source"};
+    const std::vector<std::wstring> decSample{L"Broker",L"A1",L"USD",L"2026-12-01 00:01",L"30.00",L"",L"",L"source"};
+    for(const auto& row:{novSample,decSample})performanceSampleRows[{row[0],row[1],row[2],row[3]}]=row;
+    {DB db;const auto daily=ReadOpenHistory(db,openSelection,L"2026-11-30",L"2026-12-01");
+    check(daily.points.size()==1&&daily.points.back().value[0]==5000&&daily.points.back().value[1]==20000,"Earlier MTD realized P/L lost in daily viewport");
+    const auto custom=ReadOpenHistory(db,openSelection,L"2026-11-30",L"2026-12-02");
+    check(custom.points.size()==2&&custom.points[0].value[1]==20000&&custom.points[1].value[0]==2000&&custom.points[1].value[1]==5000&&!custom.points[1].value[2],"Cross-month range wrongly accumulated prior-month amounts or invented stop data");
+    const auto range=ReportHistoryAxis(custom,3);
+    for(int curve:{0,1}){const auto trace=HistoryTrace(custom,curve,range,600,180,true);check(trace.size()==2&&!trace[0].connect&&!trace[1].connect,"A month reset was joined as a gain/loss");}
+    const auto unresolvedHistory=ReadOpenHistory(db,OpenSeries{L"Broker",L"A1",L""},L"2026-11-30",L"2026-12-02");
+    check(unresolvedHistory.points.empty(),"Unknown currency created history");}
+    historyRows=savedClosed;performanceSampleRows=savedSamples;RefreshOpenView(&panel,false);
+    std::cout << "Open/History shared monthly curves, native markers, print, closed-only broker, daily range and month resets passed.\n";
     const auto originalHistory=historyRows;
     historyRows[0][8]=L"EUR -253,05";
     RefreshVisiblePositions();

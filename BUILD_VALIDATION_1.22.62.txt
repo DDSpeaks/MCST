@@ -1,0 +1,9 @@
+MCST-Watchdog 1.22.62 validation
+Base package: 1.22.61. No files removed. Tracker Bridge and Host file bytes unchanged.
+PASS: OpenPerformanceHarness (actual report code with test-only Win32/SQLite substitutes), g++ C++17 -Wall -Wextra -Werror -pedantic. Blank legacy realized_pl, identical first three curves in both monthly views, native draw markers, print colours, historical closed-only scope, daily MTD baseline, exclusive date boundaries, cross-month reset, unknown currency, existing stop/log and currency regressions.
+PASS: PerformanceHistoryHarness and TradingPerformanceHarness (test-only Win32/SQLite substitutes).
+PASS: PerformanceHistoryPolicyTests, PerformancePrintPolicyTests, OpenPerformancePolicyTests, CurrencyGroupsTests, StrategyStopLogTests, LiveStopFallbackTests, MonthlyChartPolicyTests and EntryValuePolicyTests (portable C++).
+PASS: TradingPerformanceSqlTests.py (production SQL against real SQLite; unchanged schema, minute upsert, full observation query, exact scopes, exclusive dates and reopen).
+PASS: PerformancePreviewTests.js (offline mock DOM; not a native pixel test).
+PASS: Tools/Validate-Source.py (363 checks plus native Instrument Scan dispatch/directory checks).
+Native Windows/MSVC compilation, actual visual/DPI acceptance, the customer's real database and the complete regression suite have not been tested. No database schema or Tracker Bridge changes.

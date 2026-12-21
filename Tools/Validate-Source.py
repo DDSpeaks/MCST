@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,61,0' in rc and 'PRODUCTVERSION 1,22,61,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,62,0' in rc and 'PRODUCTVERSION 1,22,62,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,198,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.61.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.62.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.61'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.61-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.62'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.62-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -310,7 +310,7 @@ print(f'All-row layout and persistence checks: {checks}')
 
 require('SetBkMode(dc, OPAQUE)' in monthly and 'SetBkColor(dc, GetSysColor(COLOR_WINDOW))' in monthly and 'GetSysColorBrush(COLOR_WINDOW)' in monthly, 'Read-only report background must be opaque and consistent')
 require('kMonthlyReturn' in monthly and 'SetMonthlyReportView(h, false)' in monthly and 'Return to trade table' in panel, 'Explicit return-to-table action is missing')
-require('monthlyReportFont' in panel and 'Consolas' in panel, 'Report-specific readable font is missing')
+require('monthlyReportFont' in panel and 'ReportFontRole::Diagnostic' in panel and 'Consolas' in monthly, 'Report-specific readable font is missing')
 print(f'Diagnostic rendering/return source checks: {checks}')
 
 placement = read('MCST.Watchdog/ReportTabWindowPlacement.h')
@@ -338,6 +338,11 @@ require('current.Complete()' in open_panel and 'performance_samples' in open_pan
 require('position.quantity' in open_policy and 'pointValue' in open_policy and 'ocoGroups' in open_policy, "Open performance integration invariant")
 require('Price/P&L currency mismatch' in open_policy and 'Duplicate position key' in open_policy, "Open performance integration invariant")
 require('CreateHatchBrush' in open_panel and 'RGB(225, 229, 235)' in open_panel, "Open performance integration invariant")
+history_panel=read('MCST.Watchdog/HistoryPanel.inl')
+printing=read('MCST.Watchdog/PerformancePrinting.inl')
+require(all('CreateReportFont' in p and 'ReportCardValueFont' in p for p in (panel,open_panel,history_panel)), 'Report typography must be shared')
+require('ReadOpenHistory(db,openSelection,from,end)' in open_panel and 'ReadHistoryInputs(db,scope,from,to)' in history_panel and 'BuildPerformanceHistory' in monthly, 'Both history views must use the shared scoped input and calculation')
+require('HistoryTrace(period,series' in open_panel and 'HistoryTrace(period,series' in printing and 'HistoryTrace(period,j' in history_panel and 'openSamples' not in open_panel+printing, 'Open screen/print and History must share trace and calculated history')
 print("Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).")
 print(f"Final performance source/package checks: {checks}")
 

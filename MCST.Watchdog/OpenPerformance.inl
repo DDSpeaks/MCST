@@ -147,11 +147,13 @@ std::vector<OpenSeries> openChoices;
 OpenSeries openSelection;
 mcst::OpenPerformanceData openView;
 mcst::MoneyGroups openDayGroups, openMonthGroups;
-mcst::PerformanceRows openSamples;
+mcst::HistoryPeriod openHistory;
+std::wstring openHistoryKey;
+ULONGLONG openHistoryLoadTick=0;
 std::wstring openStatus = L"Waiting for first Tracker snapshot", openStamp;
 std::vector<std::array<std::wstring, 8>> openTableRows;
 bool openSaveFailed = false, openHistoryDirty = false;
-std::int64_t openHistoryBucketMinutes = 1;
+
 int OpenScale(HWND windowHandle, int value) { return MonthlyScale(windowHandle, value); }
 std::wstring OpenAmount(const mcst::PerformanceAmount& amount, const std::wstring& currency)
 {
@@ -181,7 +183,7 @@ void SaveOpenView()
     }
     openSaveFailed = !SaveOpenPerformancePreferences(openPreferences);
 }
-void RefreshOpenView(HWND h, bool rebuildChoices)
+void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
 {
     std::lock_guard<std::mutex> lock(guard);
     if (rebuildChoices) {
@@ -237,7 +239,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
     }
     openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
         + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
-    openDayGroups.clear(); openMonthGroups.clear(); openSamples.clear();
+    openDayGroups.clear(); openMonthGroups.clear();
     try {
         DB db;
         const auto today = now().substr(0, 10), month = today.substr(0, 7) + L"-01";
@@ -246,18 +248,24 @@ void RefreshOpenView(HWND h, bool rebuildChoices)
         openMonthGroups=mcst::RealizedGroups(history,openSelection,month,today);
         openDayGroups=mcst::RealizedGroups(history,openSelection,today,today,
             openMonthGroups.size()==1 ? openMonthGroups.begin()->first : L"");
-        auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
-        auto to = openPreferences.period == 2 ? openPreferences.to : today;
-        if (mcst::ChartIsoDate(from) && mcst::ChartIsoDate(to) && from <= to) {
-            std::int64_t firstMinute = 0, lastMinute = 0;
-            mcst::PerformanceMinute(from + L" 00:00", firstMinute);
-            mcst::PerformanceMinute(to + L" 23:59", lastMinute);
-            openHistoryBucketMinutes = (std::max)(std::int64_t{1}, (lastMinute - firstMinute + 1500) / 1500);
-            // Select the last real sample per time bucket, retaining the whole requested range.
-            openSamples = db.query("SELECT s.stamp,s.open_pl,s.stop_pl,s.realized_pl FROM performance_samples s JOIN (SELECT MAX(stamp) AS latest FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? GROUP BY CAST(strftime('%s',stamp||':00') AS INTEGER)/?) b ON s.stamp=b.latest WHERE s.profile=? AND s.account=? AND s.currency=? ORDER BY s.stamp LIMIT 1600", 4,
-                {openSelection.profile, openSelection.account, openSelection.currency, from, to + L"~", std::to_wstring(openHistoryBucketMinutes * 60), openSelection.profile, openSelection.account, openSelection.currency});
-        } else openStatus += L" | Enter a valid custom date range (YYYY-MM-DD).";
-    } catch (const std::exception&) { openStatus += L" | Stored history unavailable."; }
+        const auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
+        const auto to = openPreferences.period == 2 ? openPreferences.to : today;
+        // A current-month view has exactly the same interval and observations
+        // as the corresponding monthly Performance History chart.
+        const auto end=openPreferences.period==1?HistoryNextMonth(month):HistoryNextDay(to);
+        if(mcst::ChartIsoDate(from)&&mcst::ChartIsoDate(to)&&from<=to&&!end.empty()) {
+            const auto key=raw({openSelection.profile,openSelection.account,openSelection.currency,from,end,openCaptured.substr(0,16)});
+            const auto tick=GetTickCount64();
+            // Avoid re-reading an entire month's minute samples every five seconds.
+            if(forceHistory||key!=openHistoryKey||tick-openHistoryLoadTick>=60000) {
+                openHistory=ReadOpenHistory(db,openSelection,from,end);
+                openHistoryKey=key;openHistoryLoadTick=tick;
+            }
+            if(openHistory.excluded)openStatus+=L" | Partial history: "+std::to_wstring(openHistory.excluded)+L" excluded events.";
+        } else {
+            openHistory={};openHistoryKey.clear();openStatus+=L" | Enter a valid custom date range (YYYY-MM-DD).";
+        }
+    } catch (const std::exception&) { openHistory={};openHistoryKey.clear();openStatus += L" | Stored history unavailable."; }
     openTableRows.clear();
     for (const auto& position : openView.positions) {
         openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
@@ -342,23 +350,23 @@ void PaintOpenPanel(HWND h, HDC dc)
     for (int i = 0; i < 4; ++i) {
         const int x = 16 + i * (cardWidth + 12);
         OpenFill(dc, box(x, 140, cardWidth, 82), RGB(248, 250, 252));
-        label(labels[i], x + 10, 146, cardWidth - 20, 24, openBody, navy);
+        label(labels[i], x + 14, 150, cardWidth - 26, 22, openBody, RGB(77, 91, 109));
         const auto& groups=amounts[i];
-        if(groups.empty())label(L"Unavailable",x+10,177,cardWidth-20,32,openNumber,muted);
+        if(groups.empty())label(L"Unavailable",x+14,174,cardWidth-26,32,ReportCardValueFont(dc,L"Unavailable",box(x+14,174,cardWidth-26,32),openNumber,openHeading),muted);
         int line=0;
         for(const auto& g:groups){
             if(line==2){label(L"More in Print / PDF",x+10,204,cardWidth-20,17,openBody,muted);break;}
             const auto v=g.first.empty() && !g.second.Available()?std::wstring(L"Unavailable"):GroupAmount(g);
             const bool useCompactFont=groups.size()>1;
-            label(v,x+10,useCompactFont?169+line*(groups.size()>2?17:23):177,cardWidth-20,
-                useCompactFont?(groups.size()>2?17:23):32,useCompactFont||v.size()>13?openBody:openNumber,
+            label(v,x+14,useCompactFont?169+line*(groups.size()>2?17:23):174,cardWidth-26,
+                useCompactFont?(groups.size()>2?17:23):32,useCompactFont?openBody:ReportCardValueFont(dc,v,box(x+14,174,cardWidth-26,32),openNumber,openHeading),
                 g.second.Available()?OpenSign(g.second.cents):muted);
             ++line;
         }
     }
     label(L"Realized by reported currency. Open P/L uses selected currency. No FX conversion. * = partial history.",16,228,width-32,26,openBody,muted);
     OpenGroove(dc, box(0, 260, width, 8));
-    label(L"ALL OPEN POSITIONS", 16, 278, width - 32, 28, openHeading, navy);
+    label(L"All open positions", 16, 278, width - 32, 28, openHeading, navy);
     const auto& current = openView.current; const auto& stop = openView.stop;
     long double maximum = 100;
     if (current.Available()) maximum = (std::max)(maximum, std::fabs(static_cast<long double>(current.cents)));
@@ -385,7 +393,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     } else coverage += L" | Missing/ambiguous protection excluded; totals may be partial";
     if (std::any_of(openView.positions.begin(), openView.positions.end(), [](const auto& p) { return p.logStop; })) coverage += L" | LOG ESTIMATE: not broker-confirmed";
     label(coverage, 16, 390, width - 32, 26, openBody, muted);
-    label(L"BY POSITION", 16, 424, width - 276, 28, openHeading, navy);
+    label(L"By position", 16, 424, width - 276, 28, openHeading, navy);
     const std::size_t begin = openPage * 6, end = (std::min)(begin + 6, openView.positions.size());
     long double lo = 0, hi = 0;
     for (const auto& p : openView.positions) {
@@ -426,60 +434,40 @@ void PaintOpenPanel(HWND h, HDC dc)
     if (openView.positions.empty()) label(L"No positions available in the selected scope", 120, 554, width - 150, 26, openBody, muted);
     label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified   |   Select a row, then Instrument details to verify point value/currency.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
-    label(L"P/L HISTORY", 16, 940, width - 32, 26, openHeading, navy);
+    label(L"P/L history", 16, 940, width - 32, 26, openHeading, navy);
     label(L"From / To for custom range (YYYY-MM-DD); press Refresh after editing", 466, 966, width - 482, 26, openBody, muted);
     const int plotLeft = 110, plotRight = width - 22, plotTop = 1040, plotBottom = 1220;
-    struct Point { std::wstring stamp; std::int64_t minute = 0, realized = 0, combined = 0, stop = 0; bool r = false, c = false, st = false; };
-    std::vector<Point> points;
-    long double minimum = 0, maxValue = 100;
-    for (const auto& sample : openSamples) {
-        if (sample.size() < 4) continue;
-        Point point; point.stamp = sample[0]; std::wstring currency;
-        if (!mcst::PerformanceMinute(point.stamp, point.minute)) continue;
-        point.r = !sample[3].empty() && mcst::ParseReportedMoney(sample[3] + L" " + openSelection.currency, currency, point.realized);
-        std::int64_t open = 0;
-        point.c = point.r && !sample[1].empty() && mcst::ParseReportedMoney(sample[1] + L" " + openSelection.currency, currency, open);
-        if (point.c) { point.combined = point.realized; point.c = mcst::AddReportedMoney(point.combined, open); }
-        point.stop = point.realized;
-        point.st = point.r && !sample[2].empty() && mcst::ParseReportedMoney(sample[2] + L" " + openSelection.currency, currency, open) && mcst::AddReportedMoney(point.stop, open);
-        for (int j = 0; j < 3; ++j) if (j == 2 ? point.st : j ? point.c : point.r) {
-            const auto value = static_cast<long double>(j == 2 ? point.stop : j ? point.combined : point.realized);
-            minimum = (std::min)(minimum, value); maxValue = (std::max)(maxValue, value);
+    const auto& period=openHistory;
+    const auto range=ReportHistoryAxis(period,3);
+    const auto historyY=[&](std::int64_t value){return plotTop+HistoryY(range,value,plotBottom-plotTop);};
+    for(long double v=range.hi;v>=range.lo-range.step/100;v-=range.step) {
+        if(v<static_cast<long double>(INT64_MIN)||v>=static_cast<long double>(INT64_MAX))continue;
+        const auto value=static_cast<std::int64_t>(std::round(v));const int y=historyY(value);
+        const bool zero=value==0;
+        OpenFill(dc,box(plotLeft,y,plotRight-plotLeft,zero?2:1),zero?RGB(130,145,160):RGB(220,226,234));
+        label(mcst::ReportedMoneyText(value),4,y-10,100,20,openBody,muted);
+    }
+    label(openSelection.currency,4,1012,100,20,openBody,muted);
+    const auto chartStatus=L"Samples in view: "+std::to_wstring(period.sampleCount)+L" | Reported events used: "+std::to_wstring(period.closedCount)+L" | Excluded: "+std::to_wstring(period.excluded);
+    label(chartStatus,plotLeft,1008,width-plotLeft-22,24,openBody,muted);
+    for(int series:{0,2,1}) {
+        const auto pen=CreatePen(PS_SOLID,(std::max)(1,px(series==1?3:2)),reportHistoryColors[series]);
+        const auto oldPen=SelectObject(dc,pen);
+        for(const auto& point:HistoryTrace(period,series,range,(std::max)(1,plotRight-plotLeft),plotBottom-plotTop,true)) {
+            const int x=plotLeft+point.x,y=plotTop+point.y;
+            if(point.connect)LineTo(dc,px(x),px(y)-openScroll);
+            else {MoveToEx(dc,px(x),px(y)-openScroll,nullptr);OpenFill(dc,box(x-2,y-2,5,5),reportHistoryColors[series]);}
         }
-        points.push_back(point);
+        SelectObject(dc,oldPen);DeleteObject(pen);
     }
-    const auto historyY = [&](std::int64_t value) { return plotTop + static_cast<int>((maxValue - value) * (plotBottom - plotTop) / (maxValue - minimum)); };
-    for (int i = 0; i <= 4; ++i) {
-        const auto value = maxValue - (maxValue - minimum) * i / 4;
-        const int y = historyY(static_cast<std::int64_t>(value));
-        OpenFill(dc, box(plotLeft, y, plotRight - plotLeft, 1), RGB(220, 226, 234));
-        label(mcst::ReportedMoneyText(static_cast<std::int64_t>(value)), 4, y - 10, 100, 20, openBody, muted);
-    }
-    for (int series = 0; series < 3; ++series) {
-        const auto pen = CreatePen(PS_SOLID, px(2), series == 2 ? RGB(220,125,30) : series ? RGB(36, 117, 68) : navy);
-        const auto oldPen = SelectObject(dc, pen); bool havePrevious = false;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const auto& p = points[i];
-            const bool valid = series == 2 ? p.st : series ? p.c : p.r;
-            const int x = plotLeft + static_cast<int>((p.minute - points.front().minute) * (plotRight - plotLeft) / (std::max)(std::int64_t{1}, points.back().minute - points.front().minute));
-            const int y = historyY(series == 2 ? p.stop : series ? p.combined : p.realized);
-            // Never join across missing values or monthly realized-baseline resets.
-            if (!valid) { havePrevious = false; continue; }
-            if (i && (p.stamp.substr(0, 7) != points[i - 1].stamp.substr(0, 7) || p.minute - points[i - 1].minute > (std::max)(std::int64_t{5}, openHistoryBucketMinutes * 2))) havePrevious = false;
-            if (havePrevious) LineTo(dc, px(x), px(y) - openScroll);
-            else MoveToEx(dc, px(x), px(y) - openScroll, nullptr);
-            OpenFill(dc, box(x - 1, y - 1, 3, 3), series == 2 ? RGB(220,125,30) : series ? RGB(36, 117, 68) : navy);
-            havePrevious = true;
-        }
-        SelectObject(dc, oldPen); DeleteObject(pen);
-    }
-    if (points.empty()) label(L"No stored snapshots yet. History starts when fresh data is collected.", 120, 1120, width - 150, 30, openBody, muted);
+    const bool usable=std::any_of(period.points.begin(),period.points.end(),[](const auto& point){return point.value[0]||point.value[1]||point.value[2];});
+    if(!usable)label(period.points.empty()?L"No stored observations for this period":L"No usable P/L observations for this period",120,1120,width-150,30,openBody,muted);
     else {
-        label(points.front().stamp, 110, 1224, 230, 22, openBody, muted);
-        label(points.back().stamp, width - 250, 1224, 230, 22, openBody, muted);
+        label(period.from,110,1224,230,22,openBody,muted);
+        OpenText(dc,period.to+L" (exclusive)",box(width-290,1224,270,22),openBody,muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
     }
-    label(L"Navy: reported realized MTD   |   Green: reported realized MTD + open P/L   |   Orange: realized MTD + estimated stop P/L", 16, 1252, width - 32, 24, openBody, muted);
-    label(L"Snapshot history, not account return. Stop fills assumed; costs excluded; MC FX values are estimates.", 16, 1280, width - 32, 24, openBody, muted);
+    label(L"Navy: realized MTD   |   Green: realized MTD + open P/L   |   Orange: realized MTD + estimated stop P/L",16,1252,width-32,24,openBody,muted);
+    label(L"Calendar-month basis; custom ranges reset at month boundaries. Missing data not invented; stop fills estimated.",16,1280,width-32,24,openBody,muted);
 }
 HWND logSettingsWindow = nullptr;
 LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM l)
@@ -664,12 +652,9 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_CREATE) {
         const int dpi = MonthlyDpi(h);
-        openBody = CreateFontW(-MulDiv(10, dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        openHeading = CreateFontW(-MulDiv(11, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        openNumber = CreateFontW(-MulDiv(18, dpi, 72), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        openBody=CreateReportFont(dpi,ReportFontRole::Body);
+        openHeading=CreateReportFont(dpi,ReportFontRole::Heading);
+        openNumber=CreateReportFont(dpi,ReportFontRole::Number);
         openPreferences = LoadOpenPerformancePreferences();
         openSelection = {openPreferences.profile, openPreferences.account, openPreferences.currency};
         const auto today = now().substr(0, 10);
@@ -701,7 +686,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             column.pszText = const_cast<wchar_t*>(columns[i]); column.cx = 100; column.fmt = i >= 2 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT;
             ListView_InsertColumn(table, i, &column);
         }
-        openScroll = openWheel = 0; openChoices.clear(); openHistoryDirty = false;
+        openScroll = openWheel = 0; openChoices.clear(); openHistoryDirty = false; openHistory={};openHistoryKey.clear();
         SetTimer(h, kOpenTimer, 5000, nullptr);
         RefreshOpenView(h, true); LayoutOpenPanel(h); return 0;
     }
@@ -745,7 +730,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         }
     }
     if (message == WM_TIMER && w == kOpenTimer) {
-        if (IsWindowVisible(h) && !termsWindow) RefreshOpenView(h, true);
+        if (IsWindowVisible(h) && !termsWindow) RefreshOpenView(h, true, false);
         return 0;
     }
     if (message == WM_NOTIFY && l) {

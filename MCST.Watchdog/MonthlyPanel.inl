@@ -197,7 +197,7 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
         SelectObject(dc, monthlyBodyFont); SetTextColor(dc, RGB(77, 91, 109));
         MonthlyChartText(dc, labels[i], label, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
         RECT number = label; number.top += px(24); number.bottom = monthlyCards[i].bottom - px(8);
-        SelectObject(dc, monthlyNumberFont);
+        SelectObject(dc, ReportCardValueFont(dc,values[i],number,monthlyNumberFont,monthlyHeadingFont));
         const bool valid = i == 0 ? todayAmount.Available() : i == 1 ? monthAmount.Available() : i == 2 && rangeValid;
         const auto value = i == 0 ? todayAmount.cents : i == 1 ? monthAmount.cents : i == 2 ? rangeCents : 0;
         SetTextColor(dc, valid && value != 0 ? (value < 0 ? RGB(176, 59, 53) : RGB(36, 117, 68)) : RGB(26, 43, 62));
@@ -228,12 +228,10 @@ void InitializeMonthlyPanel(HWND h) {
     monthlyShowAllRows = monthlyPreferences.showAllRows;
     monthlyRowsFitQueued = false;
     const int dpi = MonthlyDpi(h);
-    const auto font = [dpi](int points, int weight, const wchar_t* face = L"Segoe UI") {
-        return CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
-    };
-    monthlyBodyFont = font(10, FW_NORMAL); monthlyHeadingFont = font(11, FW_SEMIBOLD); monthlyNumberFont = font(17, FW_SEMIBOLD);
-    monthlyReportFont = font(10, FW_NORMAL, L"Consolas");
+    monthlyBodyFont=CreateReportFont(dpi,ReportFontRole::Body);
+    monthlyHeadingFont=CreateReportFont(dpi,ReportFontRole::Heading);
+    monthlyNumberFont=CreateReportFont(dpi,ReportFontRole::Number);
+    monthlyReportFont=CreateReportFont(dpi,ReportFontRole::Diagnostic);
     const auto add = [&](const wchar_t* cls, const wchar_t* title, DWORD style, int id) {
         HWND control = CreateWindowW(cls, title, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 1, 1, h,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);

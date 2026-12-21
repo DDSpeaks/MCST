@@ -32,7 +32,7 @@ db.commit();db.execute('BEGIN IMMEDIATE')
 draft=('Saxo','A1','2026-12','2026-12-01 12:00','EUR 0','EUR 0','draft')
 db.execute(monthly_insert,draft);db.rollback()
 assert db.execute("SELECT count(*) FROM monthly WHERE month='2026-12'").fetchone()[0]==0
-history_query=re.search(r'db\.query\("(SELECT profile,account,day,[^"\n]+)"',source).group(1)
+history_query=next(q for q in re.findall(r'db\.query\("(SELECT profile,account,day,[^"\n]+)"',source) if 'WHERE day>=? AND day<=?' in q and 'OR' in q)
 assert len(db.execute(history_query,('2026-11-01','2026-11-30','A1','A1','Saxo','Saxo')).fetchall())==2
 assert not db.execute(history_query,('2026-12-01','2026-12-31','','','','')).fetchall()
 assert not db.execute(history_query,('2026-11-01','2026-11-30',"' OR 1=1 --","' OR 1=1 --",'','')).fetchall()
@@ -55,17 +55,24 @@ for stamp,amount in [('2026-12-01 09:00','10.00'),('2026-12-01 09:01','20.00'),(
  db.execute(insert_sample,('Saxo','A1','USD',stamp,amount,'2800.00','2400.00','source'))
 db.execute(insert_sample,('Saxo','A1','USD','2026-12-19 14:32','4260.00','2800.00','2400.00','later'))
 assert db.execute('SELECT COUNT(*) FROM performance_samples').fetchone()[0]==3
-sample_query=re.search(r'openSamples = db\.query\("([^"\n]+)"',open_source).group(1)
-args=('Saxo','A1','USD','2026-12-01','2026-12-19~','120','Saxo','A1','USD')
+sample_query=re.search(r'inputs.samples=db\.query\("([^"\n]+)"',source).group(1)
+closed_query=re.search(r'inputs.closed=db\.query\("([^"\n]+)"',source).group(1)
+args=('Saxo','A1','USD','2026-12-01','2027-01-01')
 selected=db.execute(sample_query,args).fetchall()
-assert selected[0][0]=='2026-12-01 09:01' and selected[-1][1]=='4260.00'
-assert not db.execute(sample_query,('Saxo','OTHER','USD',*args[3:6],'Saxo','OTHER','USD')).fetchall()
-assert not db.execute(sample_query,('Saxo','A1','EUR',*args[3:6],'Saxo','A1','EUR')).fetchall()
-# All-range sampling retains both early and latest periods; no FX/scope contamination.
+assert len(selected)==3 and selected[0][0]=='2026-12-01 09:00' and selected[-1][1]=='4260.00'
+assert not db.execute(sample_query,('Saxo','OTHER','USD',*args[3:])).fetchall()
+assert not db.execute(sample_query,('Saxo','A1','EUR',*args[3:])).fetchall()
+# Both panels load all observations and closed events by exact account/profile and exclusive dates.
+assert len(db.execute(closed_query,('Saxo','A1','2026-11-01','2026-12-01')).fetchall())==2
+assert not db.execute(closed_query,('Saxo','OTHER','2026-11-01','2026-12-01')).fetchall()
+assert not db.execute(closed_query,('Saxo','A1','2026-12-01','2027-01-01')).fetchall()
 db.execute(insert_sample,('Other','A1','USD','2026-12-19 14:32','999.00','','','source'))
-assert len(db.execute(sample_query,args).fetchall())==2
+assert db.execute(sample_query,args).fetchall()==selected
+# An end-boundary sample must not leak into the preceding month.
+db.execute(insert_sample,('Saxo','A1','USD','2027-01-01 00:00','111.00','','','source'))
+assert db.execute(sample_query,args).fetchall()==selected
 assert db.execute('SELECT COUNT(*) FROM history').fetchone()[0]==4
 db.commit()
 backup=sqlite3.connect(':memory:');db.backup(backup)
 assert backup.execute(sample_query,args).fetchall()==selected
-print('Production open-performance migration, minute upsert, scoped whole-range sampling and database reopen passed (real SQLite).')
+print('Production open-performance migration, minute upsert, shared scoped input / exclusive month bounds and database reopen passed (real SQLite).')
