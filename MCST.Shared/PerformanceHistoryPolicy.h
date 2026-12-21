@@ -68,6 +68,9 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
         const auto& e=item.second;HistoryPoint p;p.minute=item.first;p.stamp=e.stamp;
         if(e.closed.count){cumulative.count+=e.closed.count;if(e.closed.overflow||!AddReportedMoney(cumulative.cents,e.closed.cents))cumulative.overflow=true;}
         if(cumulative.Available())p.value[0]=cumulative.cents;
+        // A reported-event series starts at zero before its first event. This
+        // is the known reported subtotal, not proof of complete broker history.
+        else if(out.closedCount && !cumulative.overflow) p.value[0]=0;
         if(e.sample) {
             p.sample=true;++out.sampleCount;out.lastSample=p.stamp;p.open=parse((*e.sample)[1]);
             // Legacy MTD samples can establish an explicit zero before the first
@@ -100,7 +103,30 @@ inline bool HistoryPeriodEnded(const HistoryPeriod& period,const std::wstring& t
 inline std::optional<std::int64_t> HistorySummaryValue(const HistoryPeriod& period,int curve,const std::wstring& today) {
     if(period.points.empty())return {};
     if(HistoryPeriodEnded(period,today)&&(curve!=0||!period.closedCount))return {};
-    return period.points.back().value[curve];
+    if(curve<0 || curve>=5)return {};
+    if(curve==0) return period.points.back().value[0];
+    // Do not mix the last closed event with an older open observation.
+    // A missing value on the newest sample remains missing.
+    for(auto it=period.points.rbegin();it!=period.points.rend();++it)
+        if(it->sample)return it->value[curve];
+    return {};
+}
+inline std::optional<std::int64_t> HistorySummaryOpen(const HistoryPeriod& period,const std::wstring& today) {
+    if(HistoryPeriodEnded(period,today))return {};
+    for(auto it=period.points.rbegin();it!=period.points.rend();++it)
+        if(it->sample)return it->open;
+    return {};
+}
+struct HistoryAxis {long double lo=0,hi=100,step=25;};
+inline HistoryAxis HistoryNiceAxis(long double lo,long double hi) {
+    lo=(std::min)(lo,0.0L);hi=(std::max)(hi,0.0L);
+    if(hi==lo)hi=100;
+    const auto raw=(hi-lo)/5;
+    const auto base=std::pow(10.0L,std::floor(std::log10(raw)));
+    const auto fraction=raw/base;
+    const auto step=(fraction<=1?1:fraction<=2?2:fraction<=5?5:10)*base;
+    const auto roundedStep=(std::max)(1.0L,step);
+    return {std::floor(lo/roundedStep)*roundedStep,std::ceil(hi/roundedStep)*roundedStep,roundedStep};
 }
 struct HistoryBox { int x=0,y=0,w=0,h=0; int Right() const { return x+w; } int Bottom() const { return y+h; } };
 struct HistoryLayout {

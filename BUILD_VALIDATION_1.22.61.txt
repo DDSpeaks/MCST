@@ -1,0 +1,5 @@
+1.22.61 validation
+PASS: PerformanceHistoryPolicyTests, g++ C++17 -Wall -Wextra -Werror -pedantic (including closed-only tail, missing latest sample, pre-event subtotal and rounded axis).
+PASS: PerformanceHistoryHarness, g++ C++17 -Wall -Wextra -Werror -pedantic with Win32/SQLite substitutes and TrackerDateParser.cpp.
+PASS: Tools/Validate-Source.py (360 checks plus native Instrument Scan dispatch/directory checks).
+Native Windows/MSVC build, full regression suite and actual customer database not tested. No database schema or Bridge changes.

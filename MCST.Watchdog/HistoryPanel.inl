@@ -97,6 +97,8 @@ void ReloadHistoryData(HWND h) {
             L" | Excluded: "+std::to_wstring(historyAnnual.excluded)+L" / "+std::to_wstring(historyMonthly.excluded);
         if(historyAnnual.excluded)historyNote+=L" (partial reported P/L)";
         if(!historyAnnual.lastSample.empty())historyNote+=L" | Last sample: "+historyAnnual.lastSample;
+        const auto counts=[](const mcst::HistoryPeriod& period){std::array<int,3> n{};for(const auto& p:period.points)if(p.sample){if(p.open)++n[0];if(p.value[1])++n[1];if(p.value[2])++n[2];}return std::to_wstring(n[0])+L" / "+std::to_wstring(n[1])+L" / "+std::to_wstring(n[2]);};
+        historyNote+=L" | Valid open/combined/stop samples (year): "+counts(historyAnnual)+L" | Month: "+counts(historyMonthly);
     } catch(...) {
         if(!same){historyAnnual={};historyMonthly={};historyLoadedKey.clear();}
         historyNote=same?L"History refresh failed; showing the previous successful read.":L"Stored history unavailable for this selection.";
@@ -111,7 +113,7 @@ std::optional<std::int64_t> HistoryLast(const mcst::HistoryPeriod& period,int cu
     return mcst::HistorySummaryValue(period,curve,now());
 }
 std::optional<std::int64_t> HistoryOpenLast(const mcst::HistoryPeriod& period) {
-    return period.points.empty()||mcst::HistoryPeriodEnded(period,now())?std::optional<std::int64_t>{}:period.points.back().open;
+    return mcst::HistorySummaryOpen(period,now());
 }
 std::wstring HistorySummaryText(const mcst::HistoryPeriod& period,int curve,const std::wstring& currency) {
     if(curve!=0&&mcst::HistoryPeriodEnded(period,now()))return L"Closed period";
@@ -144,13 +146,13 @@ void LayoutHistoryPanel(HWND h) {
     RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 }
 mcst::HistoryBox HistoryPlot(const mcst::HistoryBox& chart){return {chart.x+86,chart.y+47,(std::max)(1,chart.w-104),(std::max)(1,chart.h-105)};}
-struct HistoryScale {long double lo=0,hi=100;};
+using HistoryScale=mcst::HistoryAxis;
 HistoryScale HistoryRange(HWND h,const mcst::HistoryPeriod& period) {
-    HistoryScale range;bool visible[5]{};for(int j=0;j<5;++j)visible[j]=HistoryCurveVisible(h,j);
+    HistoryScale range;range.hi=0;bool visible[5]{};for(int j=0;j<5;++j)visible[j]=HistoryCurveVisible(h,j);
     for(const auto& p:period.points)for(int j=0;j<5;++j)if(visible[j]&&p.value[j]){
         const auto v=static_cast<long double>(*p.value[j]);range.lo=(std::min)(range.lo,v);range.hi=(std::max)(range.hi,v);
     }
-    return range;
+    return mcst::HistoryNiceAxis(range.lo,range.hi);
 }
 int HistoryX(const mcst::HistoryPeriod& p,std::int64_t minute,int width) {
     return static_cast<int>((minute-p.firstMinute)*width/(std::max)(std::int64_t{1},p.endMinute-p.firstMinute));
@@ -166,7 +168,7 @@ std::vector<HistoryTracePoint> HistoryTrace(const mcst::HistoryPeriod& p,int cur
     std::array<std::size_t,4> group{};bool active=false,join=false;int x=0,minY=0,maxY=0;std::int64_t lastMinute=0;
     const auto y=[&](std::size_t i){return HistoryY(range,*p.points[i].value[curve],height);};
     const auto flush=[&](){if(!active)return;auto sorted=group;std::sort(sorted.begin(),sorted.end());auto last=std::unique(sorted.begin(),sorted.end());bool connect=join;for(auto it=sorted.begin();it!=last;++it){trace.push_back({x,y(*it),connect});connect=true;}active=false;};
-    for(std::size_t i=0;i<p.points.size();++i){const auto& point=p.points[i];if(!point.value[curve]){flush();join=false;continue;}
+    for(std::size_t i=0;i<p.points.size();++i){const auto& point=p.points[i];if(curve!=0&&!point.sample)continue; if(!point.value[curve]){flush();join=false;continue;}
         const int nextX=HistoryX(p,point.minute,width),nextY=y(i);const bool continuous=active&&(curve==0||point.minute-lastMinute<=5);
         if(!active||!continuous||nextX!=x){flush();group={i,i,i,i};x=nextX;minY=maxY=nextY;active=true;join=continuous;}
         else{group[3]=i;if(nextY<minY){minY=nextY;group[1]=i;}if(nextY>maxY){maxY=nextY;group[2]=i;}}
@@ -190,14 +192,21 @@ void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst
     const auto plot=HistoryPlot(chart);const auto range=HistoryRange(h,period);
     HistoryFill(dc,plot,RGB(255,255,255));
     if(annual&&historyYear&&historyMonth&&period.endMinute>period.firstMinute){std::int64_t a=0,b=0;mcst::PerformanceMinute(date(historyYear,historyMonth,1)+L" 00:00",a);mcst::PerformanceMinute((historyMonth==12?date(historyYear+1,1,1):date(historyYear,historyMonth+1,1))+L" 00:00",b);const int x=HistoryX(period,a,plot.w),right=HistoryX(period,b,plot.w);HistoryFill(dc,{plot.x+x,plot.y,(std::max)(1,right-x),plot.h},RGB(229,237,251));}
-    for(int k=0;k<=4;++k){const int y=plot.y+plot.h*k/4;HistoryFill(dc,{plot.x,y,plot.w,1},RGB(220,226,234));const auto v=static_cast<std::int64_t>(range.hi-(range.hi-range.lo)*k/4);HistoryText(dc,mcst::ReportedMoneyText(v),{chart.x+3,y-10,79,20},historyBody,historyMuted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+    for(long double v=range.hi;v>=range.lo-range.step/100;v-=range.step){
+        const int y=plot.y+static_cast<int>((range.hi-v)*plot.h/(range.hi-range.lo));
+        const bool zero=std::fabs(v)<range.step/100;
+        HistoryFill(dc,{plot.x,y,plot.w,zero?2:1},zero?RGB(130,145,160):RGB(220,226,234));
+        if(v>=static_cast<long double>(INT64_MIN)&&v<static_cast<long double>(INT64_MAX))
+            HistoryText(dc,mcst::ReportedMoneyText(static_cast<std::int64_t>(std::round(v))),{chart.x+3,y-10,79,20},historyBody,historyMuted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+    }
+    HistoryText(dc,historySelected.currency,{chart.x+3,chart.y+30,79,17},historyBody,historyMuted,DT_RIGHT|DT_SINGLELINE);
     if(period.endMinute>period.firstMinute&&historyYear&&historyMonth){
         const auto tick=[&](int y,int m,int d,const std::wstring& caption){std::int64_t minute=0;if(!mcst::PerformanceMinute(date(y,m,d)+L" 00:00",minute)||minute>=period.endMinute)return;const int x=plot.x+HistoryX(period,minute,plot.w);HistoryFill(dc,{x,plot.y,1,plot.h},RGB(230,235,241));HistoryText(dc,caption,{x-17,plot.Bottom()+3,34,22},historyBody,historyMuted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);};
         if(annual){for(int i=1;i<=12;++i)tick(historyYear,i,1,historyShortMonths[i-1]);}
         else{for(int i=1;i<=28;i+=7)tick(historyYear,historyMonth,i,std::to_wstring(i));}
     }
-    for(int j=0;j<5;++j)if(HistoryCurveVisible(h,j)){
-        const auto pen=CreatePen(PS_SOLID,(std::max)(1,HistoryPx(2)),historyColors[j]);const auto old=SelectObject(dc,pen);
+    for(int j:{3,4,0,2,1})if(HistoryCurveVisible(h,j)){
+        const auto pen=CreatePen(PS_SOLID,(std::max)(1,HistoryPx(j==1?3:2)),historyColors[j]);const auto old=SelectObject(dc,pen);
         for(const auto& point:HistoryTrace(period,j,range,plot.w,plot.h)){
             const int x=plot.x+point.x,y=plot.y+point.y;
             if(point.connect)LineTo(dc,HistoryPx(x),HistoryPx(y)-historyScroll);
@@ -253,8 +262,8 @@ std::wstring HistorySvg(HWND h,const mcst::HistoryPeriod& p,const std::wstring& 
     out<<L"<h2>"<<mcst::PrintEscape(title)<<L"</h2>";
     if(p.points.empty()){out<<L"<p>No stored observations for this period.</p>";return out.str();}
     out<<L"<div class='chart'><svg viewBox='0 0 1000 300' role='img' aria-label='P/L history'>";
-    for(int k=0;k<=4;++k){const int y=20+k*55;const auto v=static_cast<std::int64_t>(range.hi-(range.hi-range.lo)*k/4);out<<L"<line x1='112' x2='980' y1='"<<y<<L"' y2='"<<y<<L"' stroke='#dce4ec'/><text x='104' y='"<<y+4<<L"' text-anchor='end'>"<<mcst::PrintMoney(v)<<L"</text>";}
-    for(int j=0;j<5;++j)if(HistoryCurveVisible(h,j)){
+    for(long double v=range.hi;v>=range.lo-range.step/100;v-=range.step){const int y=20+static_cast<int>((range.hi-v)*220/(range.hi-range.lo));const bool zero=std::fabs(v)<range.step/100;out<<L"<line x1='112' x2='980' y1='"<<y<<L"' y2='"<<y<<L"' stroke='"<<(zero?L"#8291a0":L"#dce4ec")<<L"'/>";if(v>=static_cast<long double>(INT64_MIN)&&v<static_cast<long double>(INT64_MAX))out<<L"<text x='104' y='"<<y+4<<L"' text-anchor='end'>"<<mcst::PrintMoney(static_cast<std::int64_t>(std::round(v)))<<L"</text>";}
+    for(int j:{3,4,0,2,1})if(HistoryCurveVisible(h,j)){
         const auto trace=HistoryTrace(p,j,range,868,220);out<<L"<path fill='none' stroke='"<<historyHex[j]<<L"' stroke-width='2' d='";
         for(const auto& point:trace)out<<(point.connect?L"L":L"M")<<112+point.x<<L","<<20+point.y<<L" ";
         out<<L"'/>";
@@ -311,7 +320,7 @@ LRESULT CALLBACK HistoryPanelProc(HWND h,UINT message,WPARAM w,LPARAM l) {
     if(message==WM_COMMAND){if(historyInitializing)return 0;const auto id=LOWORD(w),notification=HIWORD(w);
         if(id==historyPrintId&&notification==BN_CLICKED){PrintHistory(h);return 0;}
         if(id==historyExportId&&notification==BN_CLICKED){ExportHistory(h);return 0;}
-        if(id==historyHelpId&&notification==BN_CLICKED){const auto diagnostic=historyNote+L"\r\nDate-only events (end-of-day): "+std::to_wstring(historyAnnual.dateOnly)+L"\r\nLegacy sample fallback: "+std::to_wstring(historyAnnual.snapshotFallback)+L"\r\n\r\n"+L"Choose a broker, account/currency, year and month. Click a month on the annual chart to select it. Navy = reported realized P/L; green = realized + open; orange = realized + estimated stop P/L. Purple/red are optional observed peak/drawdown. Values are stored observations, not account return; no synthetic history or FX conversion. Open P/L is measured from entry. Missing stop data remains unavailable. Print / PDF opens the browser preview; CSV includes every stored observation in the selected year and month. Closed periods show realized totals only. Historical curves remain available.";MessageBoxW(h,diagnostic.c_str(),L"Performance History",MB_OK);return 0;}
+        if(id==historyHelpId&&notification==BN_CLICKED){const auto diagnostic=historyNote+L"\r\nDate-only events (end-of-day): "+std::to_wstring(historyAnnual.dateOnly)+L"\r\nMonth last sample: "+historyMonthly.lastSample+L"\r\nCombined/stop summary uses the last sample time, not necessarily the latest closed event.\r\nLegacy sample fallback: "+std::to_wstring(historyAnnual.snapshotFallback)+L"\r\n\r\n"+L"Choose a broker, account/currency, year and month. Click a month on the annual chart to select it. Navy = reported realized P/L; green = realized + open; orange = realized + estimated stop P/L. Purple/red are optional observed peak/drawdown. Values are stored observations, not account return; no synthetic history or FX conversion. Open P/L is measured from entry. Missing stop data remains unavailable. Print / PDF opens the browser preview; CSV includes every stored observation in the selected year and month. Closed periods show realized totals only. Historical curves remain available.";MessageBoxW(h,diagnostic.c_str(),L"Performance History",MB_OK);return 0;}
         if(id==historyRefreshId&&notification==BN_CLICKED){HistoryChoices(h);ReloadHistoryData(h);}
         else if(id==historyBrokerId&&notification==CBN_SELCHANGE){HistoryAccounts(h,{});ReloadHistoryData(h);}
         else if((id==historyScopeId||id==historyMonthId)&&notification==CBN_SELCHANGE)ReloadHistoryData(h);

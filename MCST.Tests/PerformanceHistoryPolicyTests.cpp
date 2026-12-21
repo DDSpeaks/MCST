@@ -40,6 +40,19 @@ int main(){
  check(mcst::HistorySummaryValue(actualReplay,0,L"2026-03-01")==-25305&&!mcst::HistorySummaryValue(actualReplay,1,L"2026-03-01"),"Completed month cards counted historical open profit");
  auto oldOnly=mcst::BuildPerformanceHistory({{L"2026-02-02 12:00",L"25.00",L"10.00",L"20.00"}},{},scope,L"2026-02-01",L"2026-03-01",false);
  check(oldOnly.points.back().value[1]==4500&&!mcst::HistorySummaryValue(oldOnly,0,L"2026-03-01"),"Unverified legacy snapshot promoted to final closed history");
+ // A later realized-only event must not erase the last sample or combine
+ // its newer realized total with the older open P/L.
+ auto later=closed;later.push_back({L"Saxo",L"A1",L"2026-02-03",L"03/02/2026 10:00:00",L"ABC",L"Flat",L"1",L"5",L"USD 100.00"});
+ const auto tail=mcst::BuildPerformanceHistory(rows,later,scope,L"2026-02-01",L"2026-03-01",false);
+ check(mcst::HistorySummaryValue(tail,0,L"2026-02-28")==13000 && mcst::HistorySummaryValue(tail,1,L"2026-02-28")==5500 && mcst::HistorySummaryOpen(tail,L"2026-02-28")==2500,"Closed-only tail erased or mixed sample values");
+ check(!mcst::HistorySummaryOpen(tail,L"2026-03-01"),"Closed period open summary");
+ auto missing=rows;missing.push_back({L"2026-02-04 10:00",L"",L"",L""});
+ const auto unavailable=mcst::BuildPerformanceHistory(missing,later,scope,L"2026-02-01",L"2026-03-01",false);
+ check(!mcst::HistorySummaryOpen(unavailable,L"2026-02-28")&&!mcst::HistorySummaryValue(unavailable,1,L"2026-02-28"),"Missing latest sample must not silently reuse stale data");
+ const auto before=mcst::BuildPerformanceHistory({{L"2026-02-01 08:00",L"50.00",L"30.00",L""}},actual,scope,L"2026-02-01",L"2026-03-01",false);
+ check(before.points.front().value[0]==0&&before.points.front().value[1]==5000,"Samples before first closed event were lost");
+ const auto axis=mcst::HistoryNiceAxis(-25305,0);
+ check(axis.lo<=-25305&&axis.hi==0&&axis.step==10000,"Nice axis does not cover losses");
  for(int width:{420,600,820,920,1099,1100,1500,2000})for(int height:{380,700,1100}){
   const auto l=mcst::MakeHistoryLayout(width,height);
   for(int i=0;i<6;++i)check(l.cards[i].x==l.captions[i].x&&l.cards[i].w==l.captions[i].w&&l.captions[i].y-l.cards[i].Bottom()==2,"Caption not aligned to own card");

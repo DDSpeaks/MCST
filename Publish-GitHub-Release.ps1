@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.60'
-$CommitMessage = 'Release v1.22.60: Performance History layout and account discovery'
+$ReleaseTag = 'v1.22.61'
+$CommitMessage = 'Release v1.22.61: Performance History sample and chart fixes'
 
 function Assert-ExitCode {
     param(

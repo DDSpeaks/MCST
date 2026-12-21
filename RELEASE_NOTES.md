@@ -1,4 +1,10 @@
-﻿# MCST-Watchdog 1.22.60 / Tracker Bridge V198 unchanged
+﻿## 1.22.61 (Windows verification pending)
+
+- Fix history summaries after a closed-only event; preserve last sample timestamp and missing values.
+- Restore reported subtotal before first event, skip non-sample events in open traces, draw green above peak, use rounded axes and stronger zero line.
+- Add per-curve usable sample counts. No schema or Bridge changes.
+
+# MCST-Watchdog 1.22.60 / Tracker Bridge V198 unchanged
 
 - Performance History merges stored reported Position History events with open/stop samples; old accounts can show realized history without samples.
 - Closed periods show only realized totals in cards/summary; historical combined and stop curves remain.

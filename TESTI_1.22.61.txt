@@ -1,0 +1,7 @@
+MCST-Watchdog 1.22.61 / Bridge V198 unchanged
+1. Rebuild Release x64 in Visual Studio 2022. Back up the existing database; do not delete it.
+2. Select the same broker/account/currency in Closed Positions and Performance History. Compare realized results for the same month.
+3. Check that the open/combined cards use the newest stored sample even if a closed event follows it. They are as-of the sample time, not live quotes. Missing values on that newest sample remain unavailable.
+4. Open Help and inspect last sample time and valid open/combined/stop counts. If stop count is zero, the orange curve cannot be reconstructed. If open count is zero, investigate snapshot collection rather than chart rendering.
+5. Check green visibility with High Water Mark enabled and disabled; check rounded axis, zero line, USD/EUR label, and closed-period cards.
+6. Print/PDF and inspect the same axes and curve order. No FX conversion or synthetic open history. Same-minute events and snapshots still use minute resolution; date-only events still use end-of-day convention. Known reported subtotal may be partial.
