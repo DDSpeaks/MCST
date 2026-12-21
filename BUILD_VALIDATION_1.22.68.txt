@@ -1,0 +1,1 @@
+371 source checks passed. Portable suite passed live-stop fallback, bridge states, instrument research/UI, automatic bridge, print policy, strategy stop logs before timeout. Full regression and Windows MSVC/live acceptance pending. No FX conversion changes.

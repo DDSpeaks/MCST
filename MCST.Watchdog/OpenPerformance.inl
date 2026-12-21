@@ -158,6 +158,7 @@ std::wstring openHistoryKey;
 ULONGLONG openHistoryLoadTick=0;
 std::wstring openStatus = L"Waiting for first Tracker snapshot", openStamp;
 std::vector<std::array<std::wstring, 8>> openTableRows;
+std::vector<std::wstring> openProtectionDetails;
 bool openSaveFailed = false, openHistoryDirty = false;
 
 int OpenScale(HWND windowHandle, int value) { return MonthlyScale(windowHandle, value); }
@@ -289,10 +290,17 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         }
     } catch (const std::exception&) { openHistory={};openHistoryKey.clear();openStatus += L" | Stored history unavailable."; }
     openTableRows.clear();
+    openProtectionDetails.clear();
     for (const auto& position : openView.positions) {
         auto protection=position.stopStatus;
         if(!position.stopPrices.empty() && protection.find(position.stopPrices)==0)
             protection.replace(0,position.stopPrices.size(),mcst::ReportPositionStop(position));
+        openProtectionDetails.push_back(protection);
+        if(position.stopKnown) {
+            if(position.logStop) protection=L"Log estimate";
+            else if(position.stopSource==L"Bridge sample") protection=L"Bridge estimate / unverified";
+            else protection=L"Orders / full quantity";
+        } else if(protection.size()>48) protection=protection.substr(0,45)+L"...";
         openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
             mcst::ReportQuantityText(position.quantityText), mcst::ReportPositionEntry(position),
             position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
@@ -817,7 +825,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
         if (header->idFrom == kOpenTable && header->code == NM_CLICK) {
             const auto& click = *reinterpret_cast<const NMITEMACTIVATE*>(l);
             if (click.iItem >= 0 && static_cast<size_t>(click.iItem) < openTableRows.size() && click.iSubItem >= 0 && click.iSubItem < 8)
-                ShowClippedPerformanceCell(h, click, openTableRows[click.iItem][click.iSubItem]);
+                ShowClippedPerformanceCell(h, click, click.iSubItem==7 && static_cast<std::size_t>(click.iItem)<openProtectionDetails.size()?openProtectionDetails[click.iItem]:openTableRows[click.iItem][click.iSubItem], click.iSubItem==7);
             return 0;
         }
         if (header->idFrom == kOpenTable && header->code == LVN_GETDISPINFOW) {

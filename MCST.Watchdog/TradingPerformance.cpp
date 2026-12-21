@@ -70,7 +70,7 @@ std::wstring text(HWND h,int id){wchar_t b[256]{};GetDlgItemTextW(h,id,b,256);re
 void PrintClosedReport(HWND owner);
 void PrintOpenReport(HWND owner);
 // Read the actual owner-data cell, not a truncated ListView text buffer.
-void ShowClippedPerformanceCell(HWND panel, const NMITEMACTIVATE& click, const std::wstring& value) {
+void ShowClippedPerformanceCell(HWND panel, const NMITEMACTIVATE& click, const std::wstring& value, bool always=false) {
     if (value.empty() || click.iItem < 0 || click.iSubItem < 0) return;
     HWND list = click.hdr.hwndFrom;
     const int width = ListView_GetColumnWidth(list, click.iSubItem);
@@ -82,7 +82,7 @@ void ShowClippedPerformanceCell(HWND panel, const NMITEMACTIVATE& click, const s
     const BOOL measured = GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &size);
     if (old) SelectObject(dc, old);
     ReleaseDC(list, dc);
-    if (measured && size.cx + 16 <= width && value.find_first_of(L"\r\n") == std::wstring::npos) return;
+    if (!always && measured && size.cx + 16 <= width && value.find_first_of(L"\r\n") == std::wstring::npos) return;
     wchar_t title[256]{};
     LVCOLUMNW column{}; column.mask = LVCF_TEXT; column.pszText = title; column.cchTextMax = 256;
     ListView_GetColumn(list, click.iSubItem, &column);

@@ -26,7 +26,7 @@ void OpenPerformancePrintPreview(HWND owner, const std::wstring& title, const st
 }
 std::wstring PrintAmountCard(const std::wstring& title, const std::wstring& value)
 {
-    return L"<div class='card'>" + mcst::PrintEscape(title) + L"<strong>" + mcst::PrintEscape(value) + L"</strong></div>";
+    return L"<div class='card'>" + mcst::PrintEscape(title) + L"<strong>" + mcst::PrintResultText(value) + L"</strong></div>";
 }
 std::wstring BuildClosedPrintDocument()
 {
@@ -82,7 +82,7 @@ std::wstring BuildOpenPrintDocument()
     body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. MC FX conversions are estimates; quote timestamps unavailable.</p>";
     body += L"<h2>By position — all positions in selected scope</h2><p>Solid: current P/L; hatched: stop-level P/L. Log-derived values are estimates, not broker-confirmed.</p>" + mcst::PrintBars(bars,true,currency);
     mcst::PerformanceRows rows;
-    for (const auto& row : openTableRows) rows.emplace_back(row.begin(),row.end());
+    for (std::size_t i=0;i<openTableRows.size();++i) { const auto& row=openTableRows[i]; rows.emplace_back(row.begin(),row.end()); if(i<openProtectionDetails.size())rows.back()[7]=openProtectionDetails[i]; }
     body += mcst::PrintTable({L"Instrument",L"Side",L"Qty",L"Avg entry",L"Open P/L",L"Stop P/L",L"Stop price",L"Protection / source"},rows);
     body += L"<p>History selection: " + mcst::PrintEscape(openHistoryScope.profile+L" / "+openHistoryScope.account+L" / "+openHistoryScope.currency+L" | "+openHistory.from+L" to "+openHistory.to) + L" (exclusive end).</p>";
     body += L"<h2>P/L history</h2><p>Navy: realized MTD; green: realized MTD + open P/L; orange: realized MTD + estimated stop P/L. Same observations as the tab; data gaps and month boundaries are not joined.</p>";

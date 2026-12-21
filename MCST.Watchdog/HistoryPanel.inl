@@ -207,8 +207,9 @@ void PaintHistoryPanel(HWND h,HDC dc) {
         HistoryFill(dc,card,curve==0?RGB(235,242,252):curve==1?RGB(235,248,237):RGB(255,244,229));
         HistoryText(dc,std::wstring(historyCardNames[curve])+(i<3?L" (Year)":L" (Month)"),{card.x+6,card.y+6,card.w-12,23},historyBody,RGB(77,91,109),DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
         const auto value=HistorySummaryText(period,curve,historySelected.currency);
+        const auto amount=HistoryLast(period,curve);
         const mcst::HistoryBox amountBox{card.x+6,card.y+30,card.w-12,35};
-        HistoryText(dc,value,amountBox,ReportCardValueFont(dc,value,HistoryRect(amountBox),historyNumber,historyHeading),historyColors[curve],DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        HistoryText(dc,value,amountBox,ReportCardValueFont(dc,value,HistoryRect(amountBox),historyNumber,historyHeading),amount?OpenSign(*amount):historyMuted,DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
         // Use the exact same card rectangle for the caption, not fixed x offsets.
         HistoryText(dc,historyNames[curve],l.captions[i],historyBody,historyColors[curve],DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
@@ -220,7 +221,10 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     const auto& s=l.summary;HistoryFill(dc,s,RGB(250,251,253));HistoryFill(dc,{s.x,s.y,s.w,30},historySection);HistoryText(dc,L"Performance Summary",{s.x+10,s.y,s.w-20,30},historyHeading,RGB(255,255,255));
     const int first=s.w*46/100,second=(s.w-first)/2;const auto rows=HistorySummaryRows();
     HistoryFill(dc,{s.x,s.y+30,s.w,24},RGB(225,229,235));HistoryText(dc,L"Metric",{s.x+6,s.y+30,first-8,24},historyBody,historyNavy);HistoryText(dc,L"Year",{s.x+first,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);HistoryText(dc,L"Month",{s.x+first+second,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-    for(std::size_t i=0;i<rows.size();++i){const int y=s.y+55+static_cast<int>(i)*29;HistoryFill(dc,{s.x,y,s.w,28},i%2?RGB(237,242,247):RGB(250,251,253));HistoryText(dc,rows[i][0],{s.x+6,y,first-8,28},historyBody,historyNavy);for(int c=1;c<=2;++c)HistoryText(dc,rows[i][c],{s.x+first+(c-1)*second,y,second-4,28},historyBody,historyNavy,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
+    for(std::size_t i=0;i<rows.size();++i){const int y=s.y+55+static_cast<int>(i)*29;HistoryFill(dc,{s.x,y,s.w,28},i%2?RGB(237,242,247):RGB(250,251,253));HistoryText(dc,rows[i][0],{s.x+6,y,first-8,28},historyBody,historyNavy);for(int c=1;c<=2;++c)HistoryText(dc,rows[i][c],{s.x+first+(c-1)*second,y,second-4,28},historyBody,([&](){const auto& p=c==1?historyAnnual:historyMonthly;std::optional<std::int64_t> v;
+        if(i==0)v=HistoryLast(p,0);else if(i==1)v=HistoryOpenLast(p);else if(i==2||i==3)v=HistoryLast(p,static_cast<int>(i)-1);else if(i==4)v=p.maximumDrawdown;
+        if(i>=1&&i<=3&&mcst::HistoryPeriodEnded(p,now()))v.reset();
+        return v?OpenSign(*v):historyMuted;})(),DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
     HistoryText(dc,L"Currency: "+(historySelected.currency.empty()?L"Unknown":historySelected.currency)+(historyAnnual.foreignClosed||historyMonthly.foreignClosed?L" (native only)":L""),{s.x+6,s.Bottom()-38,s.w-12,25},historyBody,historyMuted);
     const auto& g=l.legend;HistoryFill(dc,g,RGB(250,251,253));HistoryFill(dc,{g.x,g.y,g.w,30},historySection);HistoryText(dc,L"Legend & Information",{g.x+10,g.y,g.w-20,30},historyHeading,RGB(255,255,255));
     for(int j=0;j<5;++j){const int y=g.y+34+j*24;HistoryFill(dc,{g.x+10,y+10,24,3},historyColors[j]);HistoryText(dc,historyNames[j],{g.x+44,y,g.w-52,24},historyBody,historyColors[j]);}

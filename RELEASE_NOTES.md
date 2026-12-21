@@ -1,6 +1,10 @@
-﻿# MCST 1.22.67 Research Source Candidate
+﻿# MCST 1.22.68 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.68 (Windows verification pending)
+
+- Sign-based history card and summary colors; colored monetary print cells and cards. Preserve curve identity colors. Compact protection labels with full detail on click and print. Existing stop, history, sorting and settings policies retained.
 
 ## 1.22.67 (Windows verification pending)
 

@@ -5,6 +5,8 @@ int main()
 {
     const auto check=[](bool ok,const char* why){if(!ok)throw std::runtime_error(why);};
     check(mcst::PrintEscape(L"<script>&\"'")==L"&lt;script&gt;&amp;&quot;&#39;","External text not escaped");
+    check(mcst::PrintResultText(L"~ +12.00 USD / -5.00 EUR").find(L"#247544")!=std::wstring::npos && mcst::PrintResultText(L"~ +12.00 USD / -5.00 EUR").find(L"#b03b35")!=std::wstring::npos,"Mixed result colors");
+    check(mcst::PrintResultText(L"Unavailable").find(L"#1a2b3e")!=std::wstring::npos,"Missing result neutral");
     std::vector<mcst::PrintBar> bars;
     for(int i=0;i<13;++i)bars.push_back({L"Ticker-"+std::to_wstring(i),i*100,-i*100});
     const auto chart=mcst::PrintBars(bars,true,L"USD");

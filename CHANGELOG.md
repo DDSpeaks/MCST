@@ -1,4 +1,8 @@
-﻿## 1.22.67 (Windows verification pending)
+﻿## 1.22.68 (Windows verification pending)
+
+- Sign-based history card and summary colors; colored monetary print cells and cards. Preserve curve identity colors. Compact protection labels with full detail on click and print. Existing stop, history, sorting and settings policies retained.
+
+## 1.22.67 (Windows verification pending)
 
 - Restore position P/L labels to individual bar tips on screen and Print/PDF. Stagger nearby labels with connectors when needed. Retain ten positions per page and alphabetical ordering. No trading, FX, DB or Bridge change.
 
