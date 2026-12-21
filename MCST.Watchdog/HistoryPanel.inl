@@ -1,4 +1,4 @@
-// Native, embedded read-only Performance History panel. All geometry uses the
+﻿// Native, embedded read-only Performance History panel. All geometry uses the
 // same logical pixels, font and header colour as Closed / Open Positions.
 HWND historyPanel = nullptr;
 constexpr int historyScopeId=401, historyYearId=402, historyMonthId=403,
@@ -94,6 +94,11 @@ void ReloadHistoryData(HWND h) {
         historyNote=L"Reported events: "+std::to_wstring(historyAnnual.closedCount)+L" / "+std::to_wstring(historyMonthly.closedCount)+
             L" | Snapshots: "+std::to_wstring(historyAnnual.sampleCount)+L" / "+std::to_wstring(historyMonthly.sampleCount)+
             L" | Excluded: "+std::to_wstring(historyAnnual.excluded)+L" / "+std::to_wstring(historyMonthly.excluded);
+        std::int64_t sampleMinute=0,currentMinute=0;
+        const auto currentStamp=now();
+        if(monthFrom<=currentStamp.substr(0,10)&&!mcst::HistoryPeriodEnded(historyMonthly,currentStamp)&&
+           (!mcst::PerformanceMinute(historyMonthly.lastSample,sampleMinute)||!mcst::PerformanceMinute(currentStamp,currentMinute)||currentMinute-sampleMinute>15))
+            historyNote=L"STALE / NO LIVE SAMPLE | "+historyNote;
         if(historyAnnual.excluded)historyNote+=L" (partial reported P/L)";
         if(historyAnnual.foreignClosed)historyNote+=L" | Year: "+HistoryForeignNote(historyAnnual);
         if(historyMonthly.foreignClosed)historyNote+=L" | Month: "+HistoryForeignNote(historyMonthly);

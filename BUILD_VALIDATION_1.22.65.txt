@@ -1,0 +1,42 @@
+MCST-Watchdog 1.22.65 portable validation; Windows MSVC and live MC not run.
+Source/package checks passed (267 checks). Windows build/live validation still required.
+Total checks including staged validation: 270
+Checks including guided validation: 286
+Final source checks: 292
+Diagnostic source checks: 301
+Capacity and chunk checks: 304
+Confirmation and export checks: 311
+History and monthly performance checks: 319
+Monthly chart and drill checks: 327
+Embedded performance source checks: 333
+Entry value source checks: 334
+History direction/context source checks: 337
+All-row layout and persistence checks: 341
+Diagnostic rendering/return source checks: 344
+Report tab window restoration checks: 347
+Tab groove and colored chart label checks: 349
+Open/Closed performance wiring, read-only enrichment and conservative calculation checks passed (11 groups).
+Final performance source/package checks: 371
+Native Instrument Scan dispatch and directory checks passed.
+--- BridgeStopStateTests.log
+Bridge states, duplicate/cancelled/partial coverage and decimal rendering passed.
+--- EntryValuePolicyTests.log
+Entry-value decimal, currency, rounding, quantity and overflow tests passed.
+--- LiveStopFallbackTests.log
+Corrected live-log fixtures: direction, decimal entry, latest stops, SATL mismatch candidate, native priority and account isolation passed.
+--- OpenPerformanceHarness.log
+Open/History shared monthly curves, native markers, print, closed-only broker, daily range and month resets passed.
+Verified USD symbol regression: localized amounts, account isolation, persistence, no relabeling and actual panel passed.
+Actual open collector/panel: minute samples, totals, chart paint, table, scroll, restart and unavailable-data paths passed (Win32/SQLite dispatch substituted).
+Bridge stop estimate collection and missing/cancelled stop safeguards passed.
+--- OpenPerformancePolicyTests.log
+Open performance policy: long/short, split stops, OCO, state, scope, currency, multipliers, unknown data and time coordinates passed.
+--- PerformanceHistoryHarness.log
+Shared monthly chart regression: both modes, mismatched USD/EUR, missing-FX suppression and native subtotals, refreshed snapshot, all five curves/axes/traces, optional curves, selection changes, print and custom opt-out passed.
+Actual history panel: broker catalogue, disconnected identities, preference restore, stacked controls, isolated chart marker, print, narrow layout and unknown currency passed.
+--- PerformanceHistoryPolicyTests.log
+Performance History: period boundaries, currency isolation, missing values, observed drawdown, six aligned captions and responsive geometry passed.
+--- PerformancePrintPolicyTests.log
+Print document tests passed: escape, all bar groups/rows, stop patterns, multipage CSS and printer/PDF controls.
+--- TradingPerformanceHarness.log
+Actual monthly collection/report tests passed (Windows/SQLite dispatch mocked).

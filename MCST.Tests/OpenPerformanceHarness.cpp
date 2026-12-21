@@ -125,8 +125,9 @@ int main()
     CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, true);
     check(openView.positions.size() == 1 && openView.positions[0].logStop && openView.positions[0].stopPriceText == L"110,00 USD", "Real V5 file did not reach Stop price column");
     check(openView.stop.Complete() && openView.stop.cents == 10000, "Log-derived stop estimate did not enter same-currency aggregate");
+    check(openTableRows[0][6]==L"110.00 USD", "Displayed stop price was not normalized");
     const auto printedOpen=BuildOpenPrintDocument();
-    check(printedOpen.find(L"<h1>Open Positions</h1>")!=std::wstring::npos&&printedOpen.find(L"110,00 USD")!=std::wstring::npos&&printedOpen.find(L"MLRS log")!=std::wstring::npos,"Open print lost source/price data");
+    check(printedOpen.find(L"<h1>Open Positions</h1>")!=std::wstring::npos&&printedOpen.find(L"110.00 USD")!=std::wstring::npos&&printedOpen.find(L"MLRS log")!=std::wstring::npos,"Open print lost source/price data");
     const auto originalPositions=openView.positions.size();
     for(int i=0;i<14;++i){auto row=openView.positions.front();row.instrument=L"PRINT-"+std::to_wstring(i);openView.positions.push_back(row);openTableRows.push_back(openTableRows.front());}
     const auto manyPositions=BuildOpenPrintDocument();
@@ -192,7 +193,7 @@ int main()
     bridgeSnapshot.openPositions.rows={{L"TradeStation",L"B1",L"ABC",L"Long",L"10",L"100.00",L"199.94 USD",now()}};
     TrackerBridgeSection bridgeOrders;bridgeOrders.stopSampleTick=GetTickCount64();
     std::vector<std::wstring> stopRow(32);stopRow[3]=L"ABC";stopRow[7]=L"Stop";stopRow[8]=L"Sell";
-    stopRow[9]=L"10";stopRow[10]=L"0";stopRow[11]=L"10";stopRow[12]=L"Sent";stopRow[13]=L"105.00";
+    stopRow[9]=L"10";stopRow[10]=L"0";stopRow[11]=L"10";stopRow[12]=L"Submitted";stopRow[13]=L"105.00";
     stopRow[17]=L"TradeStation";stopRow[18]=L"B1";stopRow[19]=L"ID";stopRow[20]=L"0";
     bridgeOrders.stopSample={stopRow};CollectOpenPerformance(bridgeSnapshot,bridgeOrders);
     const auto key=std::vector<std::wstring>{L"TradeStation",L"B1",L"USD",now().substr(0,16)};

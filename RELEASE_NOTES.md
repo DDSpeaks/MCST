@@ -1,6 +1,13 @@
-﻿# MCST 1.22.64 Research Source Candidate
+﻿# MCST 1.22.65 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
+
+## 1.22.65 (Windows verification pending)
+
+- Fix Bridge stop estimates: validation records typed candidate evidence independent of the warning label. Sent, Submitted, Working, Accepted and Partially filled stop-market candidates may contribute estimates, with unverified warnings retained. Terminal/rejected, duplicate/conflicting, quantity mismatch and missing metadata/currency safeguards remain. The same calculation supplies live display and complete historical stop samples.
+- Format parsed report prices and quantities using decimal dots, preserving precision and raw broker/DB identity. Entry-price decimal evidence from the stop price resolves single-separator ambiguity where supported. Ambiguous source text is retained rather than guessed. Applies to Closed/Open report table display and their print paths; history monetary output already uses invariant cents formatting.
+- Use rounded axis ranges and emphasized zero lines for position bars and print. Expand Open Positions table for up to 20 positions and shift history chart accordingly; reset scroll when reopening. Show stop-estimate coverage and warn when the current history period's last sample is over 15 minutes old or absent (weekends may trigger the warning).
+- Existing clipped-cell detail pop-up remains. Detailed diagnostic wording is unchanged. No historical stop backfill, new FX conversion, DB schema change, trading change, or Tracker Bridge V198 change.
 
 ## 1.22.64 (Windows verification pending)
 

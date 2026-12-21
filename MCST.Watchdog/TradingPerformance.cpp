@@ -635,7 +635,7 @@ void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
         if (GetFocus() == openWindow || IsChild(openWindow, GetFocus())) SetFocus(owner);
     }
     if (IsWindowVisible(openWindow) != static_cast<BOOL>(visible)) ShowWindow(openWindow, visible ? SW_SHOW : SW_HIDE);
-    if(becomingVisible) RefreshVisiblePositions();
+    if(becomingVisible) { RefreshVisiblePositions(); ScrollOpenPanel(openWindow,0); }
 }
 bool HandleOpenPerformanceMessage(MSG* message)
 {

@@ -1,4 +1,11 @@
-﻿## 1.22.64 (Windows verification pending)
+﻿## 1.22.65 (Windows verification pending)
+
+- Fix Bridge stop estimates: validation records typed candidate evidence independent of the warning label. Sent, Submitted, Working, Accepted and Partially filled stop-market candidates may contribute estimates, with unverified warnings retained. Terminal/rejected, duplicate/conflicting, quantity mismatch and missing metadata/currency safeguards remain. The same calculation supplies live display and complete historical stop samples.
+- Format parsed report prices and quantities using decimal dots, preserving precision and raw broker/DB identity. Entry-price decimal evidence from the stop price resolves single-separator ambiguity where supported. Ambiguous source text is retained rather than guessed. Applies to Closed/Open report table display and their print paths; history monetary output already uses invariant cents formatting.
+- Use rounded axis ranges and emphasized zero lines for position bars and print. Expand Open Positions table for up to 20 positions and shift history chart accordingly; reset scroll when reopening. Show stop-estimate coverage and warn when the current history period's last sample is over 15 minutes old or absent (weekends may trigger the warning).
+- Existing clipped-cell detail pop-up remains. Detailed diagnostic wording is unchanged. No historical stop backfill, new FX conversion, DB schema change, trading change, or Tracker Bridge V198 change.
+
+## 1.22.64 (Windows verification pending)
 
 - Open Positions **Month to date** and **Performance History** modes now both use the same Performance History broker/account/native currency and optional curve visibility. MTD always selects the current calendar month; linked mode selects the month shown in Performance History. Today and Custom range retain their independent live-table scope. Date edit fields are visible only for Custom range. Live positions remain independently selectable.
 - Both calendar-month views use a canonical scoped monthly snapshot, a common builder and the same five-curve trace/axis policies. The snapshot is invalidated on storage collection and refreshed on manual refresh and tab entry. The active selection is shared in memory even if INI writes fail; persistence errors are indicated.

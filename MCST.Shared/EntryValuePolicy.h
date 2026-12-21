@@ -74,6 +74,31 @@ inline bool EntryPriceNumber(std::wstring text, std::wstring& currency, EntryDec
     }
     return ParseEntryDecimal(text, price, decimalHint) && !price.negative && price.magnitude != 0;
 }
+inline std::wstring ReportDecimalText(const EntryDecimal& value) {
+    auto out=(value.negative?std::wstring(L"-"):std::wstring())+std::to_wstring(value.magnitude/value.scale);
+    if(value.scale>1){
+        auto fraction=std::to_wstring(value.magnitude%value.scale);
+        fraction.insert(0,std::to_wstring(value.scale).size()-1-fraction.size(),L'0');
+        out+=L"."+fraction;
+    }
+    return out;
+}
+inline std::wstring ReportQuantityText(const std::wstring& raw) {
+    EntryDecimal value;
+    return ParseEntryDecimal(raw,value)?ReportDecimalText(value):raw;
+}
+inline std::wstring ReportPriceText(const std::wstring& raw,wchar_t hint=0) {
+    EntryDecimal value; std::wstring currency;
+    if(!EntryPriceNumber(raw,currency,value,hint))return raw;
+    return ReportDecimalText(value)+(currency.empty()?L"":L" "+currency);
+}
+inline wchar_t ReportPriceHint(const std::wstring& raw) {
+    const auto dot=raw.find_last_of(L'.'),comma=raw.find_last_of(L',');
+    const auto pos=dot==std::wstring::npos?comma:comma==std::wstring::npos?dot:(std::max)(dot,comma);
+    if(pos==std::wstring::npos)return 0;
+    EntryDecimal value;std::wstring currency;
+    return EntryPriceNumber(raw,currency,value)&&value.scale>1?raw[pos]:0;
+}
 // Stock entry value = |quantity| * reported average entry price, rounded once to cents.
 // No instrument multiplier, FX conversion, or entry price reconstruction is assumed.
 inline bool CalculateEntryValue(const std::wstring& quantityText, const std::wstring& priceText,

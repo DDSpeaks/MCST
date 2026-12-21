@@ -12,6 +12,7 @@ def run(arguments):
 with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
     suites = [
         ('live-stop-fallback', ['MCST.Tests/LiveStopFallbackTests.cpp'], []),
+        ('bridge-stop-states', ['MCST.Tests/BridgeStopStateTests.cpp'], []),
         ('instrument-research', ['MCST.Tests/InstrumentResearchTests.cpp'], []),
         ('instrument-ui', ['MCST.Tests/InstrumentScanUiTests.cpp'], ['-Wno-misleading-indentation']),
         ('automatic-bridge', ['MCST.Tests/AutomaticBridgePolicyTests.cpp'], []),

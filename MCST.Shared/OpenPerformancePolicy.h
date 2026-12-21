@@ -104,6 +104,7 @@ struct PositionPerformance
     long double quantity = 0, entry = 0;
     int direction = 0;
     bool currentKnown = false, stopKnown = false, logStop = false;
+    bool bridgeStopCandidate = false; // validated order evidence, not display text
     std::wstring stopPriceText, stopSource;
     std::int64_t current = 0, stop = 0;
     std::wstring stopStatus = L"Orders unavailable", stopPrices;
@@ -132,6 +133,31 @@ inline bool ClosingAction(int direction, const std::wstring& action)
 {
     const auto token = PerformanceToken(action);
     return direction > 0 ? token == L"sell" : token == L"buytocover" || token == L"buy";
+}
+// Render price/quantity fields without changing the original broker records.
+inline std::wstring ReportPositionEntry(const PositionPerformance& p) {
+    return ReportPriceText(p.entryText,ReportPriceHint(p.stopPriceText));
+}
+inline std::wstring ReportPositionStop(const PositionPerformance& p) {
+    auto raw=p.stopPriceText;
+    if(raw.empty())return raw;
+    std::wstring result;
+    std::size_t start=0;
+    while(start<raw.size()){
+        const auto end=raw.find(L"; ",start);
+        auto part=raw.substr(start,end==std::wstring::npos?end:end-start);
+        const auto at=part.find(L" @ ");
+        if(at!=std::wstring::npos)part=ReportQuantityText(part.substr(0,at))+L" @ "+ReportPriceText(part.substr(at+3),ReportPriceHint(p.entryText));
+        else {
+            const auto suffix=part.find(L" (");
+            part=ReportPriceText(part.substr(0,suffix),ReportPriceHint(p.entryText))+(suffix==std::wstring::npos?L"":part.substr(suffix));
+        }
+        if(!result.empty())result+=L"; ";
+        result+=part;
+        if(end==std::wstring::npos)break;
+        start=end+2;
+    }
+    return result;
 }
 inline void CalculatePositionStop(PositionPerformance& position, const PerformanceRows& orders,
     bool ordersAvailable, const InstrumentTermsMap& terms)

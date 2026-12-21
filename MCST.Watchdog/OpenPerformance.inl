@@ -143,6 +143,8 @@ constexpr UINT_PTR kOpenTimer = 2039;
 HWND openWindow = nullptr;
 HFONT openBody = nullptr, openHeading = nullptr, openNumber = nullptr;
 int openScroll = 0, openHeight = 1310, openWheel = 0;
+int openTableExtra=0;
+void LayoutOpenPanel(HWND h);
 std::size_t openPage = 0;
 OpenPerformancePreferences openPreferences;
 std::vector<OpenSeries> openChoices;
@@ -288,12 +290,17 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
     } catch (const std::exception&) { openHistory={};openHistoryKey.clear();openStatus += L" | Stored history unavailable."; }
     openTableRows.clear();
     for (const auto& position : openView.positions) {
+        auto protection=position.stopStatus;
+        if(!position.stopPrices.empty() && protection.find(position.stopPrices)==0)
+            protection.replace(0,position.stopPrices.size(),mcst::ReportPositionStop(position));
         openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
-            position.quantityText, position.entryText,
+            mcst::ReportQuantityText(position.quantityText), mcst::ReportPositionEntry(position),
             position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
-            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", position.stopPriceText, position.stopStatus});
+            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", mcst::ReportPositionStop(position), protection});
     }
     ListView_SetItemCountEx(GetDlgItem(h, kOpenTable), static_cast<int>(openTableRows.size()), 0);
+    const int extra=24*(std::max)(0,static_cast<int>((std::min)(openTableRows.size(),std::size_t{20}))-6);
+    if(extra!=openTableExtra){openTableExtra=extra;LayoutOpenPanel(h);}
     openPage = (std::min)(openPage, openView.positions.empty() ? std::size_t{0} : (openView.positions.size() - 1) / 6);
     EnableWindow(GetDlgItem(h, kOpenPrevious), openPage > 0);
     EnableWindow(GetDlgItem(h, kOpenNext), (openPage + 1) * 6 < openView.positions.size());
@@ -305,7 +312,7 @@ void LayoutOpenPanel(HWND h)
     RECT client{}; GetClientRect(h, &client);
     const int dpi = MonthlyDpi(h);
     const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
-    openHeight = px(1310);
+    openHeight = px(1310+openTableExtra);
     openScroll = (std::max)(0, (std::min)(openScroll, openHeight - static_cast<int>(client.bottom)));
     SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
     info.nMax = openHeight - 1; info.nPage = static_cast<UINT>((std::max)(0, static_cast<int>(client.bottom))); info.nPos = openScroll;
@@ -313,14 +320,14 @@ void LayoutOpenPanel(HWND h)
     GetClientRect(h, &client);
     const int width = MulDiv(static_cast<int>(client.right), 96, dpi);
     const auto move = [&](int id, int x, int y, int w, int height) {
-        MoveWindow(GetDlgItem(h, id), px(x), px(y) - openScroll, px((std::max)(1, w)), px(height), FALSE);
+        MoveWindow(GetDlgItem(h, id), px(x), px(y+(y>=930?openTableExtra:0)) - openScroll, px((std::max)(1, w)), px(height), FALSE);
     };
     move(kOpenCurrency, width - 352, 12, 144, 28);
     move(kOpenPrint, width - 196, 12, 180, 28);
     move(kOpenSeries, 16, 56, width - 492, 260); move(kOpenRefresh, width - 464, 56, 92, 28);
     move(kOpenTerms, width - 360, 56, 204, 28); move(kOpenLogSettings, width - 144, 56, 128, 28);
     move(kOpenPrevious, width - 246, 422, 110, 26); move(kOpenNext, width - 126, 422, 110, 26);
-    move(kOpenTable, 16, 733, width - 32, 180);
+    move(kOpenTable, 16, 733, width - 32, 180+openTableExtra);
     const int fractions[] = {12, 7, 6, 12, 10, 10, 14, 29};
     for (int i = 0; i < 8; ++i) ListView_SetColumnWidth(GetDlgItem(h, kOpenTable), i, px(width - 54) * fractions[i] / 100);
     move(kOpenPeriod, 16, 966, 170, 180);
@@ -358,7 +365,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenFill(dc, client, RGB(255, 255, 255)); SetBkMode(dc, TRANSPARENT);
     const int dpi = MonthlyDpi(h), width = MulDiv(static_cast<int>(client.right), 96, dpi);
     const auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
-    const auto box = [&](int x, int y, int w, int height) { return RECT{px(x), px(y) - openScroll, px(x + w), px(y + height) - openScroll}; };
+    const auto box = [&](int x, int y, int w, int height) { const int offset=y>=930?openTableExtra:0; return RECT{px(x), px(y+offset) - openScroll, px(x + w), px(y + offset + height) - openScroll}; };
     const auto label = [&](const std::wstring& value, int x, int y, int w, int height, HFONT font, COLORREF color) {
         OpenText(dc, value, box(x, y, w, height), font, color);
     };
@@ -409,7 +416,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         }
         label(OpenAmount(amount, openSelection.currency), width - 218, y, 202, 28, openBody, amount.Available() ? OpenSign(amount.cents) : muted);
     }
-    std::wstring coverage = std::to_wstring(openView.positions.size()) + L" positions | " + std::to_wstring(std::count_if(openView.positions.begin(), openView.positions.end(), [](const auto& position) { return position.stopKnown; })) + L" calculated stop results";
+    std::wstring coverage = std::to_wstring(std::count_if(openView.positions.begin(), openView.positions.end(), [](const auto& position) { return position.stopKnown; })) + L" of " + std::to_wstring(openView.positions.size()) + L" positions with stop estimates";
     if (current.Complete() && stop.Complete()) {
         auto room = current.cents;
         if (mcst::AddReportedMoney(room, -stop.cents)) coverage += L" | Room to stops: " + SignedMonthlyMoney(room) + L" " + openSelection.currency;
@@ -423,17 +430,16 @@ void PaintOpenPanel(HWND h, HDC dc)
         if (p.currentKnown) { lo = (std::min)(lo, static_cast<long double>(p.current)); hi = (std::max)(hi, static_cast<long double>(p.current)); }
         if (p.stopKnown) { lo = (std::min)(lo, static_cast<long double>(p.stop)); hi = (std::max)(hi, static_cast<long double>(p.stop)); }
     }
-    if (lo == hi) hi = lo + 100;
+    const auto axis=mcst::HistoryNiceAxis(lo,hi);lo=axis.lo;hi=axis.hi;
     const int left = 110, right = width - 20, top = 490, bottom = 655;
     const auto yValue = [&](long double value) { return top + static_cast<int>((hi - value) * (bottom - top) / (hi - lo)); };
-    for (int i = 0; i <= 4; ++i) {
-        const auto value = hi - (hi - lo) * i / 4;
+    for (auto value=hi; value>=lo-axis.step/2; value-=axis.step) {
         const int y = yValue(value);
         OpenFill(dc, box(left, y, right - left, 1), RGB(220, 226, 234));
         label(mcst::ReportedMoneyText(static_cast<std::int64_t>(value)), 4, y - 10, 100, 20, openBody, muted);
     }
     const int zero = yValue(0);
-    OpenFill(dc, box(left, zero, right - left, 1), navy);
+    OpenFill(dc, box(left, zero, right - left, 2), navy);
     for (std::size_t i = begin; i < end; ++i) {
         const auto& position = openView.positions[i];
         const int columnWidth = (right - left) / static_cast<int>((std::max)(std::size_t{1}, end - begin));
@@ -474,8 +480,11 @@ void PaintOpenPanel(HWND h, HDC dc)
         label(mcst::ReportedMoneyText(value),4,y-10,100,20,openBody,muted);
     }
     label(openHistoryScope.currency,4,1012,100,20,openBody,muted);
-    const auto chartScope=L"History: "+openHistoryScope.profile+L" / "+openHistoryScope.account+L" / "+openHistoryScope.currency;
-    label(chartScope,plotLeft,994,width-plotLeft-22,22,openBody,navy);
+    auto chartScope=L"History: "+openHistoryScope.profile+L" / "+openHistoryScope.account+L" / "+openHistoryScope.currency;
+    std::int64_t sampleMinute=0,currentMinute=0;
+    const bool stale=!mcst::HistoryPeriodEnded(period,now()) && (!mcst::PerformanceMinute(period.lastSample,sampleMinute)||!mcst::PerformanceMinute(now(),currentMinute)||currentMinute-sampleMinute>15);
+    if(stale)chartScope+=L" | STALE / NO LIVE SAMPLE";
+    label(chartScope,plotLeft,994,width-plotLeft-22,22,openBody,stale?RGB(154,88,0):navy);
     const auto chartStatus=L"Samples: "+std::to_wstring(period.sampleCount)+L" | Events: "+std::to_wstring(period.closedCount)+L" | Last sample: "+(period.lastSample.empty()?L"Unavailable":period.lastSample);
     label(chartStatus,plotLeft,1016,width-plotLeft-22,22,openBody,muted);
     if((openPreferences.period==1||openPreferences.period==3)&&period.from.size()==10&&period.endMinute>period.firstMinute) {
@@ -494,8 +503,8 @@ void PaintOpenPanel(HWND h, HDC dc)
         const auto oldPen=SelectObject(dc,pen);
         for(const auto& point:HistoryTrace(period,series,range,(std::max)(1,plotRight-plotLeft),plotBottom-plotTop,true)) {
             const int x=plotLeft+point.x,y=plotTop+point.y;
-            if(point.connect)LineTo(dc,px(x),px(y)-openScroll);
-            else {MoveToEx(dc,px(x),px(y)-openScroll,nullptr);OpenFill(dc,box(x-2,y-2,5,5),reportHistoryColors[series]);}
+            if(point.connect)LineTo(dc,px(x),px(y+openTableExtra)-openScroll);
+            else {MoveToEx(dc,px(x),px(y+openTableExtra)-openScroll,nullptr);OpenFill(dc,box(x-2,y-2,5,5),reportHistoryColors[series]);}
         }
         SelectObject(dc,oldPen);DeleteObject(pen);
     }
@@ -728,7 +737,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             column.pszText = const_cast<wchar_t*>(columns[i]); column.cx = 100; column.fmt = i >= 2 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT;
             ListView_InsertColumn(table, i, &column);
         }
-        openScroll = openWheel = 0; openChoices.clear(); openHistoryDirty = false; openHistory={};openHistoryKey.clear();
+        openScroll = openWheel = openTableExtra = 0; openChoices.clear(); openHistoryDirty = false; openHistory={};openHistoryKey.clear();
         SetTimer(h, kOpenTimer, 5000, nullptr);
         RefreshOpenView(h, true); LayoutOpenPanel(h); return 0;
     }

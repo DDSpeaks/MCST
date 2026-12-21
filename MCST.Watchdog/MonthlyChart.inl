@@ -107,7 +107,7 @@ void ShowMonthlyDrill(HWND h, std::size_t month) {
         chartView.tableTimes.push_back(row[2] + L" " + time);
         const auto& trade = event->trade;
         const auto side = trade.side.empty() ? L"Unavailable" : trade.side;
-        const auto quantity = trade.quantity.empty() ? L"Unavailable" : trade.quantity;
+        const auto quantity = trade.quantity.empty() ? L"Unavailable" : mcst::ReportQuantityText(trade.quantity);
         const auto entryValue = mcst::EntryValueText(trade.quantity, trade.averageEntryPrice, trade.decimalSeparator);
         chartView.tableRows.push_back({row[3], row[4], side, quantity, entryValue, SignedMonthlyMoney(event->cents)});
         out << row[3] << L"\t" << row[4] << L"\t" << side << L"\t" << quantity

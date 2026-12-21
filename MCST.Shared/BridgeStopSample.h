@@ -49,6 +49,10 @@ inline PerformanceRows ParseStopSample(const std::wstring& data, unsigned long p
     if(!std::getline(in,line) || line.find(L"TYPE ")!=0) return {};
     return rows;
 }
+inline bool BridgeEstimateState(const std::wstring& state) {
+    const auto token=PerformanceToken(state);
+    return token==L"sent" || token==L"working" || token==L"accepted" || token==L"submitted" || token==L"partiallyfilled";
+}
 inline void ShowStopSample(PositionPerformance& p,const PerformanceRows& rows) {
     if(p.stopKnown || !p.direction || p.quantity<=0 || p.stopStatus==L"Duplicate position key; result withheld") return;
     std::map<std::wstring,std::vector<std::wstring>> candidates;
@@ -63,7 +67,7 @@ inline void ShowStopSample(PositionPerformance& p,const PerformanceRows& rows) {
         }
         if(!ClosingAction(p.direction,r[8]) || PerformanceToken(r[7])!=L"stop") continue;
         long double qty=0,filled=0,left=0,price=0;
-        if((state!=L"sent" && state!=L"working" && state!=L"accepted" && state!=L"submitted" && state!=L"partiallyfilled") ||
+        if(!BridgeEstimateState(state) ||
            r[19].empty() || r[19]==L"0" || !r[2].empty() || (!r[20].empty() && r[20]!=L"0") ||
            !PerformanceNumber(r[9],qty) || !PerformanceNumber(r[10],filled) || filled<0 ||
            !PerformanceNumber(r[11],left) || left!=p.quantity || qty!=left+filled ||
@@ -76,6 +80,7 @@ inline void ShowStopSample(PositionPerformance& p,const PerformanceRows& rows) {
     }
     if(candidates.empty()) return;
     const auto& r=candidates.begin()->second;
+    p.bridgeStopCandidate=true;
     p.stopPriceText=r[13];
     p.stopSource=L"Bridge sample";
     p.stopStatus=L"WARNING: "+r[12]+L" unverified | Bridge #"+r[19];
@@ -85,7 +90,7 @@ inline void ShowStopSample(PositionPerformance& p,const PerformanceRows& rows) {
 inline void EstimateBridgeStops(OpenPerformanceData& view,const InstrumentTermsMap& terms) {
     for(auto& p:view.positions){
         if(p.stopSource!=L"Bridge sample" || p.stopKnown || !p.currentKnown || p.currency!=view.series.currency ||
-           p.stopStatus.find(L"WARNING: Sent unverified")!=0 || !p.direction || p.quantity<=0)continue;
+           !p.bridgeStopCandidate || !p.direction || p.quantity<=0)continue;
         long double price=0;
         if(!PerformanceNumber(p.stopPriceText,price) || price<=0)continue;
         wchar_t hint=0;

@@ -1,0 +1,9 @@
+﻿MCST-Watchdog 1.22.65 – Windows acceptance test
+
+1. Back up the existing database and rebuild Release x64 in Visual Studio 2022. Bridge V198 remains unchanged.
+2. Open Positions: verify Submitted unverified stop orders with valid quantity, entry, point value and currency generate an estimated P/L with a warning. A rejected, cancelled, expired, ambiguous or incomplete order must not generate a broker-derived estimate.
+3. Compare entry and stop prices to MultiCharts. Confirm 40,767 and 32,52 display as 40.767 and 32.52 when price evidence establishes decimal comma. Ambiguous raw data must not be reinterpreted.
+4. Check coverage X of Y and inspect the full source in the existing clipped-cell popup. Verify the table expands at 9 positions; scrolling the tab is still available. Switch away and back; top of tab should be visible.
+5. Check Open Positions bar axis and Print/PDF. Confirm new complete stop estimates are stored and the orange line appears in the appropriate native-currency history when a usable realized subtotal is available. Old missing observations remain missing.
+6. Compare linked monthly curves with the same scope in Performance History. Current period stale warning is expected if the last sample is older than 15 minutes, including weekends.
+7. Verify no loss of existing history and no change to strategy/order execution. Native Windows compilation and live broker acceptance pending.
