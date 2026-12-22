@@ -1,4 +1,5 @@
 #pragma once
+#include "CurrencyPolicy.h"
 #include "TradingPerformancePolicy.h"
 #include <algorithm>
 
@@ -58,20 +59,7 @@ inline bool ParseEntryDecimal(std::wstring text, EntryDecimal& out, wchar_t deci
     return true;
 }
 inline bool EntryPriceNumber(std::wstring text, std::wstring& currency, EntryDecimal& price, wchar_t decimalHint = 0) {
-    currency.clear();
-    for (std::size_t i = 0; i < text.size();) {
-        std::wstring token;
-        if (text[i] == L'$' || text[i] == 0x20AC || text[i] == 0x00A3 || text[i] == 0x00A5) {
-            token = text[i] == 0x20AC ? L"EUR" : std::wstring(1, text[i]); text.erase(i, 1);
-        } else if (text[i] >= L'A' && text[i] <= L'Z') {
-            auto end = i;
-            while (end < text.size() && text[end] >= L'A' && text[end] <= L'Z') ++end;
-            if (end - i != 3) return false;
-            token = text.substr(i, 3); text.erase(i, 3);
-        } else { ++i; continue; }
-        if (!currency.empty() && currency != token) return false;
-        currency = token;
-    }
+    if(!ExtractReportedCurrency(text,currency))return false;
     return ParseEntryDecimal(text, price, decimalHint) && !price.negative && price.magnitude != 0;
 }
 inline std::wstring ReportDecimalText(const EntryDecimal& value) {

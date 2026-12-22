@@ -11,6 +11,9 @@ def run(arguments):
 
 with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
     suites = [
+        ('money-policy', ['MCST.Tests/TradingPerformancePolicyTests.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
+        ('currency-recognition', ['MCST.Tests/CurrencyRecognitionTests.cpp'], []),
+        ('status-money', ['MCST.Tests/StatusReportMoneyHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('display-number', ['MCST.Tests/DisplayNumberTests.cpp'], []),
         ('live-stop-fallback', ['MCST.Tests/LiveStopFallbackTests.cpp'], []),
         ('bridge-stop-states', ['MCST.Tests/BridgeStopStateTests.cpp'], []),

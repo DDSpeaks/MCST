@@ -21,10 +21,17 @@
 #include "../MCST.Watchdog/DeveloperHelpContent.h"
 #include "../MCST.Watchdog/DashboardLayout.h"
 #include "../MCST.Watchdog/StatusReport.h"
+#include "../MCST.Shared/DisplayNumber.h"
 #include "../MCST.Watchdog/TrackerDateParser.h"
 
 namespace
 {
+    std::wstring ExpectedDecimal(std::wstring text)
+    {
+        const auto comma=text.find(L',');
+        if(comma!=std::wstring::npos)text.replace(comma,1,mcst::UserDecimalSeparator());
+        return text;
+    }
     void RequireContains(
         const std::wstring& report,
         const std::wstring& expected,
@@ -270,7 +277,7 @@ int RunLogicTests()
     const std::wstring report = BuildStatusReport(status, snapshot);
     RequireContains(
         report,
-        L"EUR +8,25",
+        ExpectedDecimal(L"EUR +8,25"),
         "Known-currency Open P/L total was not calculated correctly");
     const std::wstring headerLine = FindLineContaining(report, L"Average Price");
     if (DelimitedField(headerLine, 0) != L"Symbol" ||
@@ -285,21 +292,24 @@ int RunLogicTests()
     {
         throw std::runtime_error("Open Positions does not use the selected one-line column order");
     }
-    const std::wstring totalLine = FindLineContaining(report, L"EUR +8,25");
+    const std::wstring totalLine = FindLineContaining(report, ExpectedDecimal(L"EUR +8,25"));
     if (DelimitedField(totalLine, 0) != L"Total Open P/L" ||
-        DelimitedField(totalLine, 1) != L"EUR +8,25" ||
+        DelimitedField(totalLine, 1) != ExpectedDecimal(L"EUR +8,25") ||
         !DelimitedField(totalLine, 2).empty())
     {
         throw std::runtime_error("Open P/L total is not aligned or still contains a width-expanding comment");
     }
     RequireContains(
         report,
-        L"OPEN P/L ROWS NOT TOTALLED: 2",
+        L"OPEN P/L ROWS NOT TOTALLED: 1",
         "Ambiguous-currency Open P/L row was not excluded");
     RequireNotContains(
         report,
         L"NATIVE VALUE TOTAL",
         "The removed Native Value total notice is still present");
+
+    RequireContains(report, L"3,00 USD", "Bare dollar detail did not get a currency code");
+    RequireContains(report, ExpectedDecimal(L"USD +3,00"), "Bare dollar amount missing from USD sum");
 
     const std::wstring reportHtml = BuildStatusReportHtml(report);
     RequireContains(
@@ -459,11 +469,11 @@ int RunLogicTests()
 
     RequireContains(reportHtml, L"DEMOA:xnas", "Symbol is missing from the one-line Open Positions section");
     RequireContains(reportHtml, L"139,97", "Average Price is missing from the one-line Open Positions section");
-    RequireContains(reportHtml, L"419,91", "Native Value is missing from the one-line Open Positions section");
+    RequireContains(reportHtml, ExpectedDecimal(L"419,91"), "Native Value is missing from the one-line Open Positions section");
     RequireContains(reportHtml, L"now", "Last Update is missing from the one-line Open Positions section");
     RequireContains(
         reportHtml,
-        L"<span style=\"color:#15803D;font-weight:600;\">\u20ac 10,50</span>",
+        L"<span style=\"color:#15803D;font-weight:600;\">10,50 EUR</span>",
         "Positive Open P/L detail is not fully green");
     RequireContains(
         reportHtml,
@@ -471,7 +481,7 @@ int RunLogicTests()
         "Negative Open P/L detail is not fully red");
     RequireContains(
         reportHtml,
-        L"<span style=\"color:#15803D;font-weight:600;\">EUR +8,25</span>",
+        ExpectedDecimal(L"<span style=\"color:#15803D;font-weight:600;\">EUR +8,25</span>"),
         "Positive Open P/L total, currency code, and plus sign are not fully green");
 
     TrackerStatusSnapshot negativeSnapshot = snapshot;
@@ -482,7 +492,9 @@ int RunLogicTests()
         BuildStatusReportHtml(BuildStatusReport(status, negativeSnapshot));
     const std::wstring negativeSpan =
         L"<span style=\"color:#B4232A;font-weight:600;\">EUR -2,25</span>";
-    if (CountOccurrences(negativeTotalHtml, negativeSpan) != 2)
+    const auto localizedNegativeSpan=ExpectedDecimal(negativeSpan);
+    if (CountOccurrences(negativeTotalHtml, negativeSpan) != (negativeSpan==localizedNegativeSpan?2:1)||
+        CountOccurrences(negativeTotalHtml, localizedNegativeSpan) != (negativeSpan==localizedNegativeSpan?2:1))
         throw std::runtime_error("Negative Open P/L detail and total are not both fully red");
 
     snapshot.openPositions.rows = {
@@ -500,11 +512,11 @@ int RunLogicTests()
     const std::wstring currentCaptureReport = BuildStatusReport(status, snapshot);
     RequireContains(
         currentCaptureReport,
-        L"EUR +106,68",
+        ExpectedDecimal(L"EUR +106,68"),
         "Current Saxo capture Open P/L total was not calculated correctly");
-    const std::wstring currentTotalLine = FindLineContaining(currentCaptureReport, L"EUR +106,68");
+    const std::wstring currentTotalLine = FindLineContaining(currentCaptureReport, ExpectedDecimal(L"EUR +106,68"));
     if (DelimitedField(currentTotalLine, 0) != L"Total Open P/L" ||
-        DelimitedField(currentTotalLine, 1) != L"EUR +106,68" ||
+        DelimitedField(currentTotalLine, 1) != ExpectedDecimal(L"EUR +106,68") ||
         !DelimitedField(currentTotalLine, 2).empty())
     {
         throw std::runtime_error("Current Saxo total is not aligned or still contains a removed row-count comment");
@@ -583,7 +595,7 @@ int RunLogicTests()
         "First visible account's Position History total is missing");
     RequireContains(
         historyReport,
-        L"EUR -13,18",
+        ExpectedDecimal(L"EUR -13,18"),
         "Current-month realized P/L included the wrong rows or amount");
     RequireContains(
         historyReport,
@@ -591,15 +603,15 @@ int RunLogicTests()
         "Second visible account's Position History total is missing");
     RequireContains(
         historyReport,
-        L"EUR +7,25",
+        ExpectedDecimal(L"EUR +7,25"),
         "Second visible account's Position History amount is incorrect");
     RequireNotContains(
         historyReport,
-        L"EUR +900,00",
+        ExpectedDecimal(L"EUR +900,00"),
         "A Position History account absent from Accounts was included");
-    const std::wstring realizedLine = FindLineContaining(historyReport, L"EUR -13,18");
+    const std::wstring realizedLine = FindLineContaining(historyReport, ExpectedDecimal(L"EUR -13,18"));
     if (DelimitedField(realizedLine, 0) != L"Current month Realized P/L DEMO100001" ||
-        DelimitedField(realizedLine, 1) != L"EUR -13,18" ||
+        DelimitedField(realizedLine, 1) != ExpectedDecimal(L"EUR -13,18") ||
         !DelimitedField(realizedLine, 2).empty())
     {
         throw std::runtime_error("Realized P/L is not aligned or still contains a width-expanding comment");
@@ -614,11 +626,11 @@ int RunLogicTests()
         "Realized P/L still contains the removed explanatory comment");
     RequireContains(
         BuildStatusReportHtml(historyReport),
-        L"<span style=\"color:#B4232A;font-weight:600;\">EUR -13,18</span>",
+        ExpectedDecimal(L"<span style=\"color:#B4232A;font-weight:600;\">EUR -13,18</span>"),
         "Negative current-month realized P/L is not fully red");
     RequireContains(
         BuildStatusReportHtml(historyReport),
-        L"<span style=\"color:#15803D;font-weight:600;\">EUR +7,25</span>",
+        ExpectedDecimal(L"<span style=\"color:#15803D;font-weight:600;\">EUR +7,25</span>"),
         "Positive account-specific current-month realized P/L is not fully green");
 
     TrackerStatusSnapshot closedOnlySnapshot = snapshot;
@@ -626,7 +638,7 @@ int RunLogicTests()
     const std::wstring closedOnlyReport = BuildStatusReport(status, closedOnlySnapshot);
     RequireContains(
         closedOnlyReport,
-        L"EUR -13,18",
+        ExpectedDecimal(L"EUR -13,18"),
         "Current-month realized P/L disappeared when there were no open positions");
 
     AppConfig authenticationConfig;

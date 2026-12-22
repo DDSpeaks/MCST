@@ -144,13 +144,8 @@ mcst::PerformanceSeries PreferredHistoryScope(const PerformanceHistoryPreference
 // All reporting paths interpret stored native money in the same way. Keep raw
 // DB rows intact: their original P/L text is part of the deduplication key.
 void NormalizeHistoryMoney(mcst::PerformanceRows& rows) {
-    std::map<std::pair<std::wstring,std::wstring>,std::wstring> configured;
-    for(auto& row:rows)if(row.size()>=9) {
-        const auto key=std::make_pair(row[0],row[1]);
-        auto it=configured.find(key);
-        if(it==configured.end())it=configured.emplace(key,LoadPerformanceReportCurrency(row[0],row[1])).first;
-        row[8]=mcst::ResolveReportedDollar(row[8],it->second);
-    }
+    for(auto& row:rows)if(row.size()>=9)
+        row[8]=mcst::NormalizeReportedCurrencySymbols(row[8]);
 }
 struct HistoryInputs {mcst::PerformanceRows samples,closed;};
 HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {

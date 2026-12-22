@@ -6,11 +6,11 @@ using OpenSeries = mcst::PerformanceSeries;
 TrackerStatusSnapshot ReportCurrencySnapshot(TrackerStatusSnapshot snapshot)
 {
     for (auto& row : snapshot.openPositions.rows)
-        if (row.size() >= 8) row[6] = mcst::ResolveReportedDollar(row[6], LoadPerformanceReportCurrency(row[0], row[1]));
+        if (row.size() >= 8) row[6] = mcst::NormalizeReportedCurrencySymbols(row[6]);
     for (auto& row : snapshot.accounts.rows)
         if (row.size() >= 4)
             for (std::size_t column = 2; column < (std::min)(row.size(), std::size_t{5}); ++column)
-                row[column] = mcst::ResolveReportedDollar(row[column], LoadPerformanceReportCurrency(row[0], row[1]));
+                row[column] = mcst::NormalizeReportedCurrencySymbols(row[column]);
     // Position History is kept raw for its persistent event identity. Its
     // eight-column P/L is at index 7, not 8. Normalize copies after DB reads.
     return snapshot;
@@ -66,7 +66,7 @@ std::set<OpenSeries> ObservedPerformanceScopes(const TrackerStatusSnapshot& snap
         std::wstring currency;std::int64_t amount=0;
         const auto key=std::make_pair(profile,account);auto it=currencyCache.find(key);if(it==currencyCache.end())it=currencyCache.emplace(key,LoadPerformanceReportCurrency(profile,account)).first;
         const auto& configured=it->second;
-        if(!mcst::ParseReportedMoney(mcst::ResolveReportedDollar(money,configured),currency,amount))currency.clear();
+        if(!mcst::ParseReportedMoney(mcst::NormalizeReportedCurrencySymbols(money),currency,amount))currency.clear();
         if(currency.empty())currency=configured;
         found.insert({profile,account,currency});
     };
@@ -88,7 +88,7 @@ std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& sna
         std::wstring currency;std::int64_t amount=0;
         const auto key=std::make_pair(profile,account);auto it=currencyCache.find(key);if(it==currencyCache.end())it=currencyCache.emplace(key,LoadPerformanceReportCurrency(profile,account)).first;
         const auto& configured=it->second;
-        if(!mcst::ParseReportedMoney(mcst::ResolveReportedDollar(money,configured),currency,amount))currency.clear();
+        if(!mcst::ParseReportedMoney(mcst::NormalizeReportedCurrencySymbols(money),currency,amount))currency.clear();
         if(currency.empty())currency=configured;
         found.insert({profile,account,currency});
     };

@@ -1,0 +1,25 @@
+MCST-Watchdog 1.22.70 - validation
+
+Full portable performance suite: PASSED, including
+- raw $/EUR shared policy through Open/Closed Positions, realized groups,
+  monthly charts, Performance History and entry values
+- actual StatusReport.cpp generation: open/current-month totals, symbol-to-code
+  display copies, CAD/AUD explicit codes, negative/parenthesized amounts,
+  dot/comma conventions, conflicts, HTML and alert email output
+- preservation of original Tracker snapshots and MC price decimal text
+- Windows decimal separator regression
+- all 1.22.69 account summary regressions
+
+371 source/package checks and native Instrument Scan dispatch checks: PASSED.
+Native logic-test translation unit: compiled with g++/Windows substitutes.
+Native test expected totals now honor the Windows decimal separator and
+include bare-dollar amounts (only contradictory currency rows are excluded).
+
+Currency symbol/ISO recognition is in MCST.Shared/CurrencyPolicy.h.
+Reported-money and entry-price numeric parsers call that same extractor.
+Status report adapters contain no independent currency recognition rules.
+
+Environment: Linux / g++ C++17 with Windows/COM/SQLite test substitutes.
+Native Windows/MSVC compilation and live MultiCharts/email acceptance: NOT RUN.
+No email sent; no installation or publication performed.
+Source package only; no EXE/DLL binaries.

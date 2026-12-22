@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+#include "CurrencyPolicy.h"
 namespace mcst {
 // A zero without a currency carries no exchange exposure. Only for History.
 inline bool HistoryZero(std::wstring text) {
@@ -20,18 +21,7 @@ inline bool ParseReportedMoney(std::wstring text,std::wstring& currency,std::int
     const auto trim=[](std::wstring& v){const auto a=v.find_first_not_of(L' ');if(a==std::wstring::npos){v.clear();return;}v=v.substr(a,v.find_last_not_of(L' ')-a+1);};
     trim(text);bool negative=false;
     if(text.size()>1&&text.front()==L'('&&text.back()==L')'){negative=true;text=text.substr(1,text.size()-2);trim(text);}
-    for(std::size_t i=0;i<text.size();) {
-        if(text[i]==0x20AC){if(!currency.empty()&&currency!=L"EUR")return false;currency=L"EUR";text.erase(i,1);continue;}
-        if(text[i]>=L'A'&&text[i]<=L'Z') {
-            auto j=i;while(j<text.size()&&text[j]>=L'A'&&text[j]<=L'Z')++j;
-            if(j-i!=3)return false;
-            const auto found=text.substr(i,3);
-            if(!currency.empty()&&currency!=found)return false;
-            currency=found;text.erase(i,3);continue;
-        }
-        ++i;
-    }
-    if(currency.empty())return false;
+    if(!ExtractReportedCurrency(text,currency)||currency.size()!=3)return false;
     trim(text);
     if(!text.empty()&&(text.front()==L'-'||text.front()==L'+')){if(negative)return false;negative=text.front()==L'-';text.erase(0,1);trim(text);}
     if(text.empty())return false;
@@ -63,22 +53,30 @@ inline bool ParseReportedMoney(std::wstring text,std::wstring& currency,std::int
     if(amount>(maximum-minor)/100)return false;
     cents=static_cast<std::int64_t>(amount*100+minor);if(negative)cents=-cents;return true;
 }
-// User-selected default: a bare $ means USD. Explicit currency codes take priority.
-inline std::wstring ResolveReportedDollar(std::wstring text, const std::wstring& verifiedCurrency)
-{
-    const auto dollar = text.find(L'$');
-    if (dollar == std::wstring::npos || text.find(L'$', dollar + 1) != std::wstring::npos) return text;
-    std::wstring candidate = text; candidate[dollar] = L' ';
-    std::wstring currency; std::int64_t amount = 0;
-    // CAD $ / AUD $ and other explicit codes retain their original meaning.
-    if (ParseReportedMoney(candidate, currency, amount)) return candidate;
-    if (!verifiedCurrency.empty() && verifiedCurrency != L"USD") return text;
-    const auto first = candidate.find_first_not_of(L" \t\u00A0\u202F");
-    const auto last = candidate.find_last_not_of(L" \t\u00A0\u202F");
-    if (first != std::wstring::npos && candidate[first] == L'(' && candidate[last] == L')')
-        candidate.insert(last, L" USD");
-    else candidate += L" USD";
-    return ParseReportedMoney(candidate, currency, amount) && currency == L"USD" ? candidate : text;
+// Presentation-copy normalization uses the same parser as every total/chart.
+// Keep numeric spelling (including decimal separator and parentheses) intact.
+inline std::wstring NormalizeReportedCurrencySymbols(const std::wstring& original) {
+    if(original.find_first_of(L"$\u20ac")==std::wstring::npos)return original;
+    std::wstring currency;std::int64_t cents=0;
+    if(!ParseReportedMoney(original,currency,cents))return original;
+    auto normalized=original;
+    for(auto& ch:normalized)if(ch==L'$'||ch==0x20ac)ch=L' ';
+    std::wstring explicitCurrency;
+    if(!ParseReportedMoney(normalized,explicitCurrency,cents)) {
+        const auto first=normalized.find_first_not_of(L" \t\u00a0\u202f");
+        const auto last=normalized.find_last_not_of(L" \t\u00a0\u202f");
+        if(first!=std::wstring::npos&&normalized[first]==L'('&&normalized[last]==L')')
+            normalized.insert(last,L" "+currency);
+        else normalized+=L" "+currency;
+    }
+    const auto first=normalized.find_first_not_of(L" \t\u00a0\u202f");
+    const auto last=normalized.find_last_not_of(L" \t\u00a0\u202f");
+    return first==std::wstring::npos?original:normalized.substr(first,last-first+1);
+}
+// Compatibility alias for existing callers; currency choice cannot relabel a
+// reported amount. Recognition is controlled solely by CurrencyPolicy.h.
+inline std::wstring ResolveReportedDollar(const std::wstring& text,const std::wstring&) {
+    return NormalizeReportedCurrencySymbols(text);
 }
 inline bool AddReportedMoney(std::int64_t& total,std::int64_t value) {
     if((value>0&&total>(std::numeric_limits<std::int64_t>::max)()-value)||(value<0&&total<(std::numeric_limits<std::int64_t>::min)()-value))return false;

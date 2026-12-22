@@ -509,55 +509,13 @@ namespace
         return result;
     }
 
-    bool IsAsciiLetter(wchar_t ch)
+    // Adapter only: recognition and validation live in the shared money parser.
+    bool TryExtractKnownCurrency(const std::wstring& raw,std::wstring& currency,double* amount=nullptr)
     {
-        return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z');
-    }
-
-    bool TryExtractKnownCurrency(const std::wstring& raw, std::wstring& currency)
-    {
-        currency.clear();
-        const bool hasEuroSign = raw.find(L'\u20ac') != std::wstring::npos;
-        std::wstring explicitCurrency;
-
-        // Accept an explicit three-letter code such as EUR, USD or CHF. Symbols
-        // such as '$', 'kr' and the yen/yuan sign are deliberately not inferred:
-        // without an ISO code they can represent more than one currency.
-        for (std::size_t begin = 0; begin < raw.size();)
-        {
-            while (begin < raw.size() && !IsAsciiLetter(raw[begin]))
-                ++begin;
-            std::size_t end = begin;
-            while (end < raw.size() && IsAsciiLetter(raw[end]))
-                ++end;
-
-            if (end - begin == 3 &&
-                raw[begin] >= L'A' && raw[begin] <= L'Z' &&
-                raw[begin + 1] >= L'A' && raw[begin + 1] <= L'Z' &&
-                raw[begin + 2] >= L'A' && raw[begin + 2] <= L'Z')
-            {
-                const std::wstring candidate = raw.substr(begin, 3);
-                if (!explicitCurrency.empty() && explicitCurrency != candidate)
-                    return false;
-                explicitCurrency = candidate;
-            }
-            begin = end;
-        }
-
-        // Reject contradictory evidence instead of choosing one representation.
-        if (hasEuroSign && !explicitCurrency.empty() && explicitCurrency != L"EUR")
-            return false;
-        if (hasEuroSign)
-        {
-            currency = L"EUR";
-            return true;
-        }
-        if (!explicitCurrency.empty())
-        {
-            currency = explicitCurrency;
-            return true;
-        }
-        return false;
+        std::int64_t cents=0;
+        if(!mcst::ParseReportedMoney(raw,currency,cents))return false;
+        if(amount)*amount=static_cast<double>(cents)/100.0;
+        return true;
     }
 
     TrackerDateOrder WindowsDateOrderFallback()
@@ -685,8 +643,7 @@ namespace
 
             double realizedPl = 0.0;
             std::wstring currency;
-            if (ParseLocalizedNumber(row[7], realizedPl) &&
-                TryExtractKnownCurrency(row[7], currency))
+            if (TryExtractKnownCurrency(row[7], currency, &realizedPl))
             {
                 totalsByAccount[account][currency] += realizedPl;
             }
@@ -768,8 +725,7 @@ namespace
 
             double openPl = 0.0;
             std::wstring openPlCurrency;
-            if (ParseLocalizedNumber(row[1], openPl) &&
-                TryExtractKnownCurrency(row[1], openPlCurrency))
+            if (TryExtractKnownCurrency(row[1], openPlCurrency, &openPl))
             {
                 openPlTotalsByCurrency[openPlCurrency] += openPl;
             }
@@ -838,13 +794,22 @@ namespace
     }
 }
 
-std::wstring BuildStatusReport(const mcst::WatchdogSystemStatus& status, const TrackerStatusSnapshot& snapshot)
+std::wstring BuildStatusReport(const mcst::WatchdogSystemStatus& status, const TrackerStatusSnapshot& originalSnapshot)
 {
+    auto snapshot=originalSnapshot;
+    // Normalize only money columns, never symbols/identifiers/log messages.
+    for(auto& row:snapshot.accounts.rows)
+        for(std::size_t column=2;column<row.size();++column)
+            row[column]=mcst::NormalizeReportedCurrencySymbols(row[column]);
+    for(auto& row:snapshot.openPositions.rows)
+        if(row.size()>6)row[6]=mcst::NormalizeReportedCurrencySymbols(row[6]);
+    for(auto& row:snapshot.positionHistory.rows)
+        if(row.size()>7)row[7]=mcst::NormalizeReportedCurrencySymbols(row[7]);
     std::wostringstream out;
     out << L"MCST-Watchdog Status Report\n"
         << L"===========================\n";
     std::vector<std::pair<std::wstring, std::wstring>> identityRows = {
-        { L"Watchdog version", L"1.22.69" },
+        { L"Watchdog version", L"1.22.70" },
         { L"Tracker Bridge", L"MCST Tracker Bridge 1.0 (internal V" +
             std::to_wstring(snapshot.bridgeVersion) + L", protocol V" +
             std::to_wstring(snapshot.protocolVersion) + L")" },
@@ -1065,7 +1030,8 @@ std::wstring BuildStatusReportHtml(const std::wstring& plainText)
         const std::wstring cell = rawCell.substr(begin, end - begin + 1);
 
         double profit = 0.0;
-        const bool parsedProfit = ParseLocalizedNumber(cell, profit);
+        std::wstring profitCurrency;
+        const bool parsedProfit = TryExtractKnownCurrency(cell,profitCurrency,&profit)||ParseLocalizedNumber(cell, profit);
         const bool explicitNegative = cell.find(L'-') != std::wstring::npos;
         const bool explicitPositive = cell.find(L'+') != std::wstring::npos;
         if ((!parsedProfit || std::fabs(profit) < 0.0000001) &&
