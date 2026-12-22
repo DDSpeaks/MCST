@@ -66,7 +66,7 @@ std::wstring BuildOpenPrintDocument()
 {
     const auto currency = openSelection.currency;
     const auto scope = openSelection.profile + L" / " + openSelection.account + L" / " + currency;
-    const auto combined=mcst::CombineGroups(openMonthGroups,openView.current,currency);
+    const auto combined=openCombinedGroups;
     std::wstring body = L"<p>" + mcst::PrintEscape(openStatus) + L"</p><div class='cards'>" +
         PrintAmountCard(L"Reported realized today", GroupText(openDayGroups)) +
         PrintAmountCard(L"Reported realized this month", GroupText(openMonthGroups)) +

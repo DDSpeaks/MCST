@@ -1,8 +1,8 @@
-﻿# MCST 1.22.68 Research Source Candidate
+# MCST 1.22.69 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
 
-## 1.22.68 (Windows verification pending)
+## 1.22.69 (Windows verification pending)
 
 - Sign-based history card and summary colors; colored monetary print cells and cards. Preserve curve identity colors. Compact protection labels with full detail on click and print. Existing stop, history, sorting and settings policies retained.
 
@@ -149,3 +149,6 @@ Native MDI discovery requires a unique matching frame in the Bridge process. No 
 Developer Instrument Scan inventories exposed Tracker page fields without fixed production column schemas. Saves the existing Bridge snapshot alongside raw UI headers/cells and per-page errors. Selects recognized tabs and attempts restoration; isolated 90-second worker prevents a provider hang from blocking Watchdog. Portable packaging includes the script.
 
 This does not prove all private instrument metadata is available. Hidden columns and filtered rows are not enumerated, native instrument metadata discovery is unchanged, and no inferred values are promoted into calculations. No trading strategy changes. No Windows binaries are included or runtime-verified.
+
+
+1.22.69: Current account summaries retain all reported currencies and use fresh live positions instead of historical open samples. Windows user decimal separator is used for generated display/print numbers; original data and invariant storage/export are unchanged. See UPDATE_1.22.69.md.

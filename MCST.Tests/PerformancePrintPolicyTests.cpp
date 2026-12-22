@@ -20,5 +20,6 @@ int main()
     const auto document=mcst::PrintDocument(L"Closed <Trades>",L"Account & scope",L"now",table);
     check(document.find(L"window.print()")!=std::wstring::npos&&document.find(L"@media print")!=std::wstring::npos&&document.find(L"display:table-header-group")!=std::wstring::npos,"Print/PDF or pagination support missing");
     check(document.find(L"Closed &lt;Trades&gt;")!=std::wstring::npos&&document.find(L"https://")==std::wstring::npos,"Report escaped incorrectly or has external dependency");
-    std::cout<<"Print document tests passed: escape, all bar groups/rows, stop patterns, multipage CSS and printer/PDF controls.\n";
+    check(mcst::PrintResultText(L"-253.05 EUR\n+1.00 USD").find(L"<br>")!=std::wstring::npos&&mcst::PrintResultText(L"-253.05 EUR\n+1.00 USD").find(L"#247544")!=std::wstring::npos,"Separate currency print lines and colors");
+ std::cout<<"Print document tests passed: escape, all bar groups/rows, stop patterns, multipage CSS and printer/PDF controls.\n";
 }

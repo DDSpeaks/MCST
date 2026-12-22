@@ -1,5 +1,6 @@
 ﻿#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "../MCST.Shared/DisplayNumber.h"
 
 #include "StatusReport.h"
 #include "../MCST.Shared/MultiChartsProcessPolicy.h"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <iomanip>
+#include <locale>
 #include <iterator>
 #include <sstream>
 #include <vector>
@@ -131,9 +133,10 @@ namespace
     std::wstring FormatGb(unsigned long long bytes)
     {
         std::wostringstream out;
+        out.imbue(std::locale::classic());
         out << std::fixed << std::setprecision(1)
             << (static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0)) << L" GB";
-        return out.str();
+        return mcst::DisplayDecimal(out.str());
     }
 
     std::wstring FormatPercent(double value)
@@ -479,6 +482,7 @@ namespace
         const bool negative = value < 0.0;
         const double magnitude = std::fabs(value);
         std::wostringstream raw;
+        raw.imbue(std::locale::classic());
         raw << std::fixed << std::setprecision(2) << magnitude;
         std::wstring text = raw.str();
 
@@ -500,7 +504,7 @@ namespace
         else if (showPlusForPositive && magnitude > 0.0000001)
             result.push_back(L'+');
         result += grouped;
-        result += L',';
+        result += mcst::UserDecimalSeparator();
         result += decimalPart;
         return result;
     }
@@ -840,7 +844,7 @@ std::wstring BuildStatusReport(const mcst::WatchdogSystemStatus& status, const T
     out << L"MCST-Watchdog Status Report\n"
         << L"===========================\n";
     std::vector<std::pair<std::wstring, std::wstring>> identityRows = {
-        { L"Watchdog version", L"1.22.68" },
+        { L"Watchdog version", L"1.22.69" },
         { L"Tracker Bridge", L"MCST Tracker Bridge 1.0 (internal V" +
             std::to_wstring(snapshot.bridgeVersion) + L", protocol V" +
             std::to_wstring(snapshot.protocolVersion) + L")" },

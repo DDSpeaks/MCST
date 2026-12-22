@@ -1,0 +1,21 @@
+MCST-Watchdog 1.22.69 - validation
+
+Full portable performance validation suite: PASSED.
+371 source/package checks and native Instrument Scan dispatch/directory checks: PASSED.
+Final targeted rerun after final presentation/account-identity changes: PASSED
+  DisplayNumberTests, PerformancePrintPolicyTests,
+  PerformanceHistoryHarness, OpenPerformanceHarness.
+
+Exact screenshot regression:
+  realized EUR -253.05; realized USD -71.24; current USD -4.45
+  combined EUR -253.05 and USD -75.69; historical EUR +171.56 not reused.
+  Both actual panel refresh paths and Open print summary checked.
+  Stale/failed reads withhold current totals; confirmed flat account adds zero.
+  Completed months do not include current open positions.
+
+Windows decimal API mocked tests: comma, dot, query fallback, setting change.
+Invariant ReportedMoneyText and MultiCharts money parsing retained.
+
+Environment: Linux / g++ C++17; Win32, COM and SQLite dispatch substitutes.
+Native Windows/MSVC compilation and live MultiCharts acceptance: NOT RUN.
+No EXE/DLL binaries included. No publication or installation performed.

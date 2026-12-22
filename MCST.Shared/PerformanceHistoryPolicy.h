@@ -180,10 +180,10 @@ inline HistoryLayout MakeHistoryLayout(int width, int viewportHeight) {
     l.annual={pad,l.headerHeight+10,chartWidth,chartHeight};
     l.monthly={pad,l.annual.Bottom()+12,chartWidth,chartHeight};
     if (l.sideBySide) {
-        l.summary={l.annual.Right()+gap,l.annual.y,320,286};
+        l.summary={l.annual.Right()+gap,l.annual.y,320,370};
         l.legend={l.summary.x,l.summary.Bottom()+12,320,(std::max)(240,l.monthly.Bottom()-l.summary.Bottom()-12)};
     } else {
-        l.summary={pad,l.monthly.Bottom()+12,chartWidth,286};
+        l.summary={pad,l.monthly.Bottom()+12,chartWidth,370};
         l.legend={pad,l.summary.Bottom()+12,chartWidth,205};
     }
     l.height=(std::max)(viewportHeight,(std::max)(l.monthly.Bottom(),l.legend.Bottom())+32);

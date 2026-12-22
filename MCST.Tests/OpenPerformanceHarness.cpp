@@ -84,7 +84,7 @@ int main()
     RefreshVisiblePositions();
     mockDrawTexts.clear(); PaintOpenPanel(&panel,reinterpret_cast<HDC>(1));
     check(has(L"-253.05 EUR") && has(L"+150.00 USD"),"Mixed currencies not painted");
-    check(BuildOpenPrintDocument().find(L"-253.05 EUR / +150.00 USD")!=std::wstring::npos,"Print mixed currency separation");
+    check(BuildOpenPrintDocument().find(L"-253.05 EUR")!=std::wstring::npos&&BuildOpenPrintDocument().find(L"Unavailable USD")!=std::wstring::npos,"Print retains EUR loss and withholds combined USD without closed evidence");
     historyRows=originalHistory;RefreshVisiblePositions();
     OpenPerformanceProc(&panel, WM_MOUSEWHEEL, static_cast<WPARAM>(static_cast<std::uint16_t>(-120)) << 16, 0);
     check(openScroll > 0, "Open report wheel did not scroll");

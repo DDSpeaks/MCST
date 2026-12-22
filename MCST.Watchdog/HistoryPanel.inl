@@ -16,6 +16,7 @@ std::vector<OpenSeries> historyScopes;
 std::vector<std::wstring> historyBrokers;
 OpenSeries historySelected;
 mcst::HistoryPeriod historyAnnual, historyMonthly;
+AccountSummary historyAnnualSummary,historyMonthlySummary;
 mcst::HistoryLayout historyLayout;
 std::wstring historyNote=L"Waiting for stored snapshots", historyLoadedKey;
 HFONT historyBody=nullptr, historyHeading=nullptr, historyNumber=nullptr;
@@ -76,7 +77,7 @@ void ReloadHistoryData(HWND h) {
     const bool validDates=HistoryDates(h,year,month);
     if(scope.profile.empty()||scope.account.empty()||scope.currency.empty()||!validDates) {
         historyYear=validDates?year:0;historyMonth=validDates?month:0;
-        historyAnnual={};historyMonthly={};historyLoadedKey.clear();historySelected=scope;
+        historyAnnual={};historyMonthly={};historyAnnualSummary={};historyMonthlySummary={};historyLoadedKey.clear();historySelected=scope;
         historyNote=scope.profile.empty()?L"No broker/account identity has been received from MultiCharts."
             :scope.currency.empty()?L"Reporting currency unresolved for this account; no totals calculated."
             :L"Choose a valid four-digit year and month.";
@@ -88,7 +89,12 @@ void ReloadHistoryData(HWND h) {
     try {
         HistoryInputs inputs;mcst::HistoryPeriod monthly;
         {std::lock_guard<std::mutex> lock(guard);DB db;inputs=ReadHistoryInputs(db,scope,from,to);
-            monthly=ReadSharedMonthlyHistory(db,scope,monthFrom,&inputs,true);}
+            monthly=ReadSharedMonthlyHistory(db,scope,monthFrom,&inputs,true);
+            const auto today=now().substr(0,10);
+            historyAnnualSummary=BuildAccountSummary(inputs.closed,scope,from,(std::min)(date(year,12,31),today));
+            // RealizedGroups uses inclusive dates; rows are already bounded by the year.
+            const auto monthEnd=month==12?date(year,12,31):date(year,month,31);
+            historyMonthlySummary=BuildAccountSummary(inputs.closed,scope,monthFrom,(std::min)(monthEnd,today));}
         auto annual=mcst::BuildPerformanceHistory(inputs.samples,inputs.closed,scope,from,to,true);
         historyAnnual=std::move(annual);historyMonthly=std::move(monthly);historyLoadedKey=key;
         historyNote=L"Reported events: "+std::to_wstring(historyAnnual.closedCount)+L" / "+std::to_wstring(historyMonthly.closedCount)+
@@ -98,7 +104,7 @@ void ReloadHistoryData(HWND h) {
         const auto currentStamp=now();
         if(monthFrom<=currentStamp.substr(0,10)&&!mcst::HistoryPeriodEnded(historyMonthly,currentStamp)&&
            (!mcst::PerformanceMinute(historyMonthly.lastSample,sampleMinute)||!mcst::PerformanceMinute(currentStamp,currentMinute)||currentMinute-sampleMinute>15))
-            historyNote=L"STALE / NO LIVE SAMPLE | "+historyNote;
+            historyNote=L"CHART SAMPLES STALE / NO LIVE SAMPLE | "+historyNote;
         if(historyAnnual.excluded)historyNote+=L" (partial reported P/L)";
         if(historyAnnual.foreignClosed)historyNote+=L" | Year: "+HistoryForeignNote(historyAnnual);
         if(historyMonthly.foreignClosed)historyNote+=L" | Month: "+HistoryForeignNote(historyMonthly);
@@ -107,6 +113,7 @@ void ReloadHistoryData(HWND h) {
         historyNote+=L" | Valid open/combined/stop samples (year): "+counts(historyAnnual)+L" | Month: "+counts(historyMonthly);
     } catch(...) {
         if(!same){historyAnnual={};historyMonthly={};historyLoadedKey.clear();}
+        historyAnnualSummary={};historyMonthlySummary={};
         historyNote=same?L"History refresh failed; showing the previous successful read.":L"Stored history unavailable for this selection.";
     }
     historySelected=scope;historyYear=year;historyMonth=month;
@@ -121,12 +128,19 @@ std::optional<std::int64_t> HistoryLast(const mcst::HistoryPeriod& period,int cu
 std::optional<std::int64_t> HistoryOpenLast(const mcst::HistoryPeriod& period) {
     return mcst::HistorySummaryOpen(period,now());
 }
-std::wstring HistorySummaryText(const mcst::HistoryPeriod& period,int curve,const std::wstring& currency) {
+[[maybe_unused]] std::wstring HistorySummaryText(const mcst::HistoryPeriod& period,int curve,const std::wstring& currency) {
     if(curve!=0&&mcst::HistoryPeriodEnded(period,now()))return L"Closed period";
     const auto value=curve<0?HistoryOpenLast(period):HistoryLast(period,curve);
     auto result=HistoryAmount(value,currency);
     if(value&&curve>=0&&(period.excluded||period.foreignClosed))result=L"~ "+result;
     return result;
+}
+std::wstring HistoryAccountText(const mcst::HistoryPeriod& period,int curve) {
+    if(curve!=0&&mcst::HistoryPeriodEnded(period,now()))return L"Closed period";
+    const auto& groups=(&period==&historyAnnual?historyAnnualSummary:historyMonthlySummary)[curve<0?3:curve];
+    std::wstring result;
+    for(const auto& item:groups){if(!result.empty())result+=L"\n";result+=GroupAmount(item);}
+    return result.empty()?L"Unavailable":result;
 }
 bool HistoryCurveVisible(HWND h,int curve) {
     return curve<3||SendDlgItemMessageW(h,curve==3?historyPeakId:historyDrawdownId,BM_GETCHECK,0,0)==BST_CHECKED;
@@ -167,7 +181,7 @@ void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst
         const bool zero=std::fabs(v)<range.step/100;
         HistoryFill(dc,{plot.x,y,plot.w,zero?2:1},zero?RGB(130,145,160):RGB(220,226,234));
         if(v>=static_cast<long double>(INT64_MIN)&&v<static_cast<long double>(INT64_MAX))
-            HistoryText(dc,mcst::ReportedMoneyText(static_cast<std::int64_t>(std::round(v))),{chart.x+3,y-10,79,20},historyBody,historyMuted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+            HistoryText(dc,mcst::DisplayMoneyText(static_cast<std::int64_t>(std::round(v))),{chart.x+3,y-10,79,20},historyBody,historyMuted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
     }
     HistoryText(dc,historySelected.currency,{chart.x+3,chart.y+30,79,17},historyBody,historyMuted,DT_RIGHT|DT_SINGLELINE);
     if(period.endMinute>period.firstMinute&&historyYear&&historyMonth){
@@ -191,8 +205,8 @@ void DrawHistoryChart(HWND h,HDC dc,const mcst::HistoryPeriod& period,const mcst
 mcst::PerformanceRows HistorySummaryRows() {
     const auto& currency=historySelected.currency;const auto& y=historyAnnual;const auto& m=historyMonthly;
     mcst::PerformanceRows rows;
-    for(int i=0;i<3;++i)rows.push_back({historyCardNames[i],HistorySummaryText(y,i,currency),HistorySummaryText(m,i,currency)});
-    rows.insert(rows.begin()+1,{L"Open P/L",HistorySummaryText(y,-1,currency),HistorySummaryText(m,-1,currency)});
+    for(int i=0;i<3;++i)rows.push_back({historyCardNames[i],HistoryAccountText(y,i),HistoryAccountText(m,i)});
+    rows.insert(rows.begin()+1,{L"Open P/L",HistoryAccountText(y,-1),HistoryAccountText(m,-1)});
     rows.push_back({L"Max observed drawdown",HistoryAmount(y.maximumDrawdown,currency),HistoryAmount(m.maximumDrawdown,currency)});
     rows.push_back({L"Stored samples",std::to_wstring(y.sampleCount),std::to_wstring(m.sampleCount)});
     return rows;
@@ -202,14 +216,27 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     const auto& l=historyLayout;HistoryFill(dc,{0,0,l.width,l.headerHeight},historyHeader);
     HistoryText(dc,L"Performance History",{16,10,(std::max)(120,l.print.x-25),28},historyHeading,historyNavy);
     const auto filterLabel=[&](const std::wstring& name,const mcst::HistoryBox& b){HistoryText(dc,name,{b.x,b.y-23,b.w,22},historyBody,historyNavy);};
-    filterLabel(L"Broker",l.broker);filterLabel(L"Account / native currency",l.account);filterLabel(L"Year",l.year);filterLabel(L"Month",l.month);
+    filterLabel(L"Broker",l.broker);filterLabel(L"Account / chart currency",l.account);filterLabel(L"Year",l.year);filterLabel(L"Month",l.month);
     for(int i=0;i<6;++i){const int curve=i%3;const auto& card=l.cards[i];const auto& period=i<3?historyAnnual:historyMonthly;
         HistoryFill(dc,card,curve==0?RGB(235,242,252):curve==1?RGB(235,248,237):RGB(255,244,229));
         HistoryText(dc,std::wstring(historyCardNames[curve])+(i<3?L" (Year)":L" (Month)"),{card.x+6,card.y+6,card.w-12,23},historyBody,RGB(77,91,109),DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-        const auto value=HistorySummaryText(period,curve,historySelected.currency);
-        const auto amount=HistoryLast(period,curve);
-        const mcst::HistoryBox amountBox{card.x+6,card.y+30,card.w-12,35};
-        HistoryText(dc,value,amountBox,ReportCardValueFont(dc,value,HistoryRect(amountBox),historyNumber,historyHeading),amount?OpenSign(*amount):historyMuted,DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+        const auto value=HistoryAccountText(period,curve);
+        const mcst::HistoryBox amountBox{card.x+6,card.y+30,card.w-12,42};
+        const auto& groups=(i<3?historyAnnualSummary:historyMonthlySummary)[curve];
+        if(groups.empty()||(curve!=0&&mcst::HistoryPeriodEnded(period,now())))
+            HistoryText(dc,value,amountBox,historyHeading,historyMuted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+        else {
+            int line=0;
+            for(const auto& item:groups) {
+                if(line==2){HistoryText(dc,L"More in Print / PDF",{amountBox.x,amountBox.y+28,amountBox.w,14},historyBody,historyMuted,DT_CENTER|DT_SINGLELINE|DT_END_ELLIPSIS);break;}
+                const auto display=GroupAmount(item);
+                const int lineHeight=groups.size()>2?14:groups.size()>1?20:42;
+                const mcst::HistoryBox b{amountBox.x,amountBox.y+line*lineHeight,amountBox.w,lineHeight};
+                HistoryText(dc,display,b,groups.size()>1?historyBody:ReportCardValueFont(dc,display,HistoryRect(b),historyNumber,historyHeading),
+                    item.second.Available()?OpenSign(item.second.cents):historyMuted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+                ++line;
+            }
+        }
         // Use the exact same card rectangle for the caption, not fixed x offsets.
         HistoryText(dc,historyNames[curve],l.captions[i],historyBody,historyColors[curve],DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
@@ -221,14 +248,11 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     const auto& s=l.summary;HistoryFill(dc,s,RGB(250,251,253));HistoryFill(dc,{s.x,s.y,s.w,30},historySection);HistoryText(dc,L"Performance Summary",{s.x+10,s.y,s.w-20,30},historyHeading,RGB(255,255,255));
     const int first=s.w*46/100,second=(s.w-first)/2;const auto rows=HistorySummaryRows();
     HistoryFill(dc,{s.x,s.y+30,s.w,24},RGB(225,229,235));HistoryText(dc,L"Metric",{s.x+6,s.y+30,first-8,24},historyBody,historyNavy);HistoryText(dc,L"Year",{s.x+first,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);HistoryText(dc,L"Month",{s.x+first+second,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-    for(std::size_t i=0;i<rows.size();++i){const int y=s.y+55+static_cast<int>(i)*29;HistoryFill(dc,{s.x,y,s.w,28},i%2?RGB(237,242,247):RGB(250,251,253));HistoryText(dc,rows[i][0],{s.x+6,y,first-8,28},historyBody,historyNavy);for(int c=1;c<=2;++c)HistoryText(dc,rows[i][c],{s.x+first+(c-1)*second,y,second-4,28},historyBody,([&](){const auto& p=c==1?historyAnnual:historyMonthly;std::optional<std::int64_t> v;
-        if(i==0)v=HistoryLast(p,0);else if(i==1)v=HistoryOpenLast(p);else if(i==2||i==3)v=HistoryLast(p,static_cast<int>(i)-1);else if(i==4)v=p.maximumDrawdown;
-        if(i>=1&&i<=3&&mcst::HistoryPeriodEnded(p,now()))v.reset();
-        return v?OpenSign(*v):historyMuted;})(),DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
-    HistoryText(dc,L"Currency: "+(historySelected.currency.empty()?L"Unknown":historySelected.currency)+(historyAnnual.foreignClosed||historyMonthly.foreignClosed?L" (native only)":L""),{s.x+6,s.Bottom()-38,s.w-12,25},historyBody,historyMuted);
+    for(std::size_t i=0;i<rows.size();++i){const int y=s.y+55+static_cast<int>(i)*40;HistoryFill(dc,{s.x,y,s.w,39},i%2?RGB(237,242,247):RGB(250,251,253));HistoryText(dc,rows[i][0],{s.x+6,y,first-8,39},historyBody,historyNavy);for(int c=1;c<=2;++c)HistoryText(dc,rows[i][c],{s.x+first+(c-1)*second,y,second-4,39},historyBody,historyMuted,DT_RIGHT|DT_WORDBREAK|DT_NOPREFIX);}
+    HistoryText(dc,L"Cards: all currencies. Charts: "+historySelected.currency,{s.x+6,s.Bottom()-38,s.w-12,25},historyBody,historyMuted);
     const auto& g=l.legend;HistoryFill(dc,g,RGB(250,251,253));HistoryFill(dc,{g.x,g.y,g.w,30},historySection);HistoryText(dc,L"Legend & Information",{g.x+10,g.y,g.w-20,30},historyHeading,RGB(255,255,255));
     for(int j=0;j<5;++j){const int y=g.y+34+j*24;HistoryFill(dc,{g.x+10,y+10,24,3},historyColors[j]);HistoryText(dc,historyNames[j],{g.x+44,y,g.w-52,24},historyBody,historyColors[j]);}
-    HistoryText(dc,L"Closed periods: realized totals only. ~ = native-currency/partial subtotal; other currencies not converted. Stop fills estimated. Open P/L from entry.",{g.x+10,g.y+157,g.w-20,g.h-160},historyBody,historyMuted,DT_WORDBREAK);
+    HistoryText(dc,L"Cards show all reported currencies separately; no FX conversion. Charts use selected currency. Current open/stop totals require live data (max 1 minute old). Closed periods: realized only. Stop fills estimated.",{g.x+10,g.y+157,g.w-20,g.h-160},historyBody,historyMuted,DT_WORDBREAK);
     HistoryText(dc,(historyPreferenceSaveFailed?L"Settings not saved to INI; current session linked. | ":L"")+historyNote,{16,l.height-30,l.width-32,26},historyBody,historyMuted);
 }
 

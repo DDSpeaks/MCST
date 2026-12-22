@@ -103,6 +103,42 @@ std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& sna
     for(auto it=found.begin();it!=found.end();){if(it->currency.empty()&&std::any_of(found.begin(),found.end(),[&](const OpenSeries& other){return other.profile==it->profile&&other.account==it->account&&!other.currency.empty();}))it=found.erase(it);else ++it;}
     return {found.begin(),found.end()};
 }
+// Account summaries retain every reported currency. Stored open samples are
+// chart observations only; current cards use the same live read as Open Positions.
+using AccountSummary = std::array<mcst::MoneyGroups,4>; // realized, combined, stop, open
+AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenSeries& scope,
+    const std::wstring& from,const std::wstring& to) {
+    AccountSummary result;
+    result[0]=mcst::RealizedGroups(rows,scope,from,to);
+    const auto stamp=now();
+    if(from>stamp.substr(0,10)||to<stamp.substr(0,10))return result;
+    std::int64_t captured=0,current=0;
+    const bool fresh=mcst::PerformanceMinute(openCaptured,captured)&&mcst::PerformanceMinute(stamp,current)&&
+        current>=captured&&current-captured<=1;
+    const auto live=OpenSeriesList(openLatest);
+    const auto identifies=[&](const auto& row){return row.size()>=2&&row[0]==scope.profile&&row[1]==scope.account;};
+    const bool present=(openLatest.openPositions.ok&&std::any_of(openLatest.openPositions.rows.begin(),openLatest.openPositions.rows.end(),identifies))||
+        (openLatest.accounts.ok&&std::any_of(openLatest.accounts.rows.begin(),openLatest.accounts.rows.end(),identifies));
+    std::set<std::wstring> currencies;
+    for(const auto& item:result[0])if(!item.first.empty())currencies.insert(item.first);
+    for(const auto& item:live)if(item.profile==scope.profile&&item.account==scope.account&&!item.currency.empty())currencies.insert(item.currency);
+    const auto terms=OpenTerms(openLatest);
+    for(const auto& currency:currencies) {
+        auto view=BuildOpenViewWithLogs(openLatest,openLatestOrders,terms,{scope.profile,scope.account,currency});
+        if(!fresh||!present||!openLatest.openPositions.ok){view.current={};view.stop={};}
+        result[3][currency]=view.current;
+        for(int curve=1;curve<=2;++curve) {
+            auto total=result[0].find(currency);
+            const auto& extra=curve==1?view.current:view.stop;
+            // No native closed evidence means unavailable, never an invented zero.
+            if(total!=result[0].end()&&extra.Complete()) {
+                result[curve][currency]=total->second;
+                result[curve][currency].Add(extra.cents);
+            } else ++result[curve][currency].missing;
+        }
+    }
+    return result;
+}
 void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders)
 {
     const auto logSettings = LoadStrategyStopLogSettings();
@@ -149,6 +185,7 @@ std::size_t openPage = 0;
 OpenPerformancePreferences openPreferences;
 std::vector<OpenSeries> openChoices;
 OpenSeries openSelection;
+mcst::MoneyGroups openCombinedGroups;
 mcst::OpenPerformanceData openView;
 mcst::MoneyGroups openDayGroups, openMonthGroups;
 mcst::HistoryPeriod openHistory;
@@ -168,7 +205,7 @@ std::wstring OpenAmount(const mcst::PerformanceAmount& amount, const std::wstrin
     return SignedMonthlyMoney(amount.cents) + L" " + currency + (amount.missing ? L" *" : L"");
 }
 std::wstring GroupAmount(const mcst::MoneyGroups::value_type& g) {
-    return g.first.empty() ? L"0.00" : OpenAmount(g.second,g.first);
+    return g.first.empty() ? mcst::DisplayMoneyText(0) : !g.second.Available()?L"Unavailable "+g.first:OpenAmount(g.second,g.first);
 }
 std::wstring GroupText(const mcst::MoneyGroups& groups) {
     std::wstring result;
@@ -245,7 +282,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
     }
     openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
         + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
-    openDayGroups.clear(); openMonthGroups.clear();
+    openDayGroups.clear(); openMonthGroups.clear(); openCombinedGroups.clear();
     try {
         DB db;
         const auto today = now().substr(0, 10), month = today.substr(0, 7) + L"-01";
@@ -253,6 +290,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
             {month, today, openSelection.profile, openSelection.account});
         NormalizeHistoryMoney(history);
         openMonthGroups=mcst::RealizedGroups(history,openSelection,month,today);
+        openCombinedGroups=BuildAccountSummary(history,openSelection,month,today)[1];
         openDayGroups=mcst::RealizedGroups(history,openSelection,today,today,
             openMonthGroups.size()==1 ? openMonthGroups.begin()->first : L"");
         auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
@@ -383,7 +421,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenText(dc, openStatus, box(16, 90, width - 32, 40), openBody, muted, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
     const wchar_t* labels[] = {L"Realized today", L"Realized this month", L"Open P/L now", L"Month realized + open"};
     const mcst::MoneyGroups amounts[] = {openDayGroups,openMonthGroups,
-        {{openSelection.currency,openView.current}},mcst::CombineGroups(openMonthGroups,openView.current,openSelection.currency)};
+        {{openSelection.currency,openView.current}},openCombinedGroups};
     const int cardWidth = (width - 68) / 4;
     for (int i = 0; i < 4; ++i) {
         const int x = 16 + i * (cardWidth + 12);
@@ -444,7 +482,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     for (auto value=hi; value>=lo-axis.step/2; value-=axis.step) {
         const int y = yValue(value);
         OpenFill(dc, box(left, y, right - left, 1), RGB(220, 226, 234));
-        label(mcst::ReportedMoneyText(static_cast<std::int64_t>(value)), 4, y - 10, 100, 20, openBody, muted);
+        label(mcst::DisplayMoneyText(static_cast<std::int64_t>(value)), 4, y - 10, 100, 20, openBody, muted);
     }
     const int zero = yValue(0);
     OpenFill(dc, box(left, zero, right - left, 2), navy);
@@ -513,7 +551,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         const auto value=static_cast<std::int64_t>(std::round(v));const int y=historyY(value);
         const bool zero=value==0;
         OpenFill(dc,box(plotLeft,y,plotRight-plotLeft,zero?2:1),zero?RGB(130,145,160):RGB(220,226,234));
-        label(mcst::ReportedMoneyText(value),4,y-10,100,20,openBody,muted);
+        label(mcst::DisplayMoneyText(value),4,y-10,100,20,openBody,muted);
     }
     label(openHistoryScope.currency,4,1012,100,20,openBody,muted);
     auto chartScope=L"History: "+openHistoryScope.profile+L" / "+openHistoryScope.account+L" / "+openHistoryScope.currency;

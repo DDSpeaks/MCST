@@ -44,7 +44,7 @@ std::wstring ChartSeriesLabel(const mcst::MonthlyChartSeries& series) {
         (series.currency.empty() ? L"unknown currency" : series.currency);
 }
 std::wstring SignedMonthlyMoney(std::int64_t cents) {
-    return (cents > 0 ? L"+" : L"") + mcst::ReportedMoneyText(cents);
+    return (cents > 0 ? L"+" : L"") + mcst::DisplayMoneyText(cents);
 }
 const mcst::MonthlyChartBucket* SelectedMonthlyBucket() {
     for (const auto& bucket : chartView.buckets) {
@@ -108,14 +108,14 @@ void ShowMonthlyDrill(HWND h, std::size_t month) {
         const auto& trade = event->trade;
         const auto side = trade.side.empty() ? L"Unavailable" : trade.side;
         const auto quantity = trade.quantity.empty() ? L"Unavailable" : mcst::ReportQuantityText(trade.quantity);
-        const auto entryValue = mcst::EntryValueText(trade.quantity, trade.averageEntryPrice, trade.decimalSeparator);
+        const auto entryValue = mcst::DisplayDecimal(mcst::EntryValueText(trade.quantity, trade.averageEntryPrice, trade.decimalSeparator));
         chartView.tableRows.push_back({row[3], row[4], side, quantity, entryValue, SignedMonthlyMoney(event->cents)});
         out << row[3] << L"\t" << row[4] << L"\t" << side << L"\t" << quantity
             << L"\t" << entryValue << L"\t" << SignedMonthlyMoney(event->cents) << L"\r\n";
     }
     if (details.events.empty()) out << (bucket.HasValue()
         ? L"No non-zero contributing events.\r\n" : L"No contributing events available.\r\n");
-    if (details.reconciled) out << L"Total: " << series.currency << L" " << mcst::ReportedMoneyText(details.cents) << L"\r\n";
+    if (details.reconciled) out << L"Total: " << series.currency << L" " << mcst::DisplayMoneyText(details.cents) << L"\r\n";
     else out << L"Total unavailable or withheld.\r\n";
     out << L"Reported P/L, not verified net profit. Full-month coverage and costs are not certified.\r\n";
     if (bucket.Partial()) out << L"Partial result: unparsed amounts are excluded. See diagnostic report for all stored rows.\r\n";
@@ -257,8 +257,8 @@ void PaintMonthlyChart(HWND h, HDC dc, int width, int height) {
     oldPen = SelectObject(dc, pen);
     MoveToEx(dc, plot.left, plot.top, nullptr); LineTo(dc, plot.left, plot.bottom);
     MoveToEx(dc, plot.left, plot.zero, nullptr); LineTo(dc, plot.right, plot.zero);
-    MonthlyChartText(dc, mcst::ReportedMoneyText(plot.maximum), RECT{4, plot.top - 8, plot.left - 8, plot.top + 14}, DT_RIGHT | DT_SINGLELINE);
-    MonthlyChartText(dc, mcst::ReportedMoneyText(plot.minimum), RECT{4, plot.bottom - 12, plot.left - 8, plot.bottom + 12}, DT_RIGHT | DT_SINGLELINE);
+    MonthlyChartText(dc, mcst::DisplayMoneyText(plot.maximum), RECT{4, plot.top - 8, plot.left - 8, plot.top + 14}, DT_RIGHT | DT_SINGLELINE);
+    MonthlyChartText(dc, mcst::DisplayMoneyText(plot.minimum), RECT{4, plot.bottom - 12, plot.left - 8, plot.bottom + 12}, DT_RIGHT | DT_SINGLELINE);
     if (plot.minimum < 0 && plot.maximum > 0) MonthlyChartText(dc, L"0.00", RECT{4, plot.zero - 9, plot.left - 8, plot.zero + 12}, DT_RIGHT | DT_SINGLELINE);
     static const wchar_t* months[] = {L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec"};
     for (const auto& bar : plot.bars) {

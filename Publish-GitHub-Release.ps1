@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.68'
-$CommitMessage = 'Release v1.22.68: Shared monthly report scope and native-currency safeguards'
+$ReleaseTag = 'v1.22.69'
+$CommitMessage = 'Release v1.22.69: Current account totals and Windows decimal separator'
 
 function Assert-ExitCode {
     param(

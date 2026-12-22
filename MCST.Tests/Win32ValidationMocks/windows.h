@@ -279,3 +279,13 @@ constexpr DWORD WS_CLIPSIBLINGS = 0x04000000;
 constexpr UINT RDW_INVALIDATE = 1, RDW_ERASE = 4, RDW_ALLCHILDREN = 128;
 inline UINT mockReportRedrawFlags = 0;
 inline BOOL RedrawWindow(HWND, const RECT*, void*, UINT flags) { mockReportRedrawFlags = flags; return TRUE; }
+
+// Presentation formatting queries the user's override, not a fixed country locale.
+inline constexpr const wchar_t* LOCALE_NAME_USER_DEFAULT=nullptr;
+inline constexpr DWORD LOCALE_SDECIMAL=0x0000000e;
+inline std::wstring mockDecimalSeparator=L".";
+inline int GetLocaleInfoEx(const wchar_t*,DWORD,wchar_t* output,int size){
+    if(mockDecimalSeparator.empty()||static_cast<int>(mockDecimalSeparator.size()+1)>size)return 0;
+    std::copy(mockDecimalSeparator.begin(),mockDecimalSeparator.end(),output);
+    output[mockDecimalSeparator.size()]=0;return static_cast<int>(mockDecimalSeparator.size()+1);
+}

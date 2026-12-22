@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "PerformanceHistoryPolicy.h"
+#include "DisplayNumber.h"
 #include <sstream>
 #include <optional>
 namespace mcst {
@@ -20,7 +21,7 @@ inline std::wstring PrintEscape(const std::wstring& value)
 }
 inline std::wstring PrintMoney(std::int64_t amount)
 {
-    return (amount > 0 ? L"+" : L"") + ReportedMoneyText(amount);
+    return (amount > 0 ? L"+" : L"") + DisplayMoneyText(amount);
 }
 inline std::wstring PrintColor(std::int64_t amount)
 {
@@ -32,14 +33,15 @@ inline std::wstring PrintResultText(const std::wstring& value)
     std::wstring out;
     std::size_t start=0;
     do {
-        const auto end=value.find(L" / ",start);
+        const auto slash=value.find(L" / ",start),newline=value.find(L'\n',start);
+        const auto end=(std::min)(slash,newline);
         const auto part=value.substr(start,end==std::wstring::npos?end:end-start);
         const auto first=part.find_first_not_of(L" ~");
         const wchar_t sign=first==std::wstring::npos?L' ':part[first];
         const auto color=sign==L'+'?PrintColor(1):sign==L'-'?PrintColor(-1):PrintColor(0);
         out+=L"<span style='color:"+color+L"'>"+PrintEscape(part)+L"</span>";
         if(end==std::wstring::npos)break;
-        out+=L" / ";start=end+3;
+        out+=end==newline?L"<br>":L" / ";start=end+(end==newline?1:3);
     } while(start<value.size());
     return out;
 }
@@ -117,7 +119,7 @@ inline std::wstring PrintTable(const std::vector<std::wstring>& headings, const 
             const auto heading=i<headings.size()?headings[i]:L"";
             const bool result=heading==L"Result"||heading==L"Open P/L"||heading==L"Stop P/L"||
                 ((heading==L"Year"||heading==L"Month")&&!row.empty()&&row[0]!=L"Stored samples");
-            html+=L"<td>"+(result?PrintResultText(row[i]):PrintEscape(row[i]))+L"</td>";
+            html+=L"<td style='white-space:pre-line'>"+(result?PrintResultText(row[i]):PrintEscape(row[i]))+L"</td>";
         }
         html += L"</tr>";
     }
@@ -128,7 +130,7 @@ inline std::wstring PrintDocument(const std::wstring& title, const std::wstring&
 {
     return L"<!doctype html><html lang='en'><meta charset='utf-8'><title>MCST - " + PrintEscape(title) +
         L"</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:12px 'Segoe UI',sans-serif;color:#1a2b3e;margin:20px}h1{font-size:25px}h2{font-size:17px;border-bottom:3px ridge #bdc5cf;padding-bottom:7px;margin-top:24px}p{line-height:1.5}.scope{background:#e1e5eb;padding:15px}.chart{break-inside:avoid;page-break-inside:avoid;margin:10px 0}svg{display:block;width:100%;height:auto;max-height:170mm}svg text{font:12px 'Segoe UI',sans-serif}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #cbd4df;padding:6px;vertical-align:top;overflow-wrap:anywhere}th{background:#edf2f7;text-align:left}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}.cards{display:flex;gap:12px;margin:12px 0}.card{flex:1;background:#f8fafc;padding:12px;border:1px solid #dce4ec}.card strong{display:block;font-size:21px;margin-top:5px}.tools{margin-bottom:20px}button{padding:10px 18px;font:inherit;cursor:pointer}@media print{body{margin:0}.tools{display:none}a{color:inherit}}</style>" +
-        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.68</p></div>" + body +
+        L"<div class='tools'><button onclick='window.print()'>Print / Save as PDF</button><p>Select a printer, Microsoft Print to PDF, or your browser's Save as PDF destination. For readable charts, keep landscape orientation.</p></div><div class='scope'><h1>" + PrintEscape(title) + L"</h1><p>" + PrintEscape(scope) + L"</p><p>Captured: " + PrintEscape(captured) + L" | MCST-Watchdog 1.22.69</p></div>" + body +
         L"<p>Snapshot report. Missing data is not zero. Stop scenarios are not guaranteed executions; log-derived levels are not broker-confirmed.</p></html>";
 }
 }
