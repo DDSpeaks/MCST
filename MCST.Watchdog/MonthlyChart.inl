@@ -6,7 +6,7 @@ constexpr int kMonthlyProfileLabel = 23, kMonthlySeriesLabel = 24, kMonthlyShowA
 constexpr std::size_t kMonthlyPageSize=12;
 struct MonthlyChartView {
     mcst::MonthlyChartData data;
-    mcst::PerformanceRows currentHistory;
+    mcst::PerformanceRows currentHistory, rangeHistory;
     std::vector<mcst::MonthlyChartBucket> buckets;
     mcst::MonthlyChartLayout layout;
     std::wstring fullReport, selectedMonth, detailText, detailTitle, detailNote;
@@ -15,6 +15,9 @@ struct MonthlyChartView {
     std::vector<std::int64_t> tableCents;
     std::vector<std::wstring> tableTimes;
     std::size_t series = 0, start = 0;
+    std::uint64_t storageRevision=0;
+    std::wstring loadedDay;
+    ULONGLONG refreshed=0;
     bool dirty = false, fullReportVisible = false, detailReconciled = false;
     int sortColumn = -1;
     bool sortAscending = true;
@@ -46,6 +49,23 @@ std::wstring ChartSeriesLabel(const mcst::MonthlyChartSeries& series) {
 std::wstring SignedMonthlyMoney(std::int64_t cents) {
     return (cents > 0 ? L"+" : L"") + mcst::DisplayMoneyText(cents);
 }
+// Same account/currency grouping used by Open Positions and Performance History.
+// A chart currency is a display filter; it cannot hide another realized currency
+// from the account-level summary cards.
+std::array<mcst::MoneyGroups,3> ClosedSummaryGroups() {
+    std::array<mcst::MoneyGroups,3> result;
+    if(chartView.series>=chartView.data.series.size())return result;
+    const auto& series=chartView.data.series[chartView.series];
+    const mcst::PerformanceSeries scope{series.profile,series.account,series.currency};
+    const auto today=now().substr(0,10),month=today.substr(0,7)+L"-01";
+    result[1]=mcst::RealizedGroups(chartView.currentHistory,scope,month,today);
+    result[0]=mcst::RealizedGroups(chartView.currentHistory,scope,today,today,
+        result[1].size()==1?result[1].begin()->first:L"");
+    result[2]=mcst::RealizedGroups(chartView.rangeHistory,scope,chartView.data.from,chartView.data.to);
+    return result;
+}
+std::wstring GroupAmount(const mcst::MoneyGroups::value_type&);
+std::wstring GroupText(const mcst::MoneyGroups&);
 const mcst::MonthlyChartBucket* SelectedMonthlyBucket() {
     for (const auto& bucket : chartView.buckets) {
         if (bucket.month == chartView.selectedMonth) return &bucket;
@@ -59,10 +79,10 @@ void ChartButtons(HWND h) {
     EnableWindow(GetDlgItem(h, kMonthlySeries), !chartView.data.series.empty());
     std::wstring note = chartView.dirty
         ? L"Filters changed. Press Refresh / Calculate. Chart and details still use the previous filters."
-        : L"Reported P/L from stored History. Bare $ defaults to USD; explicit codes take priority. * = partial; grey = unavailable. Select a month for events.";
+        : L"Cards: selected account, all reported currencies. Chart/table: selected currency. No FX conversion. * = partial. Select a month for events.";
     if (!chartView.dirty) {
         const auto today = now().substr(0, 10);
-        note = L"Current cards: " + today.substr(0, 7) + L"-01 to " + today + L"; chart/table: " + chartView.data.from + L" to " + chartView.data.to + L". " + note;
+        note = L"Today/MTD: " + today.substr(0, 7) + L"-01 to " + today + L"; chart/table: " + chartView.data.from + L" to " + chartView.data.to + L". " + note;
     }
     if (monthlyPreferenceSaveFailed) note = L"Could not save your selection. Check write access to the Watchdog INI. " + note;
     SetDlgItemTextW(h, kMonthlyNote, note.c_str());
@@ -159,6 +179,7 @@ void SetMonthlyChartData(HWND h, const std::vector<std::vector<std::wstring>>& r
     const std::vector<std::vector<std::wstring>>& contextRows = {},
     const mcst::PerformanceRows& currentHistory = {}) {
     chartView.currentHistory = currentHistory;
+    chartView.rangeHistory = rows;
     mcst::MonthlyChartSeries previous;
     bool hadPrevious = chartView.series < chartView.data.series.size();
     if (hadPrevious) previous = chartView.data.series[chartView.series];

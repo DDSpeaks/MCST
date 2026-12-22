@@ -114,7 +114,8 @@ inline BOOL FlushFileBuffers(HANDLE){return TRUE;}
 inline BOOL CloseHandle(HANDLE){return TRUE;}
 inline int MultiByteToWideChar(UINT,DWORD,const char* p,int n,wchar_t* out,int){if(out)for(int i=0;i<n;++i)out[i]=static_cast<unsigned char>(p[i]);return n;}
 inline int WideCharToMultiByte(UINT,DWORD,const wchar_t* p,int n,char* out,int,void*,void*){if(out)for(int i=0;i<n;++i)out[i]=static_cast<char>(p[i]);return n;}
-inline ULONGLONG GetTickCount64(){return 100;}
+inline ULONGLONG mockTickCount=100;
+inline ULONGLONG GetTickCount64(){return mockTickCount;}
 template<class T> BOOL CancelSynchronousIo(T){return TRUE;}
 inline BOOL DestroyWindow(HWND){return TRUE;}
 inline BOOL PostMessageW(HWND,UINT,WPARAM,LPARAM){return FALSE;}

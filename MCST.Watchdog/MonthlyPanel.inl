@@ -155,54 +155,39 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
     SelectObject(dc, monthlyBodyFont);
     SetTextColor(dc, RGB(97, 109, 124));
     MonthlyChartText(dc, L"Monthly results and contributing events", RECT{px(16), px(38) - monthlyScroll, client.right - px(16), px(60) - monthlyScroll}, DT_LEFT | DT_SINGLELINE);
-    std::wstring currency, rangeText = L"Unavailable", countText = L"0";
-    bool rangeValid = false, rangePartial = false;
-    std::int64_t rangeCents = 0;
-    const auto* bucket = SelectedMonthlyBucket();
-    if (chartView.series < chartView.data.series.size()) {
-        currency = chartView.data.series[chartView.series].currency;
-        bool sumOk = true;
-        for (const auto& month : chartView.buckets) {
-            rangePartial = rangePartial || month.Partial();
-            if (month.overflow) sumOk = false;
-            if (month.HasValue()) {
-                rangeValid = true;
-                if (sumOk && !mcst::AddReportedMoney(rangeCents, month.cents)) sumOk = false;
+    const auto groups=ClosedSummaryGroups();
+    const auto asOf=now().substr(0,10);
+    const std::wstring labels[]={L"Today "+asOf+L" *",L"MTD to "+asOf+L" *",L"Selected range (account)",L"Events (chart currency)"};
+    for(int i=0;i<4;++i) {
+        const auto fill=CreateSolidBrush(RGB(248,250,252));FillRect(dc,&monthlyCards[i],fill);DeleteObject(fill);
+        RECT label=monthlyCards[i];label.left+=px(14);label.top+=px(10);label.right-=px(12);label.bottom=label.top+px(22);
+        SelectObject(dc,monthlyBodyFont);SetTextColor(dc,RGB(77,91,109));
+        MonthlyChartText(dc,labels[i],label,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+        RECT number=label;number.top+=px(24);number.bottom=monthlyCards[i].bottom-px(4);
+        if(i==3) {
+            const auto count=std::to_wstring(chartView.tableRows.size());
+            SelectObject(dc,ReportCardValueFont(dc,count,number,monthlyNumberFont,monthlyHeadingFont));
+            SetTextColor(dc,RGB(26,43,62));MonthlyChartText(dc,count,number,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+        } else if(groups[i].empty()) {
+            SelectObject(dc,monthlyHeadingFont);SetTextColor(dc,RGB(97,109,124));
+            MonthlyChartText(dc,L"Unavailable",number,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+        } else {
+            int line=0;const int height=groups[i].size()>2?14:groups[i].size()>1?20:34;
+            for(const auto& item:groups[i]) {
+                RECT amount=number;amount.top+=px(line*height);amount.bottom=amount.top+px(height);
+                if(line==2) {
+                    SelectObject(dc,monthlyBodyFont);SetTextColor(dc,RGB(97,109,124));
+                    MonthlyChartText(dc,L"More in Print / PDF",amount,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);break;
+                }
+                const auto display=GroupAmount(item);
+                SelectObject(dc,groups[i].size()>1?monthlyBodyFont:ReportCardValueFont(dc,display,amount,monthlyNumberFont,monthlyHeadingFont));
+                SetTextColor(dc,item.second.Available()&&item.second.cents!=0?(item.second.cents<0?RGB(176,59,53):RGB(36,117,68)):RGB(26,43,62));
+                MonthlyChartText(dc,display,amount,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);++line;
             }
         }
-        rangeValid = rangeValid && sumOk;
-        if (rangeValid) rangeText = SignedMonthlyMoney(rangeCents) + L" " + currency + (rangePartial ? L" *" : L"");
-        if (bucket) {
-            countText = std::to_wstring(chartView.tableRows.size());
-        }
     }
-    mcst::PerformanceAmount todayAmount, monthAmount;
-    if (chartView.series < chartView.data.series.size()) {
-        const auto& selected = chartView.data.series[chartView.series];
-        const mcst::PerformanceSeries scope{selected.profile, selected.account, selected.currency};
-        const auto today = now().substr(0, 10);
-        todayAmount = mcst::ReportedPerformanceRange(chartView.currentHistory, scope, today, today);
-        monthAmount = mcst::ReportedPerformanceRange(chartView.currentHistory, scope, today.substr(0, 7) + L"-01", today);
-    }
-    const auto amountText = [&](const mcst::PerformanceAmount& amount) {
-        return amount.Available() ? SignedMonthlyMoney(amount.cents) + L" " + currency + (amount.missing ? L" *" : L"") : L"Unavailable";
-    };
-    const auto asOf = now().substr(0, 10);
-    const std::wstring labels[] = {L"Today " + asOf + L" *", L"MTD to " + asOf + L" *", L"Selected date range", L"Contributing events (month)"};
-    const std::wstring values[] = {amountText(todayAmount), amountText(monthAmount), rangeText, countText};
-    for (int i = 0; i < 4; ++i) {
-        auto fill = CreateSolidBrush(RGB(248, 250, 252));
-        FillRect(dc, &monthlyCards[i], fill); DeleteObject(fill);
-        RECT label = monthlyCards[i]; label.left += px(14); label.top += px(10); label.right -= px(12); label.bottom = label.top + px(22);
-        SelectObject(dc, monthlyBodyFont); SetTextColor(dc, RGB(77, 91, 109));
-        MonthlyChartText(dc, labels[i], label, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-        RECT number = label; number.top += px(24); number.bottom = monthlyCards[i].bottom - px(8);
-        SelectObject(dc, ReportCardValueFont(dc,values[i],number,monthlyNumberFont,monthlyHeadingFont));
-        const bool valid = i == 0 ? todayAmount.Available() : i == 1 ? monthAmount.Available() : i == 2 && rangeValid;
-        const auto value = i == 0 ? todayAmount.cents : i == 1 ? monthAmount.cents : i == 2 ? rangeCents : 0;
-        SetTextColor(dc, valid && value != 0 ? (value < 0 ? RGB(176, 59, 53) : RGB(36, 117, 68)) : RGB(26, 43, 62));
-        MonthlyChartText(dc, values[i], number, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
+    const auto* bucket=SelectedMonthlyBucket();
+    const auto currency=chartView.series<chartView.data.series.size()?chartView.data.series[chartView.series].currency:L"";
     SelectObject(dc, monthlyHeadingFont); SetTextColor(dc, RGB(26, 43, 62));
     MonthlyChartText(dc, L"Monthly result", RECT{px(16), px(314) - monthlyScroll, client.right - px(264), px(342) - monthlyScroll}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     MonthlyChartText(dc, chartView.fullReportVisible ? L"Diagnostic report and stored history" : chartView.detailTitle,
@@ -214,7 +199,7 @@ void PaintMonthlyPanel(HWND h, HDC dc) {
         auto fill = CreateSolidBrush(RGB(237, 246, 242)); FillRect(dc, &monthlyTotalRect, fill); DeleteObject(fill);
         RECT label = monthlyTotalRect; label.left += px(10); label.right -= px(10);
         SelectObject(dc, monthlyHeadingFont); SetTextColor(dc, RGB(26, 43, 62));
-        MonthlyChartText(dc, L"Total", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        MonthlyChartText(dc, L"Total ("+currency+L" chart/table)", label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         const std::wstring total = bucket && chartView.detailReconciled
             ? SignedMonthlyMoney(bucket->cents) + L" " + currency : L"Unavailable / withheld";
         SetTextColor(dc, bucket && chartView.detailReconciled && bucket->cents != 0
@@ -242,7 +227,7 @@ void InitializeMonthlyPanel(HWND h) {
     add(L"STATIC", L"To (YYYY-MM-DD)", 0, kMonthlyToLabel);
     add(L"STATIC", L"Broker/profile (blank = all)", 0, kMonthlyProfileLabel);
     add(L"STATIC", L"Account (blank = all)", 0, kMonthlyAccountLabel);
-    add(L"STATIC", L"Result series - broker / account / currency", 0, kMonthlySeriesLabel);
+    add(L"STATIC", L"Chart/table series - broker / account / currency", 0, kMonthlySeriesLabel);
     add(L"EDIT", (monthlyPreferences.from.empty() ? now().substr(0, 4) + L"-01-01" : monthlyPreferences.from).c_str(), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 1);
     add(L"EDIT", (monthlyPreferences.to.empty() ? now().substr(0, 10) : monthlyPreferences.to).c_str(), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 2);
     add(L"EDIT", monthlyPreferences.profile.c_str(), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 6);

@@ -1,0 +1,22 @@
+MCST-Watchdog 1.22.71 - validation
+
+Full portable performance validation suite: PASSED.
+375 source/package checks and native Instrument Scan dispatch checks: PASSED.
+
+Actual screenshot regression (ClosedSummarySyncHarness): PASSED
+- Closed Positions EUR chart: today USD -71.24 visible
+- MTD / selected account range: EUR -253.05 and USD -71.24
+- actual Closed/Open/Performance History realized summaries compared
+- changing chart currency leaves account totals unchanged
+- actual paint includes all amounts with red loss values
+- Print/PDF document contains both currencies and selected-range summary
+- new history row refreshed on tab entry and periodic revision check
+- series/month/sort/scroll/diagnostic mode preserved
+- current date summaries independent of historical selected chart range
+
+All existing currency, status report, locale, open/closed/history, print,
+stop, layout, persistence and data-quality regression suites passed.
+
+Environment: Linux / g++ C++17 with Windows/COM/SQLite test substitutes.
+Native Windows/MSVC build and live MC verification: NOT RUN.
+Source package only; no EXE/DLL binaries, installation or publication.

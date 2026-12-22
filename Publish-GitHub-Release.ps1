@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.70'
-$CommitMessage = 'Release v1.22.70: Shared currency recognition and status report sums'
+$ReleaseTag = 'v1.22.71'
+$CommitMessage = 'Release v1.22.71: Synchronize Closed Positions account summaries'
 
 function Assert-ExitCode {
     param(

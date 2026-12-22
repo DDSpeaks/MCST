@@ -35,11 +35,11 @@ std::wstring BuildClosedPrintDocument()
         const auto& series = chartView.data.series[chartView.series];
         scope = ChartSeriesLabel(series) + L" | Chart/table: " + chartView.data.from + L" to " + chartView.data.to;
         const auto today = now().substr(0, 10);
-        const mcst::PerformanceSeries selected{series.profile, series.account, series.currency};
-        const auto daily = mcst::ReportedPerformanceRange(chartView.currentHistory, selected, today, today);
-        const auto month = mcst::ReportedPerformanceRange(chartView.currentHistory, selected, today.substr(0, 7) + L"-01", today);
-        body = L"<div class='cards'>" + PrintAmountCard(L"Reported realized today: " + today, OpenAmount(daily, series.currency)) +
-            PrintAmountCard(L"Reported realized month to: " + today, OpenAmount(month, series.currency)) + L"</div>";
+        const auto groups=ClosedSummaryGroups();
+        body=L"<p>Summary cards: selected account, all reported currencies. Chart and event table: selected currency. No FX conversion.</p><div class='cards'>"+
+            PrintAmountCard(L"Reported realized today: "+today,GroupText(groups[0]))+
+            PrintAmountCard(L"Reported realized month to: "+today,GroupText(groups[1]))+
+            PrintAmountCard(L"Selected date range (account)",GroupText(groups[2]))+L"</div>";
         const auto count = mcst::MonthlyYearCount(chartView.buckets, chartView.start);
         std::vector<mcst::PrintBar> bars;
         for (std::size_t i = chartView.start; i < chartView.buckets.size() && i < chartView.start + count; ++i) {

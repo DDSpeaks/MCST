@@ -326,8 +326,35 @@ void report(HWND h){
   o<<L"\r\nDatabase: "<<(std::filesystem::path(GetApplicationDirectory())/L"TradingData"/L"TradingPerformance.db").wstring()<<L"\r\n";
  }catch(const std::exception& e){o<<L"\r\nError: "<<e.what();}
  const auto rendered=o.str();SetDlgItemTextW(h,5,rendered.c_str());
- if(chartReady)SetMonthlyChartData(h,chartRows,chartFrom,chartTo,chartAccount,chartProfile,rendered,contextRows,currentRows);
+ if(chartReady){
+  SetMonthlyChartData(h,chartRows,chartFrom,chartTo,chartAccount,chartProfile,rendered,contextRows,currentRows);
+  chartView.storageRevision=historyStorageRevision;chartView.loadedDay=now().substr(0,10);chartView.refreshed=GetTickCount64();
+ }
  else ClearMonthlyChart(h,L"Chart unavailable. Correct the error in the report below and refresh.",rendered);
+}
+// UI thread only. Refresh on tab entry and at most twice a minute while
+// visible. Preserve the active series/month/year, sort, report mode and scroll.
+void RefreshClosedPositions(bool force=false) {
+ if(!window||chartView.dirty)return;
+ const auto tick=GetTickCount64();
+ if(!force) {
+  std::lock_guard<std::mutex> lock(guard);
+  if((chartView.storageRevision==historyStorageRevision&&chartView.loadedDay==now().substr(0,10))||tick-chartView.refreshed<30000)return;
+ }
+ const auto preferences=monthlyPreferences;
+ const auto restoring=monthlyRestoringPreferences;
+ const int scroll=monthlyScroll,sortColumn=chartView.sortColumn;
+ const bool ascending=chartView.sortAscending,diagnostic=chartView.fullReportVisible;
+ monthlyPreferences.selectedMonth=chartView.selectedMonth;
+ monthlyPreferences.visibleMonth=chartView.start<chartView.buckets.size()?chartView.buckets[chartView.start].month:L"";
+ monthlyRestoringPreferences=true;report(window);monthlyRestoringPreferences=restoring;monthlyPreferences=preferences;
+ if(sortColumn>=0&&!chartView.tableRows.empty()) {
+  NMLISTVIEW click{};click.hdr.code=LVN_COLUMNCLICK;click.iSubItem=sortColumn;
+  chartView.sortColumn=sortColumn;chartView.sortAscending=!ascending;
+  MonthlyTableNotify(window,&click.hdr);
+ }
+ if(diagnostic){chartView.fullReportVisible=true;UpdateMonthlyDetails(window);ChartButtons(window);}
+ ScrollMonthlyPanel(window,scroll);
 }
 void saveReport(HWND h){
  std::wstring path(32768,L'\0');const std::wstring name=(chartView.fullReportVisible||chartView.selectedMonth.empty())?L"MCST-Monthly-Performance.txt":L"MCST-Monthly-Events-"+chartView.selectedMonth+L".txt";std::copy(name.begin(),name.end(),path.begin());
@@ -545,6 +572,7 @@ void SetTradingPerformanceVisible(HWND owner, bool visible, const RECT& bounds) 
         monthlyScroll = 0;
         monthlyWheelRemainder = 0;
         LayoutMonthlyPerformance(window);
+        RefreshClosedPositions(true);
     }
     if (visible) {
         RECT current{}; GetWindowRect(window, &current);
@@ -591,6 +619,7 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
     }
 }
 void RefreshVisiblePositions(){
+    if(window && IsWindowVisible(window)) RefreshClosedPositions();
     if(openWindow && IsWindowVisible(openWindow) && !termsWindow) RefreshOpenView(openWindow,true,false);
 }
 void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
