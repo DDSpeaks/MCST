@@ -53,6 +53,7 @@
     <ClInclude Include="OpenPerformance.inl" />
     <ClInclude Include="HistoryPanel.inl" />
     <ClInclude Include="../MCST.Shared/PerformanceHistoryPolicy.h" />
+    <ClInclude Include="../MCST.Shared/OpenPositionContinuity.h" />
     <ClInclude Include="../MCST.Shared/CurrencyPolicy.h" />
     <ClInclude Include="../MCST.Shared/DisplayNumber.h" />
     <ClInclude Include="PerformancePrinting.inl" />

@@ -1,8 +1,8 @@
-# MCST 1.22.71 Research Source Candidate
+# MCST 1.22.72 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.
 
-## 1.22.71 (Windows verification pending)
+## 1.22.72 (Windows verification pending)
 
 - Sign-based history card and summary colors; colored monetary print cells and cards. Preserve curve identity colors. Compact protection labels with full detail on click and print. Existing stop, history, sorting and settings policies retained.
 
@@ -151,10 +151,13 @@ Developer Instrument Scan inventories exposed Tracker page fields without fixed 
 This does not prove all private instrument metadata is available. Hidden columns and filtered rows are not enumerated, native instrument metadata discovery is unchanged, and no inferred values are promoted into calculations. No trading strategy changes. No Windows binaries are included or runtime-verified.
 
 
-1.22.71: Current account summaries retain all reported currencies and use fresh live positions instead of historical open samples. Windows user decimal separator is used for generated display/print numbers; original data and invariant storage/export are unchanged. See UPDATE_1.22.71.md.
+1.22.72: Current account summaries retain all reported currencies and use fresh live positions instead of historical open samples. Windows user decimal separator is used for generated display/print numbers; original data and invariant storage/export are unchanged. See UPDATE_1.22.72.md.
 
 
-1.22.71: Shared currency recognition in CurrencyPolicy.h for all reported money and entry-price paths. Bare $ is USD; euro sign is EUR; explicit codes such as CAD take priority for dollar symbols. Status report open/month totals now include these amounts and normalize symbols to codes in report copies. Parenthesized losses remain negative and render red. Original Tracker records and invariant persistence remain unchanged. See UPDATE_1.22.71.md.
+1.22.72: Shared currency recognition in CurrencyPolicy.h for all reported money and entry-price paths. Bare $ is USD; euro sign is EUR; explicit codes such as CAD take priority for dollar symbols. Status report open/month totals now include these amounts and normalize symbols to codes in report copies. Parenthesized losses remain negative and render red. Original Tracker records and invariant persistence remain unchanged. See UPDATE_1.22.72.md.
 
 
-1.22.71: Closed Positions account summary cards now retain every reported currency, including today's USD loss while an EUR chart is selected. Today, month, selected range and print/PDF use the shared realized grouping. Chart/table currency is labeled separately. Closed views reload on tab entry and when stored data changes (30-second throttle), preserving chart/month/sort/scroll/report mode. See UPDATE_1.22.71.md.
+1.22.72: Closed Positions account summary cards now retain every reported currency, including today's USD loss while an EUR chart is selected. Today, month, selected range and print/PDF use the shared realized grouping. Chart/table currency is labeled separately. Closed views reload on tab entry and when stored data changes (30-second throttle), preserving chart/month/sort/scroll/report mode. See UPDATE_1.22.72.md.
+
+
+1.22.72: Open Positions retains last-known positions and numeric P/L during failed or transient empty/partial reads. Values remain visible in cards/bars/table/print and are marked stale with the last confirmation time. Disappearance requires two independent successful reads at least one second apart from the same MC process/account. Unconfirmed or cached values are never written as fresh history samples. Includes a bounded OpenPositionReads.log transition diagnostic. See UPDATE_1.22.72.md.

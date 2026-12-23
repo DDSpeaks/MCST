@@ -108,7 +108,7 @@ int main()
     RefreshOpenView(&panel, false);
     check(!openView.stop.Available() && openView.current.Available(), "Missing Orders hid current P/L or invented stop P/L");
     snapshot.openPositions.ok = false; CollectOpenPerformance(snapshot, orders); RefreshOpenView(&panel, false);
-    check(!openView.current.Available(), "Failed fresh position read retained a live result");
+    check(openView.current.Available()&&openView.displayStale, "Failed read lost last-known P/L or did not mark it stale");
     preferenceWriteFails = true; SaveOpenView(); check(openSaveFailed, "Preference failure hidden"); preferenceWriteFails = false;
     // Execute file I/O and V5 fallback through the real collector and UI refresh.
     const auto folder = std::filesystem::path(GetApplicationDirectory()) / L"live-logs";
@@ -164,7 +164,7 @@ int main()
     openLogSettings.enabled = false;
     const auto dollarView = BuildOpenViewWithLogs(dollarSnapshot, {}, {}, choices[0]);
     check(dollarView.current.Complete() && dollarView.current.cents == 5440, "Dollar position result unavailable");
-    openLatest = dollarSnapshot; openChoices.clear(); openSelection = {L"DollarBroker",L"D1",L""};
+    openLatest = dollarSnapshot;SeedOpenContinuityForTest(); openChoices.clear(); openSelection = {L"DollarBroker",L"D1",L""};
     RefreshOpenView(&panel, true);
     check(openView.current.Complete() && openTableRows[0][4] == L"+54.40", "Dollar result missing from real panel");
     check(!openView.stop.Available(), "Unverified stop was fabricated");

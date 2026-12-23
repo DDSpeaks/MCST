@@ -73,6 +73,14 @@ int mockStep(sqlite3_stmt* q){
 int mockFinalize(sqlite3_stmt* q){delete q;return 0;}
 const void* mockColumn(sqlite3_stmt* q,int i){return q->rows[q->position-1][static_cast<std::size_t>(i)].c_str();}
 }
+// Seed worker state for legacy UI tests which inject a snapshot directly.
+void SeedOpenContinuityForTest(){
+ openCaptured=now();openReadTick=GetTickCount64();openContinuity={};openKnownViews.clear();ObserveOpenPositionRead(openLatest);
+ for(const auto& scope:OpenSeriesList(openLatest))if(OpenAccountReady(scope)){
+  const auto view=BuildOpenViewWithLogs(openLatest,openLatestOrders,OpenTerms(openLatest),scope);
+  if(view.current.Complete())openKnownViews[scope]={view,openCaptured};
+ }
+}
 int main(){
  const auto check=[](bool ok,const char* why){if(!ok)throw std::runtime_error(why);};
  mockLoadLibrary=true;

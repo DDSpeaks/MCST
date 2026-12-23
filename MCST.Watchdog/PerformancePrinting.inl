@@ -76,7 +76,7 @@ std::wstring BuildOpenPrintDocument()
     body += L"<h2>All open positions</h2><div class='cards'>" + PrintAmountCard(L"Current P/L", OpenAmount(openView.current,currency)) +
         PrintAmountCard(L"Estimated P/L at stops (fills unverified)", OpenAmount(openView.stop,currency)) + L"</div>";
     std::vector<mcst::PrintBar> bars;
-    for (const auto& p : openView.positions) bars.push_back({p.instrument + (p.logStop ? L" (log)" : L""),
+    for (const auto& p : openView.positions) bars.push_back({p.instrument + (p.stale?L" (stale)":L"") + (p.logStop ? L" (log)" : L""),
         p.currentKnown ? std::optional<std::int64_t>(p.current) : std::nullopt,
         p.stopKnown ? std::optional<std::int64_t>(p.stop) : std::nullopt});
     body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. MC FX conversions are estimates; quote timestamps unavailable.</p>";

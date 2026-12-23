@@ -104,6 +104,8 @@ struct PositionPerformance
     long double quantity = 0, entry = 0;
     int direction = 0;
     bool currentKnown = false, stopKnown = false, logStop = false;
+    bool stale=false, staleCurrentKnown=false;
+    std::wstring lastConfirmed;
     bool bridgeStopCandidate = false; // validated order evidence, not display text
     std::wstring stopPriceText, stopSource;
     std::int64_t current = 0, stop = 0;
@@ -276,6 +278,8 @@ struct OpenPerformanceData
     std::vector<PositionPerformance> positions;
     PerformanceAmount current, stop;
     std::size_t unknownCurrency = 0;
+    bool displayStale=false;
+    std::wstring lastConfirmed;
 };
 inline OpenPerformanceData BuildOpenPerformance(const PerformanceRows& rows, bool positionsAvailable,
     const PerformanceRows& orders, bool ordersAvailable, const InstrumentTermsMap& terms, const PerformanceSeries& series)

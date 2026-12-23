@@ -23,6 +23,7 @@
 #include <chrono>
 #include <locale>
 #include "../MCST.Shared/OpenPerformancePolicy.h"
+#include "../MCST.Shared/OpenPositionContinuity.h"
 #include "../MCST.Shared/StrategyStopLogPolicy.h"
 #include "../MCST.Shared/TradingPerformancePolicy.h"
 #include "../MCST.Shared/MonthlyChartPolicy.h"
@@ -612,6 +613,7 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
     try { CollectOpenSnapshot(snapshot, orders); }
     catch (...) {
         std::lock_guard<std::mutex> lock(guard);
+        openContinuity.Reject(L"Performance collection failed");
         openLatest.openPositions.ok = false;
         openLatest.openPositions.diagnostic = L"Performance collection failed";
         openLatestOrders.ok = false;

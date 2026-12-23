@@ -51,7 +51,7 @@ int main(){
  for(const auto& row:{eur1,eur2,usd})performanceSampleRows[{row[0],row[1],row[2],row[3]}]=row;
  openLatest={};openLatest.openPositions.ok=openLatest.accounts.ok=true;
  openLatest.openPositions.rows={{L"TradeStation",L"T1",L"ABC",L"Long",L"10",L"100.00",L"199.94 USD",now()}};
- openLatest.accounts.rows={{L"TradeStation",L"T1",L"1000.00 EUR",L"1000.00 EUR"}};openLatestOrders={};
+ openLatest.accounts.rows={{L"TradeStation",L"T1",L"1000.00 EUR",L"1000.00 EUR"}};openLatestOrders={};SeedOpenContinuityForTest();
  // The previous version saved period=2, with an end date before the
  // last EUR event and the latest USD sample. Upgrade must default to link.
  preferenceIni[L"profile"]=L"TradeStation";preferenceIni[L"account"]=L"T1";preferenceIni[L"currency"]=L"USD";
@@ -116,7 +116,7 @@ int main(){
  openLatest={};openLatest.openPositions.ok=openLatest.accounts.ok=true;
  openLatest.openPositions.rows={{L"TradeStation",L"T1",L"DBI",L"Long",L"119",L"4.037",L"-4.45 USD",now()}};
  openLatest.accounts.rows={{L"TradeStation",L"T1",L"1000 EUR",L"1000 EUR"}};
- openCaptured=now();
+ openCaptured=now();SeedOpenContinuityForTest();
  const OpenSeries customer{L"TradeStation",L"T1",L"EUR"};
  auto summary=BuildAccountSummary(historyRows,customer,L"2026-12-01",L"2026-12-22");
  check(summary[0][L"EUR"].cents==-25305&&summary[0][L"USD"].cents==-7124,"Realized currency omitted");
@@ -131,13 +131,15 @@ int main(){
  check(HistoryAccountText(historyMonthly,1).find(L"-253.05 EUR")!=std::wstring::npos&&HistoryAccountText(historyMonthly,1).find(L"-75.69 USD")!=std::wstring::npos,"Account cards hide one currency");
  openCaptured=L"2026-12-22 20:40:00";
  auto stale=BuildAccountSummary(historyRows,customer,L"2026-12-01",L"2026-12-22");
- check(!stale[1][L"EUR"].Available()&&!stale[1][L"USD"].Available()&&stale[0][L"EUR"].cents==-25305,"Stale snapshot presented as current or realized totals lost");
+ check(stale[1][L"EUR"].cents==-25305&&stale[1][L"USD"].cents==-7569&&DisplayOpenView(customer).displayStale,"Last-known stale values lost or not marked");
  openCaptured=now();openLatest.openPositions.rows.clear();
+ mockTickCount+=2000;ObserveOpenPositionRead(openLatest);mockTickCount+=2000;ObserveOpenPositionRead(openLatest);openReadTick=GetTickCount64();
+ for(auto& item:openKnownViews)item.second={BuildOpenViewWithLogs(openLatest,openLatestOrders,OpenTerms(openLatest),item.first),openCaptured};
  auto flat=BuildAccountSummary(historyRows,customer,L"2026-12-01",L"2026-12-22");
  check(flat[1][L"EUR"].cents==-25305&&flat[1][L"USD"].cents==-7124,"Confirmed flat account retained old open profit");
- openLatest.openPositions.ok=false;
+ openLatest.openPositions.ok=false;ObserveOpenPositionRead(openLatest);
  auto failed=BuildAccountSummary(historyRows,customer,L"2026-12-01",L"2026-12-22");
- check(!failed[1][L"EUR"].Available()&&!failed[1][L"USD"].Available(),"Failed positions read became zero");
+ check(failed[1][L"EUR"].cents==-25305&&failed[1][L"USD"].cents==-7124,"Last confirmed flat state was not preserved");
  auto past=BuildAccountSummary(historyRows,customer,L"2026-11-01",L"2026-11-30");
  check(past[1].empty()&&past[3].empty(),"Current open leaked into a closed month");
  std::cout<<"Account summary regression: EUR -253.05 / USD -71.24, current USD -4.45, stale EUR +171.56 ignored, flat/failed reads and closed month passed.\n";

@@ -1,0 +1,30 @@
+MCST-Watchdog 1.22.72 - validation
+
+Full portable performance suite: PASSED.
+377 source/package checks and native Instrument Scan dispatch checks: PASSED.
+
+Position continuity policy tests: PASSED
+- failed/empty/partial reads retain known rows
+- per-position deletion requires two independent successful reads >=1s apart
+- repeated source timestamp/UI repaint does not confirm removal
+- failed reads break confirmation; different account/process cannot remove rows
+- duplicates/incomplete rows rejected; partial quantity and side changes tested
+- initial empty account requires confirmation
+
+Actual collector/panel tests: PASSED
+- numeric last-known P/L remains visible in cards/bars/table/print
+- stale markers and last confirmation time accompany retained values
+- History account summary can display the same stale open values
+- failed/unconfirmed reads do not write false zero or stale samples
+- confirmed closure writes a valid zero and clears rows
+- elapsed >60s marks retained data stale without hiding its numbers
+- recovery, other account/process, duplicates and partial removal tested
+- previously available stop P/L retained and marked stale
+- diagnostic transition log creation and 256-KiB rotation tested
+
+Existing currency/status/locale/Closed/Open/History/print/stop/layout regressions passed.
+Raw Tracker records and invariant persistence remain separate from display caches.
+
+Environment: Linux / g++ C++17 with Windows/COM/SQLite substitutes.
+Native Windows/MSVC compilation and live MultiCharts verification: NOT RUN.
+Source package only; no EXE/DLL binaries. No installation/publication/email send.

@@ -26,6 +26,7 @@
     <ClInclude Include="../MCST.Shared/TrackerRecoveryPolicy.h" />
     <ClInclude Include="../MCST.Shared/ActivityHistory.h" />
     <ClInclude Include="../MCST.Shared/CurrencyPolicy.h" />
+    <ClInclude Include="../MCST.Shared/OpenPositionContinuity.h" />
     <ClInclude Include="../MCST.Shared/DisplayNumber.h" />
     <ClInclude Include="../MCST.Shared/OverallHeadlinePolicy.h" />
     <ClInclude Include="../MCST.Watchdog/DeveloperHelpContent.h" />

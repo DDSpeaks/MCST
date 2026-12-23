@@ -100,6 +100,9 @@ void ReloadHistoryData(HWND h) {
         historyNote=L"Reported events: "+std::to_wstring(historyAnnual.closedCount)+L" / "+std::to_wstring(historyMonthly.closedCount)+
             L" | Snapshots: "+std::to_wstring(historyAnnual.sampleCount)+L" / "+std::to_wstring(historyMonthly.sampleCount)+
             L" | Excluded: "+std::to_wstring(historyAnnual.excluded)+L" / "+std::to_wstring(historyMonthly.excluded);
+        const auto currentPositions=DisplayOpenView(scope);
+        if(currentPositions.displayStale&&!currentPositions.lastConfirmed.empty())
+            historyNote=L"STALE POSITION VALUES - last confirmed "+currentPositions.lastConfirmed+L" | "+historyNote;
         std::int64_t sampleMinute=0,currentMinute=0;
         const auto currentStamp=now();
         if(monthFrom<=currentStamp.substr(0,10)&&!mcst::HistoryPeriodEnded(historyMonthly,currentStamp)&&
@@ -252,7 +255,7 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     HistoryText(dc,L"Cards: all currencies. Charts: "+historySelected.currency,{s.x+6,s.Bottom()-38,s.w-12,25},historyBody,historyMuted);
     const auto& g=l.legend;HistoryFill(dc,g,RGB(250,251,253));HistoryFill(dc,{g.x,g.y,g.w,30},historySection);HistoryText(dc,L"Legend & Information",{g.x+10,g.y,g.w-20,30},historyHeading,RGB(255,255,255));
     for(int j=0;j<5;++j){const int y=g.y+34+j*24;HistoryFill(dc,{g.x+10,y+10,24,3},historyColors[j]);HistoryText(dc,historyNames[j],{g.x+44,y,g.w-52,24},historyBody,historyColors[j]);}
-    HistoryText(dc,L"Cards show all reported currencies separately; no FX conversion. Charts use selected currency. Current open/stop totals require live data (max 1 minute old). Closed periods: realized only. Stop fills estimated.",{g.x+10,g.y+157,g.w-20,g.h-160},historyBody,historyMuted,DT_WORDBREAK);
+    HistoryText(dc,L"Cards show all reported currencies separately; no FX conversion. Charts use selected currency. Last-known open/stop values stay visible during read interruptions, marked stale with their update time. Closed periods: realized only. Stop fills estimated.",{g.x+10,g.y+157,g.w-20,g.h-160},historyBody,historyMuted,DT_WORDBREAK);
     HistoryText(dc,(historyPreferenceSaveFailed?L"Settings not saved to INI; current session linked. | ":L"")+historyNote,{16,l.height-30,l.width-32,26},historyBody,historyMuted);
 }
 

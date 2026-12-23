@@ -2,7 +2,58 @@
 TrackerStatusSnapshot openLatest;
 TrackerBridgeSection openLatestOrders;
 std::wstring openCaptured, openCollectionError;
+mcst::OpenPositionContinuity openContinuity;
+ULONGLONG openReadTick=0;
+bool OpenReadExpired(){
+    const auto tick=GetTickCount64();std::int64_t captured=0,current=0;
+    return !openContinuity.observed||tick<openReadTick||tick-openReadTick>60000||
+        !mcst::PerformanceMinute(openCaptured,captured)||!mcst::PerformanceMinute(now(),current)||current<captured||current-captured>1;
+}
+void ObserveOpenPositionRead(const TrackerStatusSnapshot& snapshot) {
+    const auto& section=snapshot.openPositions;
+    const bool authorized=section.ok&&section.sehFailures==0&&
+        (section.expectedColumns==0||section.expectedColumns==8)&&
+        (!section.present||section.declaredRows==section.rows.size())&&
+        snapshot.trackerCompatibilityProfile.find(L"ISOLATED TEST ONLY")==std::wstring::npos&&
+        section.diagnostic.find(L"UI Automation:")!=0;
+    openContinuity.Observe(section.rows,authorized,snapshot.accounts.rows,snapshot.accounts.ok,
+        snapshot.processId,snapshot.capturedUtc,openCaptured,GetTickCount64());
+}
+// Bounded transition log for live troubleshooting; does not drive UI state.
+std::wstring openReadDiagnosticKey;
+void LogOpenPositionRead(const TrackerStatusSnapshot& snapshot) noexcept {
+    try {
+        std::size_t held=0;for(const auto& item:openContinuity.positions)if(item.second.stale)++held;
+        auto detail=snapshot.openPositions.diagnostic;
+        for(auto& c:detail)if(c==L'\r'||c==L'\n')c=L' ';
+        const auto key=std::to_wstring(snapshot.processId)+L"|"+std::to_wstring(snapshot.openPositions.ok)+L"|"+
+            std::to_wstring(openContinuity.accepted)+L"|"+std::to_wstring(snapshot.openPositions.rows.size())+L"|"+
+            std::to_wstring(held)+L"|"+openContinuity.reason+L"|"+detail;
+        if(key==openReadDiagnosticKey)return;
+        const auto directory=std::filesystem::path(GetApplicationDirectory())/L"TradingData";
+        std::filesystem::create_directories(directory);
+        const auto path=directory/L"OpenPositionReads.log";
+        if(std::filesystem::exists(path)&&std::filesystem::file_size(path)>=256*1024) {
+            const auto prior=directory/L"OpenPositionReads.previous.log";
+            if(std::filesystem::exists(prior))std::filesystem::remove(prior);
+            std::filesystem::rename(path,prior);
+        }
+        const auto line=openCaptured+L" | pid|read_ok|accepted|rows|held|reason|diagnostic: "+key+L" | source="+snapshot.capturedUtc+L"\r\n";
+        const int length=static_cast<int>(line.size());
+        const int count=WideCharToMultiByte(CP_UTF8,0,line.data(),length,nullptr,0,nullptr,nullptr);
+        if(count<=0)return;
+        std::string bytes(static_cast<std::size_t>(count),'\0');
+        if(WideCharToMultiByte(CP_UTF8,0,line.data(),length,bytes.data(),count,nullptr,nullptr)!=count)return;
+        std::ofstream output(path,std::ios::binary|std::ios::app);output.write(bytes.data(),count);
+        if(output)openReadDiagnosticKey=key;
+    } catch(...) {} // Diagnostics cannot interrupt monitoring or collection.
+}
 using OpenSeries = mcst::PerformanceSeries;
+struct KnownOpenView {mcst::OpenPerformanceData view;std::wstring confirmed;};
+std::map<OpenSeries,KnownOpenView> openKnownViews;
+bool OpenAccountReady(const OpenSeries& scope) {
+    return !OpenReadExpired()&&openContinuity.Ready(scope.profile,scope.account);
+}
 TrackerStatusSnapshot ReportCurrencySnapshot(TrackerStatusSnapshot snapshot)
 {
     for (auto& row : snapshot.openPositions.rows)
@@ -54,6 +105,57 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
     }
     return {found.begin(), found.end()};
 }
+// Display-only merge. Old numbers stay visible with explicit provenance;
+// only raw, confirmed observations are eligible for durable sample storage.
+mcst::OpenPerformanceData DisplayOpenView(const OpenSeries& scope) {
+    mcst::OpenPerformanceData view;view.series=scope;
+    if(!OpenReadExpired())view=BuildOpenViewWithLogs(openLatest,openLatestOrders,OpenTerms(openLatest),scope);
+    view.displayStale=!OpenAccountReady(scope);
+    const auto known=openKnownViews.find(scope);
+    const auto oldPosition=[&](const mcst::PositionPerformance& p)->const mcst::PositionPerformance* {
+        if(known!=openKnownViews.end())for(const auto& old:known->second.view.positions)
+            if(old.key==p.key&&old.direction==p.direction)return &old;
+        return nullptr;
+    };
+    const auto markStale=[&](mcst::PositionPerformance& p,const std::wstring& stamp){
+        p.stale=true;p.staleCurrentKnown=p.currentKnown;p.lastConfirmed=stamp;
+        p.stopStatus=L"STALE - last confirmed "+stamp+L"; values are last known, not a new observation";
+        view.displayStale=true;
+        if(view.lastConfirmed.empty()||stamp<view.lastConfirmed)view.lastConfirmed=stamp;
+    };
+    for(auto& p:view.positions)if(!p.currentKnown) {
+        if(const auto* old=oldPosition(p)) {
+            p.current=old->current;p.currentKnown=old->currentKnown;
+            if(p.currency.empty())p.currency=old->currency;
+            if(!p.stopKnown&&old->stopKnown){p.stop=old->stop;p.stopKnown=true;p.stopPriceText=old->stopPriceText;}
+            markStale(p,known->second.confirmed);
+        }
+    }
+    for(const auto& item:openContinuity.positions) {
+        const auto& retained=item.second;
+        if((!retained.stale&&!OpenReadExpired())||retained.row[0]!=scope.profile||retained.row[1]!=scope.account)continue;
+        auto p=mcst::ReadPositionPerformance(retained.row);
+        if(const auto* old=oldPosition(p))p=*old;
+        if(!p.currency.empty()&&p.currency!=scope.currency)continue;
+        markStale(p,known!=openKnownViews.end()?known->second.confirmed:retained.confirmed);
+        view.positions.push_back(std::move(p));
+    }
+    if(view.displayStale) {
+        view.current={};view.stop={};
+        for(const auto& p:view.positions) {
+            if(p.currentKnown)view.current.Add(p.current);else ++view.current.missing;
+            if(p.stopKnown)view.stop.Add(p.stop);else ++view.stop.missing;
+        }
+        const bool sameMembers=known!=openKnownViews.end()&&view.positions.size()==known->second.view.positions.size()&&
+            std::all_of(view.positions.begin(),view.positions.end(),[&](const auto& p){return oldPosition(p)!=nullptr;});
+        if(sameMembers) {
+            if(!view.current.Complete())view.current=known->second.view.current;
+            if(!view.stop.Complete())view.stop=known->second.view.stop;
+            if(view.lastConfirmed.empty())view.lastConfirmed=known->second.confirmed;
+        }
+    }
+    mcst::SortPositionReports(view.positions);return view;
+}
 // Account discovery is deliberately independent of current open positions.
 // A known account can be selectable even with no current positions or currency.
 std::set<OpenSeries> ObservedPerformanceScopes(const TrackerStatusSnapshot& snapshot,const TrackerBridgeSection& orders)
@@ -82,6 +184,10 @@ std::set<OpenSeries> ObservedPerformanceScopes(const TrackerStatusSnapshot& snap
 std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& snapshot)
 {
     auto found=ObservedPerformanceScopes(snapshot,openLatestOrders);
+    for(const auto& item:openContinuity.positions) {
+        const auto position=mcst::ReadPositionPerformance(item.second.row);
+        found.insert({item.second.row[0],item.second.row[1],position.currency});
+    }
     std::map<std::pair<std::wstring,std::wstring>,std::wstring> currencyCache;
     const auto add=[&](const std::wstring& profile,const std::wstring& account,const std::wstring& money){
         if(profile.empty()||account.empty())return;
@@ -99,6 +205,7 @@ std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& sna
         for(const auto& r:db.query("SELECT DISTINCT profile,account,equity FROM monthly_latest",3))add(r[0],r[1],r[2]);
         for(const auto& r:db.query("SELECT DISTINCT profile,account,currency FROM performance_scope_catalog",3))if(!r[0].empty()&&!r[1].empty())found.insert({r[0],r[1],r[2].empty()?LoadPerformanceReportCurrency(r[0],r[1]):r[2]});
     }catch(...){}
+    for(const auto& item:openKnownViews)found.insert(item.first);
     // Do not offer a redundant unknown-currency row if a known series exists.
     for(auto it=found.begin();it!=found.end();){if(it->currency.empty()&&std::any_of(found.begin(),found.end(),[&](const OpenSeries& other){return other.profile==it->profile&&other.account==it->account&&!other.currency.empty();}))it=found.erase(it);else ++it;}
     return {found.begin(),found.end()};
@@ -112,20 +219,13 @@ AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenS
     result[0]=mcst::RealizedGroups(rows,scope,from,to);
     const auto stamp=now();
     if(from>stamp.substr(0,10)||to<stamp.substr(0,10))return result;
-    std::int64_t captured=0,current=0;
-    const bool fresh=mcst::PerformanceMinute(openCaptured,captured)&&mcst::PerformanceMinute(stamp,current)&&
-        current>=captured&&current-captured<=1;
     const auto live=OpenSeriesList(openLatest);
-    const auto identifies=[&](const auto& row){return row.size()>=2&&row[0]==scope.profile&&row[1]==scope.account;};
-    const bool present=(openLatest.openPositions.ok&&std::any_of(openLatest.openPositions.rows.begin(),openLatest.openPositions.rows.end(),identifies))||
-        (openLatest.accounts.ok&&std::any_of(openLatest.accounts.rows.begin(),openLatest.accounts.rows.end(),identifies));
     std::set<std::wstring> currencies;
     for(const auto& item:result[0])if(!item.first.empty())currencies.insert(item.first);
     for(const auto& item:live)if(item.profile==scope.profile&&item.account==scope.account&&!item.currency.empty())currencies.insert(item.currency);
-    const auto terms=OpenTerms(openLatest);
+    for(const auto& item:openKnownViews)if(item.first.profile==scope.profile&&item.first.account==scope.account&&!item.first.currency.empty())currencies.insert(item.first.currency);
     for(const auto& currency:currencies) {
-        auto view=BuildOpenViewWithLogs(openLatest,openLatestOrders,terms,{scope.profile,scope.account,currency});
-        if(!fresh||!present||!openLatest.openPositions.ok){view.current={};view.stop={};}
+        auto view=DisplayOpenView({scope.profile,scope.account,currency});
         result[3][currency]=view.current;
         for(int curve=1;curve<=2;++curve) {
             auto total=result[0].find(currency);
@@ -146,20 +246,28 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
     std::lock_guard<std::mutex> lock(guard);
     openLogSettings = logSettings; openStrategyLogs = logData;
     openLatest = snapshot; openLatestOrders = orders; openCaptured = now(); openCollectionError.clear();
+    openReadTick=GetTickCount64();ObserveOpenPositionRead(snapshot);LogOpenPositionRead(snapshot);
+    if(!openContinuity.accepted) {
+        openLatest.openPositions.ok=false;
+        openLatest.openPositions.diagnostic=openContinuity.reason+L" | "+snapshot.openPositions.diagnostic;
+    }
     try {
         DB db;
         // Catalog only: never generate a P/L sample for a historical or order-only account.
         for(const auto& scope:ObservedPerformanceScopes(snapshot,orders))
             db.insert("INSERT OR IGNORE INTO performance_scope_catalog VALUES(?,?,?)",{scope.profile,scope.account,scope.currency});
-        if (!snapshot.openPositions.ok) return;
+        if (!openContinuity.accepted) return;
         ++historyStorageRevision;
         const auto terms = OpenTerms(snapshot);
         const auto today = openCaptured.substr(0, 10), month = today.substr(0, 7) + L"-01";
         auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
         NormalizeHistoryMoney(rows);
-        for (const auto& series : OpenSeriesList(snapshot)) {
-            if (series.currency.empty()) continue;
+        auto observedSeries=OpenSeriesList(snapshot);
+        for(const auto& item:openKnownViews)if(std::find(observedSeries.begin(),observedSeries.end(),item.first)==observedSeries.end())observedSeries.push_back(item.first);
+        for (const auto& series : observedSeries) {
+            if (series.currency.empty()||!OpenAccountReady(series)) continue;
             const auto view = BuildOpenViewWithLogs(snapshot, orders, terms, series);
+            if(view.current.Complete())openKnownViews[series]={view,openCaptured};
             const auto realized = mcst::ReportedPerformanceRange(rows, series, month, today);
             // One durable sample per minute and scope. No historical curve is invented on first launch.
             db.insert("INSERT OR REPLACE INTO performance_samples VALUES(?,?,?,?,?,?,?,?)",
@@ -260,7 +368,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         }
     }
     openStamp = openCaptured;
-    openView = BuildOpenViewWithLogs(openLatest, openLatestOrders, OpenTerms(openLatest), openSelection);
+    openView=DisplayOpenView(openSelection);
     openStatus = openCaptured.empty() ? L"Loading Tracker positions..." : openLatest.openPositions.ok ? L"Updated " + openCaptured : L"POSITIONS UNAVAILABLE: " + openLatest.openPositions.diagnostic;
     if(requestStopSample.load()) openStatus += L" | Bridge sample requested";
     else if(!openLatestOrders.stopSample.empty() && GetTickCount64()-openLatestOrders.stopSampleTick<90000)
@@ -272,13 +380,16 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
     if (openSaveFailed) openStatus += L" | Could not save preferences.";
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
     const auto liveScopes = OpenSeriesList(openLatest);
-    if (std::find(liveScopes.begin(), liveScopes.end(), openSelection) == liveScopes.end()) {
-        openView.current = {}; openView.stop = {};
+    if (std::none_of(liveScopes.begin(),liveScopes.end(),[&](const auto& scope){return scope.profile==openSelection.profile&&scope.account==openSelection.account;})) {
         openStatus += L" | Live data unavailable for selected account.";
     }
     if (!selectionPresent || openSelection.currency.empty()) {
         openView.current = {}; openView.stop = {};
         openStatus += L" | P/L currency unresolved: native reporting currency is missing; instrument price currency cannot establish it.";
+    }
+    if(openView.displayStale) {
+        openStatus=(openView.lastConfirmed.empty()?L"POSITION READ UNCONFIRMED - awaiting data. ":
+            L"STALE VALUES - showing last known P/L; last confirmed "+openView.lastConfirmed+L". ")+openStatus;
     }
     openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
         + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
@@ -339,7 +450,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
             else if(position.stopSource==L"Bridge sample") protection=L"Bridge estimate / unverified";
             else protection=L"Orders / full quantity";
         } else if(protection.size()>48) protection=protection.substr(0,45)+L"...";
-        openTableRows.push_back({position.instrument, position.side.empty() ? L"Unknown" : position.side,
+        openTableRows.push_back({position.instrument+(position.stale?L" (stale)":L""), position.side.empty() ? L"Unknown" : position.side,
             mcst::ReportQuantityText(position.quantityText), mcst::ReportPositionEntry(position),
             position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
             position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", mcst::ReportPositionStop(position), protection});
@@ -419,7 +530,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenFill(dc, box(0, 0, width, 260), RGB(225, 229, 235));
     label(L"Open Positions", 16, 10, width - 32, 28, openHeading, navy);
     OpenText(dc, openStatus, box(16, 90, width - 32, 40), openBody, muted, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-    const wchar_t* labels[] = {L"Realized today", L"Realized this month", L"Open P/L now", L"Month realized + open"};
+    const wchar_t* labels[] = {L"Realized today", L"Realized this month", openView.displayStale?L"Open P/L (stale)":L"Open P/L now", openView.displayStale?L"Month + open (stale)":L"Month realized + open"};
     const mcst::MoneyGroups amounts[] = {openDayGroups,openMonthGroups,
         {{openSelection.currency,openView.current}},openCombinedGroups};
     const int cardWidth = (width - 68) / 4;
@@ -448,7 +559,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     if (current.Available()) maximum = (std::max)(maximum, std::fabs(static_cast<long double>(current.cents)));
     if (stop.Available()) maximum = (std::max)(maximum, std::fabs(static_cast<long double>(stop.cents)));
     const mcst::PerformanceAmount barAmounts[] = {current, stop};
-    const wchar_t* barLabels[] = {L"Current P/L", L"Est. P/L at stops"};
+    const wchar_t* barLabels[] = {openView.displayStale?L"Last known P/L (stale)":L"Current P/L", openView.displayStale?L"Last stop P/L (stale)":L"Est. P/L at stops"};
     for (int i = 0; i < 2; ++i) {
         const auto& amount = barAmounts[i]; const int y = 316 + i * 36;
         label(barLabels[i], 16, y, 170, 28, openBody, navy);
@@ -509,7 +620,7 @@ void PaintOpenPanel(HWND h, HDC dc)
             const auto value = known ? SignedMonthlyMoney(amount) : std::wstring(L"N/A");
             tips.push_back({value,bx+slot.barWidth/2,point,known&&amount<0,known?OpenSign(amount):muted});
         }
-        OpenText(dc, position.instrument, box(slot.left+1, 687, columnWidth-2, 18), openBody, navy, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        OpenText(dc, position.instrument+(position.stale?L" (stale)":L""), box(slot.left+1, 687, columnWidth-2, 18), openBody, navy, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
     // Draw after all bars, using measured text width and a short connector when staggered.
     for(const auto& tip:tips) {
@@ -534,7 +645,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         OpenFill(dc,bounds,RGB(255,255,255));
         OpenText(dc,tip.text,bounds,openBody,tip.color,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
     }
-    if (openView.positions.empty()) label(L"No positions available in the selected scope", 120, 554, width - 150, 26, openBody, muted);
+    if (openView.positions.empty()) label(OpenAccountReady(openSelection)?L"No open positions in the selected scope":L"Position data unavailable / awaiting confirmation", 120, 554, width - 150, 26, openBody, muted);
     label(L"Solid: current P/L   |   Hatched: stop estimate, fills unverified.", 16, 707, width - 32, 24, openBody, muted);
     OpenGroove(dc, box(0, 930, width, 8));
     label(L"P/L history", 16, 940, width - 32, 26, openHeading, navy);
