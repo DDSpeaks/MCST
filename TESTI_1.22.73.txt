@@ -1,0 +1,65 @@
+MCST-Watchdog 1.22.73 — valuuttamuunnoksen kokeilu
+Bridge V199, Protocol V2. Lähdekoodiehdokas, ei valmiita EXE/DLL-tiedostoja.
+
+1. KÄÄNTÄMINEN
+Avaa MCST.sln Visual Studio 2022:ssa. Valitse Release ja x64, käännä ratkaisu.
+Tämän paketin kannettavat testit eivät korvaa Windows/MSVC-käännöstä.
+
+2. ASENNUS TESTIYMPÄRISTÖÖN
+Säilytä 1.22.72, nykyinen Host-koodi, DLL, INI ja TradingData-hakemisto varmuuskopiona.
+Käytä aluksi testiasennusta ja tietokannan kopiota.
+Sulje Watchdog ja tarvittava MC-instanssi hallitusti ennen ladatun DLL:n vaihtamista.
+Vaihda Watchdog sekä C:\MCExtras\MCST-TrackerBridge.dll yhdessä.
+Päivitä olemassa olevan Bridge Host -indikaattorin koodi tiedostosta:
+MCST.TrackerBridgeHost\PowerLanguage\MCST_Tracker_Bridge_Host.txt
+Käännä indikaattori PowerLanguage Editorissa ja ota se käyttöön yhdellä chartilla.
+Säilytä nykyinen INI ja TradingData. Älä korvaa niitä esimerkkiasetuksilla.
+Kaupankäyntistrategiaa ja sen parametreja ei muuteta.
+
+3. VALINNAT
+Open Settings > Reporting currency... > EUR tai USD > Save.
+Sama valinta löytyy Open Positions -välilehden Report currency... -painikkeesta.
+Valintaa voi vaihtaa ajon aikana, ja se tallentuu [Reporting] currency -asetukseksi.
+[Dashboard] refresh_seconds ohjaa myös Hostille pyydettävää palveluväliä.
+Esimerkiksi refresh_seconds=5 säilyttää käyttäjän nykyisen viiden sekunnin välin.
+INI:n käsin muokkauksen jälkeen käytä Reload Settings -painiketta.
+Tyhjä/virheellinen raportointivaluutta jättää alkuperäiset valuutat erilleen.
+Raportointivaluutta ei määrää tuntemattoman lähdesumman valuuttaa.
+
+4. ENSIMMÄINEN MC-VARMISTUS
+Varmista EUR/USD molempiin suuntiin. Katso tulosta myös MC:n omalla muunnoksella.
+Suljettujen kauppojen päiväkurssit pyydetään MC:ltä asynkronisesti erissä.
+Ensimmäinen historian muunnos voi vaatia useita päivityskierroksia.
+MC:n valuuttamuunnoksen tietolähteen ja historian on oltava käytettävissä.
+Tarkista tunnetulta kauppapäivältä kurssi ja päivämäärä; myös viikonlopun rajatapaus.
+Kurssin todellista markkina-aikaleimaa ei saada tällä rajapinnalla:
+raportti kertoo, että kyseessä on MC:n päiväkurssiarvio.
+MC:n tuki voi käyttää edellisen valuuttakaupankäyntijakson kurssia.
+Historiallisia tuloksia ei täytetä nykykurssilla.
+
+5. TARKISTUSLISTA
+- Vaihda EUR -> USD -> EUR ilman uudelleenkäynnistystä.
+- Varmista saman tilin ja jakson luvut Closed/Open/Performance History -näkymissä.
+- Tarkista kuvaajat, tulostus/PDF, CSV/tallennettu raportti ja statusraportti.
+- Varmista, että entry- ja stop-hinnat säilyvät instrumentin omassa valuutassa.
+- Poista Host hetkeksi testissä: viimeiset positiot ja numerot eivät saa kadota.
+- Puuttuva muunnos näkyy lähdevaluutassa; sitä ei summata kohdevaluutan lukuihin.
+- Palaa Hostiin: muunnokset ja heartbeat-tila palautuvat.
+- Sulje ja käynnistä Watchdog: valuuttavalinta ja historian kurssit säilyvät.
+- Tarkista 5 -> 10 -> 5 s Reload Settings: aktiivisen välin kuittaus ja kuormitus.
+
+6. TALLENNETTAVAT TIEDOT JA RAJAUKSET
+TradingData\TradingPerformance.db saa uuden reporting_fx_v1-taulun.
+Alkuperäisiä history-rivejä tai performance_samples-rivejä ei muunneta tallennettaessa.
+Historian ensimmäinen hyväksytty päiväkurssi säilytetään toistettavuutta varten.
+Historiallisten open/stop-käyrien valuutta muunnetaan havaintopäivän kurssilla.
+P/L-summat ovat nykyisen raporttimoottorin mukaisia senttimääriä:
+muunnos pyöristetään rivikohtaisesti lähimpään senttiin, sitten summataan.
+Tästä voi syntyä senttieroja muuhun ohjelmaan, joka pyöristää vasta lopuksi.
+Käytössä ovat EUR ja USD; muita lähdevaluuttoja ei arvata eikä muunneta automaattisesti.
+[Heartbeat]-INI-osio koskee vanhaa sähköpostitoimintoa; Hostin elonmerkki on eri valvonta.
+
+7. PALAUTUS
+Palauta Watchdog, DLL ja PowerLanguage Host yhteensopivana 1.22.72-kokonaisuutena.
+Säilytä tietokantakopio. Uusi erillinen FX-taulu ei muuta vanhojen taulujen sisältöä.
+Versiota ei ole asennettu, julkaistu eikä testattu elävässä MultiChartsissa tässä työssä.

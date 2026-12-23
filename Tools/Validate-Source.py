@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Portable source/package checks; does not replace Windows/MSVC validation."""
 from pathlib import Path
 import re
@@ -43,11 +43,11 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,72,0' in rc and 'PRODUCTVERSION 1,22,72,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,73,0' in rc and 'PRODUCTVERSION 1,22,73,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
-require('FILEVERSION 1,0,198,0' in bridge_rc, 'Bridge version resource')
+require('FILEVERSION 1,0,199,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
-require('kBridgeVersion = 198' in source, 'Bridge runtime version')
+require('kBridgeVersion = 199' in source, 'Bridge runtime version')
 trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
 require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
 require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.72.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.73.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.72'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.72-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.73'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.73-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -347,7 +347,7 @@ require('ResolveHistoryScope(openChoices,PreferredHistoryScope(prefs))' in open_
 require('history_period_v2' in read('MCST.Watchdog/TradingPerformancePreferences.inl') and 'openPreferences.period==3?HistoryNextMonth(from)' in open_panel, 'Linked history uses full selected month and an upgrade-safe preference')
 require('openPreferences.period==1||openPreferences.period==3' in open_panel and 'sharedHistorySelection=p' in history_panel, 'Both calendar-month modes must share in-process scope, including a failed INI write')
 require('ReadSharedMonthlyHistory(db,scope,first,nullptr,forceMonthRefresh)' in monthly and 'ReadSharedMonthlyHistory(db,scope,monthFrom,&inputs,true)' in history_panel and 'sharedHistoryMonth.revision==historyStorageRevision' in monthly, 'Both charts must use the same canonical monthly snapshot and invalidate after collection')
-require('NormalizeHistoryMoney(inputs.closed)' in monthly and 'NormalizeHistoryMoney(chartRows)' in monthly and 'NormalizeHistoryMoney(history)' in open_panel and 'NormalizeHistoryMoney(rows)' in open_panel, 'Native money interpretation must be consistent without rewriting raw event keys')
+require('NormalizeHistoryMoney(inputs.closed)' in monthly and 'NormalizeHistoryMoney(chartRows)' in monthly and 'NormalizeHistoryMoney(history)' in open_panel and 'NormalizeHistoryMoney(rows,false)' in open_panel, 'Native money interpretation must be consistent without rewriting raw event keys')
 require('foreignOnly' in read('MCST.Shared/PerformanceHistoryPolicy.h') and 'HistoryForeignNote' in open_panel and 'HistoryForeignNote' in history_panel, 'Foreign-only realized history must not be presented as a zero full-account result')
 require('ReportHistoryAxis(period,3,openHistoryPeak,openHistoryDrawdown)' in open_panel and 'ReportHistoryAxis(period,3,HistoryCurveVisible(h,3),HistoryCurveVisible(h,4))' in history_panel, 'Linked charts use identical optional-curve axis policy')
 require('mcst::EstimateBridgeStops(view,convertedTerms)' in read('MCST.Watchdog/StrategyStopLogs.inl') and 'const auto view = BuildOpenViewWithLogs(snapshot, orders, terms, series)' in open_panel, 'Stored and live stop estimates must share their calculation')

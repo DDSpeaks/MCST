@@ -150,3 +150,6 @@ struct PerformanceHistoryPreferences {
 };
 PerformanceHistoryPreferences LoadPerformanceHistoryPreferences();
 bool SavePerformanceHistoryPreferences(const PerformanceHistoryPreferences& preferences);
+
+std::wstring LoadReportingCurrency();
+bool SaveReportingCurrency(const std::wstring& currency);

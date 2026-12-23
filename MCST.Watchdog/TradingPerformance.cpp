@@ -1,5 +1,7 @@
 ﻿#define NOMINMAX
 #include "TradingPerformance.h"
+#include "../MCST.TrackerBridge/MCBridgeClient.h"
+#include "../MCST.Shared/ReportingCurrencyPolicy.h"
 #include "../MCST.Shared/BridgeStopSample.h"
 #include "AppConfig.h"
 #include "TrackerDateParser.h"
@@ -142,16 +144,35 @@ mcst::PerformanceSeries PreferredHistoryScope(const PerformanceHistoryPreference
     const auto live=LoadOpenPerformancePreferences();
     return {live.profile,live.account,live.currency};
 }
+#include "ReportingFx.inl"
+
 // All reporting paths interpret stored native money in the same way. Keep raw
 // DB rows intact: their original P/L text is part of the deduplication key.
-void NormalizeHistoryMoney(mcst::PerformanceRows& rows) {
+void NormalizeHistoryMoney(mcst::PerformanceRows& rows,bool convert=true) {
+    EnsureReportingSettings();
     for(auto& row:rows)if(row.size()>=9)
-        row[8]=mcst::NormalizeReportedCurrencySymbols(row[8]);
+        row[8]=convert?ConvertReportMoney(row[8],row[2]):mcst::NormalizeReportedCurrencySymbols(row[8]);
 }
 struct HistoryInputs {mcst::PerformanceRows samples,closed;};
 HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {
     HistoryInputs inputs;
-    inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
+    EnsureReportingSettings();LoadHistoricalFx(db);
+    if(reportingTarget.empty())inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
+    else {
+        const auto samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl,currency FROM performance_samples WHERE profile=? AND account=? AND stamp>=? AND stamp<? ORDER BY stamp",5,{scope.profile,scope.account,from,to});
+        std::map<std::wstring,std::array<mcst::PerformanceAmount,3>> groups;
+        for(const auto& row:samples)for(int col=1;col<=3;++col) {
+            std::wstring unit;std::int64_t amount=0,converted=0;bool stale=false;
+            auto& total=groups[row[0]][col-1];
+            if(!mcst::ParseReportedMoney(row[col]+L" "+row[4],unit,amount)||!ConvertReportAmount(amount,unit,row[0].substr(0,10),converted,stale))++total.missing;
+            else total.Add(converted);
+        }
+        for(const auto& group:groups) {
+            std::vector<std::wstring> row{group.first};
+            for(const auto& amount:group.second)row.push_back(amount.Complete()?mcst::ReportedMoneyText(amount.cents):L"");
+            inputs.samples.push_back(std::move(row));
+        }
+    }
     inputs.closed=db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE profile=? AND account=? AND day>=? AND day<? ORDER BY day,stamp",9,{scope.profile,scope.account,from,to});
     NormalizeHistoryMoney(inputs.closed);
     return inputs;
@@ -272,19 +293,38 @@ std::vector<HistoryTracePoint> HistoryTrace(const mcst::HistoryPeriod& p,int cur
     }
     return trace;
 }
+mcst::MoneyGroups ReportingRealizedGroups(const mcst::PerformanceRows& rows,const mcst::PerformanceSeries& series,
+    const std::wstring& from,const std::wstring& to,const std::wstring& zeroUnit=L"") {
+    auto groups=mcst::RealizedGroups(rows,series,from,to,zeroUnit);
+    if(!reportingTarget.empty()) {
+        std::size_t missing=0;for(const auto& item:groups)if(item.first!=reportingTarget)missing+=item.second.count;
+        const auto target=groups.find(reportingTarget);if(target!=groups.end())target->second.missing+=missing;
+    }
+    return groups;
+}
 #include "MonthlyChart.inl"
 #include "MonthlyPanel.inl"
+void report(HWND h);
+void ReportingCurrencyChanged();
 #include "OpenPerformance.inl"
 #include "PerformancePrinting.inl"
 #include "HistoryPanel.inl"
+void ReportingCurrencyChanged() {
+    {std::lock_guard<std::mutex> lock(guard);EnsureReportingSettings();sharedHistoryMonth={};}
+    openHistoryKey.clear();historyLoadedKey.clear();
+    if(window)report(window);
+    if(openWindow){RefreshOpenView(openWindow,true);SaveOpenView();}
+    if(historyPanel){HistoryChoices(historyPanel,{},true);ReloadHistoryData(historyPanel);SaveHistoryView(historyPanel);}
+}
+
 
 void report(HWND h){
- std::lock_guard<std::mutex> l(guard);std::wostringstream o;
+ std::lock_guard<std::mutex> l(guard);EnsureReportingSettings();std::wostringstream o;
  std::vector<std::vector<std::wstring>> chartRows, contextRows, currentRows;std::wstring chartFrom,chartTo,chartAccount,chartProfile;bool chartReady=false;
- o<<L"CLOSED POSITIONS\r\n"<<status<<L"\r\n\r\n";
- o<<L"Reported Position History P/L is provisional, not verified net profit. No FX conversion. Costs and event semantics are unverified.\r\nOnly history exposed by MC and collected by Watchdog is included. Check the MC history date filter; complete monthly coverage is not certified.\r\n";
+ o<<L"CLOSED POSITIONS\r\n"<<FxReportNote()<<L"\r\n"<<status<<L"\r\n\r\n";
+ o<<L"Reported Position History P/L is provisional, not verified net profit. FX conversion follows the selected Watchdog reporting currency; missing FX remains in its source currency. Costs and event semantics are unverified.\r\nOnly history exposed by MC and collected by Watchdog is included. Check the MC history date filter; complete monthly coverage is not certified.\r\n";
  try{
-  DB db;auto from=text(h,1),to=text(h,2),account=text(h,3),profile=text(h,6);TrackerCalendarDate a{},b{};
+  DB db;LoadHistoricalFx(db);auto from=text(h,1),to=text(h,2),account=text(h,3),profile=text(h,6);TrackerCalendarDate a{},b{};
   if(!TryParseTrackerCalendarDate(from,TrackerDateOrder::YearMonthDay,a)||!TryParseTrackerCalendarDate(to,TrackerDateOrder::YearMonthDay,b)||from!=date(a.year,a.month,a.day)||to!=date(b.year,b.month,b.day)||from>to)throw std::runtime_error("Use valid From/To dates in YYYY-MM-DD order (From <= To)");
   const auto matches=[&](const std::wstring& p,const std::wstring& ac){return (account.empty()||account==ac)&&(profile.empty()||profile==p);};
   using Key=std::tuple<std::wstring,std::wstring,std::wstring,std::wstring>;
@@ -610,7 +650,7 @@ void SaveTradingPerformanceView() {
 
 void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders) noexcept
 {
-    try { CollectOpenSnapshot(snapshot, orders); }
+    try { ServiceReportingFx(snapshot); CollectOpenSnapshot(snapshot, orders); }
     catch (...) {
         std::lock_guard<std::mutex> lock(guard);
         openContinuity.Reject(L"Performance collection failed");
@@ -620,9 +660,13 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
         openCollectionError = L"Open performance collection failed; monitoring is unaffected";
     }
 }
+void SetReportingRefreshInterval(int seconds){reportingRefreshSeconds.store((std::max)(1,(std::min)(3600,seconds)));}
+void ShowReportingCurrencySettings(HWND owner){ShowReportCurrency(owner);}
 void RefreshVisiblePositions(){
+    {std::lock_guard<std::mutex> lock(guard);EnsureReportingSettings();}
     if(window && IsWindowVisible(window)) RefreshClosedPositions();
     if(openWindow && IsWindowVisible(openWindow) && !termsWindow) RefreshOpenView(openWindow,true,false);
+    if(historyPanel&&IsWindowVisible(historyPanel)){HistoryChoices(historyPanel);ReloadHistoryData(historyPanel);}
 }
 void SetOpenPerformanceVisible(HWND owner, bool visible, const RECT& bounds)
 {
@@ -688,3 +732,17 @@ void SetHistoryPerformanceVisible(HWND owner,bool visible,const RECT& bounds) {
 }
 bool HandleHistoryPerformanceMessage(MSG* message){return historyPanel&&IsWindowVisible(historyPanel)&&(message->hwnd==historyPanel||IsChild(historyPanel,message->hwnd))&&IsDialogMessageW(historyPanel,message)!=FALSE;}
 void SaveHistoryPerformanceView(){if(historyPanel)SaveHistoryView(historyPanel);}
+
+TrackerStatusSnapshot MakeReportingStatusSnapshot(TrackerStatusSnapshot snapshot,const std::wstring& dateOrder) {
+    std::lock_guard<std::mutex> lock(guard);EnsureReportingSettings();
+    if(reportingTarget.empty())return snapshot;
+    for(auto& row:snapshot.accounts.rows)for(std::size_t col=2;col<row.size();++col)row[col]=ConvertReportMoney(row[col],L"");
+    for(auto& row:snapshot.openPositions.rows)if(row.size()>6)row[6]=ConvertReportMoney(row[6],L"");
+    const auto order=ParseTrackerDateOrder(dateOrder);
+    for(auto& row:snapshot.positionHistory.rows)if(row.size()>7) {
+        TrackerCalendarDate parsed{};
+        if(TryParseTrackerCalendarDate(row[0],order,parsed))row[7]=ConvertReportMoney(row[7],date(parsed.year,parsed.month,parsed.day));
+    }
+    return snapshot;
+}
+std::wstring ReportingCurrencyNote(){std::lock_guard<std::mutex> lock(guard);EnsureReportingSettings();return FxReportNote();}

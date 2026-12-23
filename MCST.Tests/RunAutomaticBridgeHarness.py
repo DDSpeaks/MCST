@@ -1,4 +1,4 @@
-"""Compile/exercise actual new host logic and snapshot parser with Win32 substitutes.
+﻿"""Compile/exercise actual new host logic and snapshot parser with Win32 substitutes.
 Does not validate Windows ABI or MultiCharts/PowerLanguage runtime support.
 """
 from pathlib import Path
@@ -58,6 +58,24 @@ int main(){
  assert(MCBridge_CompleteCurrencyRequest(next,45000,.9)==-1);
  mockTick+=120001;payload="HEADER\nEND\n";AppendAutomaticData(payload);
  assert(payload.find("AUTO_")==std::string::npos);
+ 
+ double serial=0;assert(FxDay("1899-12-30",serial)==false);
+ assert(FxDay("1900-01-01",serial)&&serial==2);
+ assert(!QueueAutomaticRate(1,2,"2026-02-30"));
+ assert(QueueAutomaticRate(1,2,"2026-12-22"));
+ assert(QueueAutomaticRate(2,1,"2026-12-22"));
+ auto h1=MCBridge_ClaimCurrencyRequest(),h2=MCBridge_ClaimCurrencyRequest();
+ assert(h1>0&&h2>0&&h1!=h2);
+ assert(MCBridge_GetCurrencyField(h1,1)==1&&MCBridge_GetCurrencyField(h2,1)==2);
+ const auto date1=MCBridge_GetCurrencyField(h1,3);
+ assert(date1>46000&&MCBridge_CompleteCurrencyRequest(h1,date1+1,.92)==-1);
+ assert(MCBridge_CompleteCurrencyRequest(h1,date1,.92)==1);
+ assert(MCBridge_FailCurrencyRequest(h2)==1);
+ payload="HEADER\nEND\n";AppendAutomaticData(payload);assert(payload.find("AUTO_HFX\tUSD\tEUR\t")!=std::string::npos);
+ hostRequestedInterval=60;assert(MCBridge_GetRefreshInterval()==60);
+ assert(MCBridge_AckRefreshInterval(5)==-1);assert(MCBridge_AckRefreshInterval(60)==1);
+ assert(MCBridge_BeginHostCycle()==1);assert(MCBridge_BeginHostCycle()==0);
+ mockTick+=59000;assert(MCBridge_BeginHostCycle()==0);mockTick+=1000;assert(MCBridge_BeginHostCycle()==1);
  std::cout<<"Actual host queue/cache exports passed: deduplication, IDs, retries, expiry and metadata validation (Win32 substituted).\n";
 }
 '''

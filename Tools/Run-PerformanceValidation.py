@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Portable validation. Win32/COM provider substitutes do not replace a Windows build/live test."""
 from pathlib import Path
 import subprocess
@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
         ('position-continuity', ['MCST.Tests/OpenPositionContinuityTests.cpp'], []),
         ('position-continuity-panel', ['MCST.Tests/OpenPositionContinuityHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('closed-summary-sync', ['MCST.Tests/ClosedSummarySyncHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
+        ('reporting-currency', ['MCST.Tests/ReportingCurrencyHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('money-policy', ['MCST.Tests/TradingPerformancePolicyTests.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('currency-recognition', ['MCST.Tests/CurrencyRecognitionTests.cpp'], []),
         ('status-money', ['MCST.Tests/StatusReportMoneyHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),

@@ -16,6 +16,8 @@ struct TrackerAutomaticRate {
     std::uint64_t receivedTick = 0;
 };
 
+struct TrackerHistoricalRate { std::wstring source,target,day; double rate=0, requestedDateTime=0; };
+
 struct TrackerBridgeSection
 {
     bool present = false;
@@ -35,6 +37,9 @@ struct TrackerBridgeSection
 struct TrackerStatusSnapshot
 {
     int bridgeVersion = 0;
+    int hostRequestedInterval=0,hostActiveInterval=0;
+    long long hostAgeMs=-1;
+    std::vector<TrackerHistoricalRate> historicalRates;
     int protocolVersion = 0;
     unsigned long processId = 0;
     std::wstring capturedUtc;

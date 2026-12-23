@@ -62,7 +62,9 @@ namespace mcbridge
         EndTrackerValidation = 55,
         QueueCurrencyRate = 56,
         CaptureInstrumentResearch = 57,
-        ReadOrderStops = 58
+        ReadOrderStops = 58,
+        QueueHistoricalCurrencyRate = 59,
+        SetHostRefreshInterval = 60
     };
 
     enum class Status : std::uint32_t

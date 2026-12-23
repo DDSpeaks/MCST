@@ -52,7 +52,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 198;
+    constexpr int kBridgeVersion = 199;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -13875,7 +13875,8 @@ DWORD sehCode = 0;
     struct AutomaticRate
     {
         int id = 0, from = 0, to = 0;
-        double rate = 0, requestedDateTime = 0;
+        double rate = 0, requestedDateTime = 0, valuationDateTime = 0;
+        std::string day;
         ULONGLONG queued = 0, completed = 0;
         bool dispatched = false, done = false;
     };
@@ -13883,21 +13884,42 @@ DWORD sehCode = 0;
     std::vector<mcst::AutomaticInstrument> automaticInstruments;
     std::vector<AutomaticRate> automaticRates;
     int automaticNextId = 0;
+    int hostRequestedInterval = 5, hostActiveInterval = 5;
+    ULONGLONG hostLastCycle = 0;
+    thread_local int legacyCurrencyClaim = 0;
+    ULONGLONG CurrencyTimeout() { return (std::max)(30000ull, 3000ull * static_cast<ULONGLONG>((std::max)(hostRequestedInterval, hostActiveInterval))); }
+    bool FxDay(const std::string& day, double& value) {
+        if(day.size()!=10 || day[4]!='-' || day[7]!='-')return false;
+        for(size_t i=0;i<day.size();++i)if(i!=4&&i!=7&&(day[i]<'0'||day[i]>'9'))return false;
+        const int y=std::stoi(day.substr(0,4)), m=std::stoi(day.substr(5,2)), d=std::stoi(day.substr(8,2));
+        const int days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+        if(y<1900||y>9998||m<1||m>12||d<1||d>days[m-1]+(m==2&&y%4==0&&(y%100!=0||y%400==0)))return false;
+        const auto prev=static_cast<long long>(y-1);
+        long long ordinal=prev*365+prev/4-prev/100+prev/400+d-1;
+        for(int i=1;i<m;++i)ordinal+=days[i-1]+(i==2&&y%4==0&&(y%100!=0||y%400==0));
+        value=static_cast<double>(ordinal-693593);return true; // OLE/MC: 1899-12-30
+    }
     std::wstring AutomaticIso(int code) { return code == 1 ? L"USD" : code == 2 ? L"EUR" : L""; }
-    bool QueueAutomaticRate(int from, int to)
+    bool QueueAutomaticRate(int from, int to, const std::string& day = {})
     {
         if (from < 1 || from > 2 || to < 1 || to > 2 || from == to) return false;
+        double valuation=0; if(!day.empty()&&!FxDay(day,valuation))return false;
         const std::lock_guard<std::mutex> lock(automaticMutex);
         const auto now = GetTickCount64();
         if (automaticNextId >= 2000000000) return false;
         for (auto& item : automaticRates) {
-            if (item.from != from || item.to != to) continue;
-            if ((item.done && now - item.completed < 60000) || (!item.done && now - item.queued < 30000)) return true;
-            item = {}; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now;
+            if (item.from != from || item.to != to || item.day != day) continue;
+            if ((item.done && (!day.empty() || now - item.completed < 60000)) || (!item.done && now - item.queued < CurrencyTimeout())) return true;
+            item = {}; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now; item.day=day; item.valuationDateTime=valuation;
             return true;
         }
-        if (automaticRates.size() >= 2 || automaticNextId >= 2000000000) return false;
-        AutomaticRate item; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now;
+        if(automaticRates.size()>=128) {
+            auto old=std::find_if(automaticRates.begin(),automaticRates.end(),[&](const auto& rate){return now-(rate.done?rate.completed:rate.queued)>CurrencyTimeout();});
+            if(old==automaticRates.end())return false;
+            automaticRates.erase(old);
+        }
+        if (automaticNextId >= 2000000000) return false;
+        AutomaticRate item; item.id = ++automaticNextId; item.from = from; item.to = to; item.queued = now; item.day=day; item.valuationDateTime=valuation;
         automaticRates.push_back(item); return true;
     }
     void AppendAutomaticData(std::string& payload)
@@ -13911,10 +13933,17 @@ DWORD sehCode = 0;
                 << '\t' << item.category << '\t' << V153EscapeField(item.currency) << '\t' << item.pointValue << '\t' << (now - item.receivedTick) << "\n";
         }
         for (const auto& item : automaticRates) {
-            if (!item.done || !mcst::AutomaticFresh(now, item.completed)) continue;
+            if(!item.done)continue;
+            if(!item.day.empty()) {
+                out << "AUTO_HFX\t" << V153EscapeField(AutomaticIso(item.from)) << '\t' << V153EscapeField(AutomaticIso(item.to)) << '\t' << item.rate << '\t' << item.day << '\t' << item.requestedDateTime << "\n";
+                continue;
+            }
+            if(!mcst::AutomaticFresh(now,item.completed))continue;
             out << "AUTO_FX\t" << V153EscapeField(AutomaticIso(item.from)) << '\t'
                 << V153EscapeField(AutomaticIso(item.to)) << '\t' << item.rate << '\t' << item.requestedDateTime << '\t' << (now - item.completed) << "\n";
         }
+        out << "META\thost_interval_requested\t" << hostRequestedInterval << "\nMETA\thost_interval_active\t" << hostActiveInterval
+            << "\nMETA\thost_age_ms\t" << (hostLastCycle ? std::to_string(now-hostLastCycle) : "-1") << "\n";
         const auto end = payload.rfind("END\n");
         if (end != std::string::npos) payload.insert(end, out.str());
     }
@@ -13926,6 +13955,19 @@ DWORD sehCode = 0;
         const std::string& requestPayload,
         std::string& responsePayload)
     {
+        if(static_cast<mcbridge::Command>(request.command)==mcbridge::Command::SetHostRefreshInterval) {
+            if(requestPayload.empty()||requestPayload.size()>4||requestPayload.find_first_not_of("0123456789")!=std::string::npos)return mcbridge::Status::InvalidHeader;
+            int seconds=std::stoi(requestPayload);if(seconds<1||seconds>3600)return mcbridge::Status::InvalidHeader;
+            const std::lock_guard<std::mutex> lock(automaticMutex);hostRequestedInterval=seconds;
+            responsePayload="requested";return mcbridge::Status::Ok;
+        }
+        if(static_cast<mcbridge::Command>(request.command)==mcbridge::Command::QueueHistoricalCurrencyRate) {
+            if(requestPayload.size()!=18 || requestPayload[3]!='\t'||requestPayload[7]!='\t')return mcbridge::Status::InvalidHeader;
+            int from=requestPayload.substr(0,7)=="USD\tEUR"?1:requestPayload.substr(0,7)=="EUR\tUSD"?2:0;
+            bool ok=from&&QueueAutomaticRate(from,3-from,requestPayload.substr(8));
+            responsePayload=ok?"queued":"invalid_pair_date_or_full_queue";
+            return ok?mcbridge::Status::Ok:mcbridge::Status::BridgeNotReady;
+        }
         if (static_cast<mcbridge::Command>(request.command) == mcbridge::Command::QueueCurrencyRate) {
             const int from = requestPayload == "USD\tEUR" ? 1 : requestPayload == "EUR\tUSD" ? 2 : 0;
             const bool queued = from && QueueAutomaticRate(from, 3 - from);
@@ -14641,32 +14683,55 @@ int __stdcall MCBridge_PublishInstrument(const char* symbol, const char* exchang
     } catch (...) { return MC_BRIDGE_ERROR; }
 }
 
-double __stdcall MCBridge_CurrencyRequest(int field)
-{
-    try {
-        const std::lock_guard<std::mutex> lock(automaticMutex);
-        const auto now = GetTickCount64();
-        for (auto& item : automaticRates) {
-            if (item.done || now - item.queued >= 30000) continue;
-            if (field == 0) { item.dispatched = true; return item.id; }
-            if (item.dispatched) return field == 1 ? item.from : field == 2 ? item.to : 0;
-            return 0;
-        }
-    } catch (...) { }
+int __stdcall MCBridge_GetRefreshInterval() {
+    const std::lock_guard<std::mutex> lock(automaticMutex);return hostRequestedInterval;
+}
+int __stdcall MCBridge_AckRefreshInterval(int seconds) {
+    const std::lock_guard<std::mutex> lock(automaticMutex);
+    if(seconds!=hostRequestedInterval)return MC_BRIDGE_ERROR;
+    hostActiveInterval=seconds;return MC_BRIDGE_OK;
+}
+int __stdcall MCBridge_BeginHostCycle() {
+    const std::lock_guard<std::mutex> lock(automaticMutex);const auto tick=GetTickCount64();
+    if(hostLastCycle&&tick-hostLastCycle<static_cast<ULONGLONG>((std::min)(hostActiveInterval,hostRequestedInterval))*1000)return 0;
+    hostLastCycle=tick;return 1;
+}
+int __stdcall MCBridge_ClaimCurrencyRequest() {
+    const std::lock_guard<std::mutex> lock(automaticMutex);const auto tick=GetTickCount64();
+    for(auto& item:automaticRates)if(!item.done&&!item.dispatched&&tick-item.queued<CurrencyTimeout()) {
+        item.dispatched=true;return item.id;
+    }
     return 0;
 }
-
-int __stdcall MCBridge_CompleteCurrencyRequest(int requestId, double requestedDateTime, double convertedUnit)
-{
-    try {
-        if (!std::isfinite(requestedDateTime) || !std::isfinite(convertedUnit) || convertedUnit <= 0 || convertedUnit >= 1e9) return MC_BRIDGE_ERROR;
-        const std::lock_guard<std::mutex> lock(automaticMutex);
-        const auto now = GetTickCount64();
-        for (auto& item : automaticRates) {
-            if (item.id != requestId || item.done || !item.dispatched || now - item.queued >= 30000) continue;
-            item.rate = convertedUnit; item.requestedDateTime = requestedDateTime;
-            item.completed = now; item.done = true; return MC_BRIDGE_OK;
+double __stdcall MCBridge_GetCurrencyField(int id,int field) {
+    const std::lock_guard<std::mutex> lock(automaticMutex);const auto tick=GetTickCount64();
+    for(const auto& item:automaticRates)if(item.id==id&&item.dispatched&&!item.done&&tick-item.queued<CurrencyTimeout())
+        return field==1?item.from:field==2?item.to:field==3?item.valuationDateTime:0;
+    return 0;
+}
+double __stdcall MCBridge_CurrencyRequest(int field) {
+    if(field==0) {
+        const std::lock_guard<std::mutex> lock(automaticMutex);const auto tick=GetTickCount64();
+        for(auto& item:automaticRates)if(item.day.empty()&&!item.done&&!item.dispatched&&tick-item.queued<CurrencyTimeout()) {
+            item.dispatched=true;legacyCurrencyClaim=item.id;return item.id;
         }
-    } catch (...) { }
+        legacyCurrencyClaim=0;return 0;
+    }
+    return MCBridge_GetCurrencyField(legacyCurrencyClaim,field);
+}
+int __stdcall MCBridge_CompleteCurrencyRequest(int requestId, double requestedDateTime, double convertedUnit) {
+    try {
+        if(!std::isfinite(requestedDateTime)||!std::isfinite(convertedUnit)||convertedUnit<=0||convertedUnit>=1e9)return MC_BRIDGE_ERROR;
+        const std::lock_guard<std::mutex> lock(automaticMutex);const auto tick=GetTickCount64();
+        for(auto& item:automaticRates)if(item.id==requestId&&!item.done&&item.dispatched&&tick-item.queued<CurrencyTimeout()) {
+            if(!item.day.empty()&&requestedDateTime!=item.valuationDateTime)return MC_BRIDGE_ERROR;
+            item.rate=convertedUnit;item.requestedDateTime=requestedDateTime;item.completed=tick;item.done=true;return MC_BRIDGE_OK;
+        }
+    } catch(...) {}
+    return MC_BRIDGE_ERROR;
+}
+int __stdcall MCBridge_FailCurrencyRequest(int requestId) {
+    const std::lock_guard<std::mutex> lock(automaticMutex);
+    for(auto& item:automaticRates)if(item.id==requestId&&!item.done&&item.dispatched){item.queued=0;return MC_BRIDGE_OK;}
     return MC_BRIDGE_ERROR;
 }

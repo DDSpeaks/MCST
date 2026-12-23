@@ -58,10 +58,10 @@ std::array<mcst::MoneyGroups,3> ClosedSummaryGroups() {
     const auto& series=chartView.data.series[chartView.series];
     const mcst::PerformanceSeries scope{series.profile,series.account,series.currency};
     const auto today=now().substr(0,10),month=today.substr(0,7)+L"-01";
-    result[1]=mcst::RealizedGroups(chartView.currentHistory,scope,month,today);
-    result[0]=mcst::RealizedGroups(chartView.currentHistory,scope,today,today,
+    result[1]=ReportingRealizedGroups(chartView.currentHistory,scope,month,today);
+    result[0]=ReportingRealizedGroups(chartView.currentHistory,scope,today,today,
         result[1].size()==1?result[1].begin()->first:L"");
-    result[2]=mcst::RealizedGroups(chartView.rangeHistory,scope,chartView.data.from,chartView.data.to);
+    result[2]=ReportingRealizedGroups(chartView.rangeHistory,scope,chartView.data.from,chartView.data.to);
     return result;
 }
 std::wstring GroupAmount(const mcst::MoneyGroups::value_type&);
@@ -79,7 +79,7 @@ void ChartButtons(HWND h) {
     EnableWindow(GetDlgItem(h, kMonthlySeries), !chartView.data.series.empty());
     std::wstring note = chartView.dirty
         ? L"Filters changed. Press Refresh / Calculate. Chart and details still use the previous filters."
-        : L"Cards: selected account, all reported currencies. Chart/table: selected currency. No FX conversion. * = partial. Select a month for events.";
+        : L"Cards: selected account, all reported currencies. Chart/table: selected currency. Watchdog reporting currency applies; missing FX remains separate / partial. * = partial. Select a month for events.";
     if (!chartView.dirty) {
         const auto today = now().substr(0, 10);
         note = L"Today/MTD: " + today.substr(0, 7) + L"-01 to " + today + L"; chart/table: " + chartView.data.from + L" to " + chartView.data.to + L". " + note;
@@ -188,6 +188,13 @@ void SetMonthlyChartData(HWND h, const std::vector<std::vector<std::wstring>>& r
         hadPrevious = true;
     }
     chartView.data = mcst::BuildMonthlyChart(rows, from, to, account, profile, contextRows);
+    if(!reportingTarget.empty()) {
+        std::set<std::pair<std::wstring,std::wstring>> accounts;
+        for(const auto& item:chartView.data.series)accounts.insert({item.profile,item.account});
+        chartView.data.series.clear();
+        for(const auto& item:accounts)chartView.data.series.push_back({item.first,item.second,reportingTarget});
+        if(hadPrevious)previous.currency=reportingTarget;
+    }
     chartView.fullReport = fullReport;
     chartView.dirty = false;
     chartView.series = hadPrevious ? chartView.data.series.size() : 0;

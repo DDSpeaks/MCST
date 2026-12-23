@@ -1,3 +1,27 @@
+﻿# MCST 1.22.73 Research Source Candidate
+
+Tracker Bridge V199, Protocol V2. No EXE/DLL binaries are included.
+The existing automatic passive AutoTrading discovery and unique candidate safeguards remain unchanged.
+
+This candidate adds Watchdog-wide EUR/USD reporting selection, including live changes,
+Closed/Open/History charts and print/export plus status/heartbeat report rendering.
+Raw trade records, instrument prices and stored native samples are preserved.
+Missing FX stays in its source currency; target subtotals are partial. Stale current FX
+can retain the last known amount and is explicitly marked. Historical daily requests
+are persisted in reporting_fx_v1 and are never replaced with current FX.
+
+Open Settings now offers Reporting currency and the existing INI editor.
+[Reporting] currency=EUR or USD persists the selection. Leaving it blank preserves
+native currency views until the user chooses. [Dashboard] refresh_seconds also requests
+the Host service interval (1–3600 s Host support; Dashboard keeps its existing bounds).
+The new Host limits work per callback and uses ID-bound atomic claims.
+
+The new DLL and PowerLanguage indicator must be installed together. Windows/MSVC
+compilation, PL compilation and a live MC rate/date test remain required.
+Read TESTI_1.22.73.txt before installation. This candidate has not been installed or published.
+
+Previous release notes (unchanged):
+
 # MCST 1.22.72 Research Source Candidate
 
 Watchdog-only report update; Tracker Bridge V198, Protocol V2 unchanged. No EXE/DLL binaries are included. The existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged.

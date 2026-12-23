@@ -317,9 +317,10 @@ std::vector<std::wstring> NormalizeConfigFile(const std::wstring& path)
         WriteValue(path, L"StatusReport", L"send_on_startup", L"true");
 
     // Version is owned by the program and is always updated to the current build.
-    WriteValue(path, L"General", L"version", L"1.22.72");
+    WriteValue(path, L"General", L"version", L"1.22.73");
 
     EnsureIntKey(path, L"Dashboard", L"refresh_seconds", 10, 2, 3600, changes);
+    EnsureStringKey(path,L"Reporting",L"currency",L"",changes);
     EnsureBoolKey(path, L"Developer", L"enabled", false, changes);
     EnsureIntKey(path, L"Bridge", L"timeout_milliseconds", 5000, 500, 60000, changes);
     EnsureIntKey(path, L"Bridge", L"snapshot_retry_count", 3, 1, 10, changes);

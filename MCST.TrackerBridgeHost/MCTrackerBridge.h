@@ -37,3 +37,10 @@ MCBRIDGE_API int __stdcall MCBridge_RecordCurrencyTest(int stage, double chartDa
 MCBRIDGE_API int __stdcall MCBridge_PublishInstrument(const char* symbol, const char* exchange, int category, const char* currency, double pointValue);
 MCBRIDGE_API double __stdcall MCBridge_CurrencyRequest(int field);
 MCBRIDGE_API int __stdcall MCBridge_CompleteCurrencyRequest(int requestId, double requestedDateTime, double convertedUnit);
+
+MCBRIDGE_API int __stdcall MCBridge_GetRefreshInterval();
+MCBRIDGE_API int __stdcall MCBridge_AckRefreshInterval(int seconds);
+MCBRIDGE_API int __stdcall MCBridge_BeginHostCycle();
+MCBRIDGE_API int __stdcall MCBridge_ClaimCurrencyRequest();
+MCBRIDGE_API int __stdcall MCBridge_FailCurrencyRequest(int requestId);
+MCBRIDGE_API double __stdcall MCBridge_GetCurrencyField(int requestId, int field);

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <windows.h>
 #include <atomic>
 inline constexpr UINT openRefreshMessage=WM_APP+87;
@@ -26,3 +26,9 @@ bool HandleHistoryPerformanceMessage(MSG* message);
 void SaveHistoryPerformanceView();
 
 void ShowPerformanceCellDetail(HWND owner, const std::wstring& title, const std::wstring& value, POINT point);
+
+void SetReportingRefreshInterval(int seconds);
+void ShowReportingCurrencySettings(HWND owner);
+
+TrackerStatusSnapshot MakeReportingStatusSnapshot(TrackerStatusSnapshot snapshot,const std::wstring& dateOrder);
+std::wstring ReportingCurrencyNote();

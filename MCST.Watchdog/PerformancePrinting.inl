@@ -36,7 +36,7 @@ std::wstring BuildClosedPrintDocument()
         scope = ChartSeriesLabel(series) + L" | Chart/table: " + chartView.data.from + L" to " + chartView.data.to;
         const auto today = now().substr(0, 10);
         const auto groups=ClosedSummaryGroups();
-        body=L"<p>Summary cards: selected account, all reported currencies. Chart and event table: selected currency. No FX conversion.</p><div class='cards'>"+
+        body=L"<p>Summary cards: selected account, all reported currencies. Chart and event table: selected currency. Watchdog reporting currency applies; missing FX remains separate / partial.</p><div class='cards'>"+
             PrintAmountCard(L"Reported realized today: "+today,GroupText(groups[0]))+
             PrintAmountCard(L"Reported realized month to: "+today,GroupText(groups[1]))+
             PrintAmountCard(L"Selected date range (account)",GroupText(groups[2]))+L"</div>";
@@ -72,13 +72,13 @@ std::wstring BuildOpenPrintDocument()
         PrintAmountCard(L"Reported realized this month", GroupText(openMonthGroups)) +
         PrintAmountCard(L"Open P/L now", OpenAmount(openView.current, currency)) +
         PrintAmountCard(L"Reported month + open", GroupText(combined)) + L"</div>";
-    body += L"<p>Realized and open amounts are added only within the same currency. No FX conversion. Today's realized result is already part of MTD. Historical coverage/costs are unverified.</p>";
+    body += L"<p>Realized and open amounts are added only within the same currency. Watchdog reporting currency applies; missing FX remains separate / partial. Today's realized result is already part of MTD. Historical coverage/costs are unverified.</p>";
     body += L"<h2>All open positions</h2><div class='cards'>" + PrintAmountCard(L"Current P/L", OpenAmount(openView.current,currency)) +
         PrintAmountCard(L"Estimated P/L at stops (fills unverified)", OpenAmount(openView.stop,currency)) + L"</div>";
     std::vector<mcst::PrintBar> bars;
     for (const auto& p : openView.positions) bars.push_back({p.instrument + (p.stale?L" (stale)":L"") + (p.logStop ? L" (log)" : L""),
-        p.currentKnown ? std::optional<std::int64_t>(p.current) : std::nullopt,
-        p.stopKnown ? std::optional<std::int64_t>(p.stop) : std::nullopt});
+        p.currentKnown && (p.currency==openView.series.currency) ? std::optional<std::int64_t>(p.current) : std::nullopt,
+        p.stopKnown && (p.currency==openView.series.currency) ? std::optional<std::int64_t>(p.stop) : std::nullopt});
     body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. MC FX conversions are estimates; quote timestamps unavailable.</p>";
     body += L"<h2>By position — all positions in selected scope</h2><p>Solid: current P/L; hatched: stop-level P/L. Log-derived values are estimates, not broker-confirmed.</p>" + mcst::PrintBars(bars,true,currency);
     mcst::PerformanceRows rows;

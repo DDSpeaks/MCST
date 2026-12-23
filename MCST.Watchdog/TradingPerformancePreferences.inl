@@ -172,3 +172,15 @@ bool SavePerformanceHistoryPreferences(const PerformanceHistoryPreferences& p) {
     bool ok=true;for(const auto& f:fields)ok=WritePrivateProfileStringW(L"PerformanceHistory",f.first,f.second.c_str(),path.c_str())&&ok;
     WritePrivateProfileStringW(nullptr,nullptr,nullptr,path.c_str());return ok;
 }
+
+std::wstring LoadReportingCurrency() {
+    const auto c=ReadString(GetConfigPath(),L"Reporting",L"currency",L"");
+    return c==L"EUR"||c==L"USD"?c:L"";
+}
+bool SaveReportingCurrency(const std::wstring& c) {
+    if(c!=L"EUR"&&c!=L"USD")return false;
+    const auto path=GetConfigPath();
+    if(!WritePrivateProfileStringW(L"Reporting",L"currency",c.c_str(),path.c_str()))return false;
+    WritePrivateProfileStringW(nullptr,nullptr,nullptr,path.c_str());
+    return true;
+}

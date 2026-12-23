@@ -1,0 +1,28 @@
+MCST-Watchdog 1.22.73 / Tracker Bridge V199 — source validation
+23.12.2026
+
+Full portable performance suite: PASSED (27 C++ suites, SQL, JS preview, real host/parser harness and source checks).
+Final targeted checks on changed reporting/panel code: PASSED.
+ReportingCurrencyHarness, OpenPerformanceHarness, PerformanceHistoryHarness,
+ClosedSummarySyncHarness: PASSED.
+Actual host queue/cache and parser harness: PASSED.
+380 source/package checks and native Instrument Scan dispatch checks: PASSED.
+
+New checks include:
+- Persistent/live EUR/USD selection and failed settings writes
+- Positive/negative conversions, invalid/nonfinite rates and overflow
+- Source data preserved; already-target currency untouched
+- Historical/current FX separated; missing FX never relabelled
+- 17-digit daily rate persistence and warm reload
+- Multi-currency historical sample aggregation
+- Status report copy conversion with source preservation
+- Closed selector/card agreement with selected target
+- Stale FX retains known open P/L; missing FX excluded from target totals
+- Atomic concurrent job claims, request/date correlation and invalid dates
+- Host interval acknowledgement and monotonic cycle gating
+
+Environment: Linux / g++ C++17 with Windows/COM/SQLite substitutes.
+Native Windows/MSVC build: NOT RUN.
+PowerLanguage compilation and live MC17 currency/date verification: NOT RUN.
+See TESTI_1.22.73.txt for the required next checks.
+No deployment, publication, broker action or email send performed.

@@ -159,7 +159,10 @@ namespace
                 const std::string& value = fields[2];
                 try
                 {
-                    if (key == "bridge_version") snapshot.bridgeVersion = std::stoi(value);
+                    if(key=="host_interval_requested") snapshot.hostRequestedInterval=std::stoi(value);
+                    else if(key=="host_interval_active") snapshot.hostActiveInterval=std::stoi(value);
+                    else if(key=="host_age_ms") snapshot.hostAgeMs=std::stoll(value);
+                    else if (key == "bridge_version") snapshot.bridgeVersion = std::stoi(value);
                     else if (key == "protocol_version") snapshot.protocolVersion = std::stoi(value);
                     else if (key == "process_id") snapshot.processId = std::stoul(value);
                     else if (key == "captured_utc") snapshot.capturedUtc = DecodeField(value);
@@ -185,6 +188,14 @@ namespace
                 continue;
             }
 
+            if(fields[0]=="AUTO_HFX") {
+                if(fields.size()==6&&snapshot.historicalRates.size()<128)try {
+                    TrackerHistoricalRate item;item.source=DecodeField(fields[1]);item.target=DecodeField(fields[2]);item.day=DecodeField(fields[4]);
+                    const auto read=[](const std::string& value,double& n){std::istringstream in(value);in.imbue(std::locale::classic());in>>n;return in&&in.peek()==std::char_traits<char>::eof()&&std::isfinite(n);};
+                    if(mcst::AutomaticCurrencyId(item.source)&&mcst::AutomaticCurrencyId(item.target)&&item.source!=item.target&&item.day.size()==10&&read(fields[3],item.rate)&&item.rate>0&&item.rate<1e9&&read(fields[5],item.requestedDateTime))snapshot.historicalRates.push_back(item);
+                }catch(...) {} // Optional enrichment cannot invalidate the native snapshot.
+                continue;
+            }
             if (fields[0] == "AUTO_TERM" || fields[0] == "AUTO_FX") {
                 // Optional enrichment must never invalidate the health snapshot.
                 const auto number = [](const std::string& value, double& parsed) {

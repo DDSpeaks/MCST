@@ -1,3 +1,10 @@
+﻿# MCST-Watchdog 1.22.73 / Tracker Bridge V199
+
+Reporting currency candidate: see TESTI_1.22.73.txt and UPDATE_1.22.73.md.
+Choose EUR or USD at Open Settings > Reporting currency, or Open Positions > Report currency.
+The selection is global and can change while running. Raw records are preserved.
+This is a source candidate; Windows and MultiCharts verification are still required.
+
 # MCST-Watchdog 1.22.57 / Tracker Bridge V198 unchanged
 
 MSVC build fix: rename small variable and explicitly convert chart coordinates to long double. No intended functional changes.

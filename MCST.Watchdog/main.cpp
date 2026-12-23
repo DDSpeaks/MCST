@@ -57,6 +57,10 @@
 #include <thread>
 #include <vector>
 
+static std::wstring BuildReportingStatusReport(const mcst::WatchdogSystemStatus& status,const TrackerStatusSnapshot& snapshot) {
+    return ReportingCurrencyNote()+L"\n\n"+BuildStatusReport(status,MakeReportingStatusSnapshot(snapshot,status.trackerDateOrder));
+}
+
 namespace
 {
 #ifdef MCST_DEVELOPER_BUILD
@@ -1289,6 +1293,7 @@ namespace
         catch (...) { performanceOrders.diagnostic = L"Orders accessibility read failed"; }
         try { ReadStopSample(performanceSnapshot,performanceOrders,static_cast<unsigned long>(config.bridgeTimeoutMilliseconds)); }
         catch (...) { performanceOrders.stopSample.clear(); }
+        SetReportingRefreshInterval(config.refreshSeconds);
         CollectOpenPerformance(performanceSnapshot, performanceOrders);
         return result;
     }
@@ -1555,7 +1560,7 @@ namespace
         {
             mcst::WatchdogSystemStatus status; TrackerStatusSnapshot snapshot;
             { std::lock_guard<std::mutex> lock(g_app.mutex); status=g_app.status; snapshot=g_app.snapshot; }
-            const std::wstring body=BuildStatusReport(status,snapshot);
+            const std::wstring body=BuildReportingStatusReport(status,snapshot);
             SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog HEARTBEAT (manual)", BuildStatusReportHtml(body), false, L"Heartbeat email", true, g_app.config.reportEmailTo);
         }
         else if (rowId == kButtonAutoMenu && command == kMenuAction1)
@@ -2293,7 +2298,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.72", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.73", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2729,7 +2734,7 @@ namespace
                     snapshot = g_app.snapshot;
                 }
                 std::wstring diagnostic;
-                const std::wstring report = BuildStatusReport(status, snapshot);
+                const std::wstring report = BuildReportingStatusReport(status, snapshot);
                 std::wstring exportedReport = report + L"\r\nSESSION DIAGNOSTICS (bounded)\r\n";
                 for (const auto& entry : mcst::SessionDiagnostics().Snapshot()) exportedReport += entry + L"\r\n";
                 const bool reportWritten = WriteUtf8TextFile(g_app.config.reportPath, exportedReport, diagnostic);
@@ -2798,6 +2803,14 @@ namespace
                 return 0;
             case kButtonOpenSettings:
             {
+                HMENU choices=CreatePopupMenu();
+                AppendMenuW(choices,MF_STRING,1,L"Reporting currency...");
+                AppendMenuW(choices,MF_STRING,2,L"Open INI settings...");
+                POINT point{};GetCursorPos(&point);
+                const int choice=TrackPopupMenu(choices,TPM_RETURNCMD|TPM_LEFTALIGN,point.x,point.y,0,hwnd,nullptr);
+                DestroyMenu(choices);
+                if(choice==1){ShowReportingCurrencySettings(hwnd);return 0;}
+                if(choice!=2)return 0;
                 const std::wstring settingsPath = GetApplicationDirectory() + L"\\MCST-Watchdog.ini";
                 const HINSTANCE result = ShellExecuteW(hwnd, L"open", settingsPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 if (reinterpret_cast<INT_PTR>(result) <= 32)
@@ -2842,7 +2855,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.72", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.73", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3219,7 +3232,7 @@ namespace
                         g_app.multiChartsHealthEmailInFlight = true;
                         g_app.lastAlert = FormatLocalTime(monitorNow) + L" - " + healthEvent;
                         g_app.status.lastAlert = g_app.lastAlert;
-                        const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
+                        const std::wstring report = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                         SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config,
                             recovered ? L"MCST-Watchdog MULTICHARTS RECOVERED"
                                       : L"MCST-Watchdog MULTICHARTS HEALTH ALERT",
@@ -3243,7 +3256,7 @@ namespace
                     {
                         g_app.lastAlert = FormatLocalTime(monitorNow) + L" - " + brokerDecision.eventText;
                         g_app.status.lastAlert = g_app.lastAlert;
-                        const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
+                        const std::wstring report = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                         SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, brokerDecision.subject,
                             BuildAlertWithStatusReportHtml(brokerDecision.eventText, report), true, brokerDecision.eventText, true, g_app.config.alertEmailTo);
                     }
@@ -3262,7 +3275,7 @@ namespace
 
                     if (logAlertDecision.sendEmail)
                     {
-                        const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
+                        const std::wstring report = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                         SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config,
                             logAlertDecision.subject, BuildAlertWithStatusReportHtml(logAlertDecision.body, report), true,
                             L"Log alert email", true, g_app.config.alertEmailTo);
@@ -3278,7 +3291,7 @@ namespace
                         alertDecision.eventText);
                     if (alertDecision.sendEmail)
                     {
-                        const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
+                        const std::wstring report = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                         SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, alertDecision.subject,
                             BuildAlertWithStatusReportHtml(alertDecision.eventText, report), true, alertDecision.eventText, true, g_app.config.alertEmailTo);
                     }
@@ -3289,7 +3302,7 @@ namespace
 
                 if (scheduleDecision.sendStatusReport && !g_app.scheduledStatusReportEmailInFlight)
                 {
-                    const std::wstring report = BuildStatusReport(g_app.status, g_app.snapshot);
+                    const std::wstring report = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                     g_app.lastReport = FormatLocalTime(scheduleNow);
                     g_app.status.lastReport = g_app.lastReport;
                     if (g_app.config.statusReportArchiveLocally)
@@ -3323,7 +3336,7 @@ namespace
                 if (scheduleDecision.sendHeartbeat && !g_app.heartbeatEmailInFlight)
                 {
                     const std::wstring heartbeatIntroduction = L"MCST-Watchdog heartbeat. Monitoring is active.";
-                    const std::wstring heartbeatReport = BuildStatusReport(g_app.status, g_app.snapshot);
+                    const std::wstring heartbeatReport = BuildReportingStatusReport(g_app.status, g_app.snapshot);
                     AddActivity(g_app.status, mcst::HealthState::Healthy, L"Heartbeat generated");
                     if (g_app.config.emailEnabled)
                     {
@@ -3440,7 +3453,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.72 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.73 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3524,7 +3537,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.72 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.73 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

@@ -108,4 +108,5 @@
     <ClInclude Include="../MCST.Shared/TrackerValidationPolicy.h" />
   </ItemGroup>
   <ItemGroup><ClInclude Include="../MCST.Shared/EntryValuePolicy.h" /><ClInclude Include="../MCST.Shared/HistoryTradeContext.h" /><ClInclude Include="../MCST.Shared/MonthlyRowsLayoutPolicy.h" /><ClInclude Include="MonthlyChart.inl" /><ClInclude Include="MonthlyPanel.inl" /><ClInclude Include="TradingPerformancePreferences.inl" /></ItemGroup>
+<ItemGroup><ClInclude Include="ReportingFx.inl" /><ClInclude Include="../MCST.Shared/ReportingCurrencyPolicy.h" /></ItemGroup>
 </Project>

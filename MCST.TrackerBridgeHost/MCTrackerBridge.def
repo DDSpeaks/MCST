@@ -9,3 +9,10 @@ EXPORTS
     MCBridge_PublishInstrument
     MCBridge_CurrencyRequest
     MCBridge_CompleteCurrencyRequest
+
+    MCBridge_GetRefreshInterval
+    MCBridge_AckRefreshInterval
+    MCBridge_BeginHostCycle
+    MCBridge_ClaimCurrencyRequest
+    MCBridge_FailCurrencyRequest
+    MCBridge_GetCurrencyField

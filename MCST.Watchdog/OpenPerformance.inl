@@ -107,7 +107,7 @@ std::vector<OpenSeries> OpenSeriesList(const TrackerStatusSnapshot& original)
 }
 // Display-only merge. Old numbers stay visible with explicit provenance;
 // only raw, confirmed observations are eligible for durable sample storage.
-mcst::OpenPerformanceData DisplayOpenView(const OpenSeries& scope) {
+mcst::OpenPerformanceData NativeDisplayOpenView(const OpenSeries& scope) {
     mcst::OpenPerformanceData view;view.series=scope;
     if(!OpenReadExpired())view=BuildOpenViewWithLogs(openLatest,openLatestOrders,OpenTerms(openLatest),scope);
     view.displayStale=!OpenAccountReady(scope);
@@ -155,6 +155,39 @@ mcst::OpenPerformanceData DisplayOpenView(const OpenSeries& scope) {
         }
     }
     mcst::SortPositionReports(view.positions);return view;
+}
+mcst::OpenPerformanceData DisplayOpenView(const OpenSeries& scope) {
+    EnsureReportingSettings();
+    if(reportingTarget.empty()||scope.currency!=reportingTarget)return NativeDisplayOpenView(scope);
+    mcst::OpenPerformanceData output;output.series=scope;
+    std::set<std::wstring> sources;
+    for(const auto& item:OpenSeriesList(openLatest))if(item.profile==scope.profile&&item.account==scope.account)sources.insert(item.currency);
+    for(const auto& item:openKnownViews)if(item.first.profile==scope.profile&&item.first.account==scope.account)sources.insert(item.first.currency);
+    for(const auto& retained:openContinuity.positions)if(retained.second.row[0]==scope.profile&&retained.second.row[1]==scope.account)sources.insert(mcst::ReadPositionPerformance(retained.second.row).currency);
+    for(const auto& source:sources) {
+        auto native=NativeDisplayOpenView({scope.profile,scope.account,source});
+        output.displayStale=output.displayStale||native.displayStale;
+        if(!native.lastConfirmed.empty()&&(output.lastConfirmed.empty()||native.lastConfirmed<output.lastConfirmed))output.lastConfirmed=native.lastConfirmed;
+        for(auto position:native.positions) {
+            const auto originalUnit=position.currency;const auto originalCurrent=position.current;
+            bool staleCurrent=false,staleStop=false;std::int64_t current=0,stop=0;
+            const bool currentOk=position.currentKnown&&ConvertReportAmount(position.current,originalUnit,L"",current,staleCurrent);
+            const bool stopOk=position.stopKnown&&ConvertReportAmount(position.stop,originalUnit,L"",stop,staleStop);
+            if(currentOk){position.current=current;output.current.Add(current);}else ++output.current.missing;
+            if(stopOk){position.stop=stop;output.stop.Add(stop);}else ++output.stop.missing;
+            if(currentOk||stopOk) {
+                if(originalUnit!=reportingTarget)position.stopStatus+=L" | Original P/L: "+mcst::ReportedMoneyText(originalCurrent)+L" "+originalUnit;
+                position.currency=reportingTarget;
+                // A failed component must not be relabelled as converted money.
+                position.currentKnown=currentOk;position.stopKnown=stopOk;
+            } else position.stopStatus+=L" | FX missing; source values retained and excluded from target totals";
+            if(staleCurrent||staleStop){position.stale=true;output.displayStale=true;position.stopStatus+=L" | STALE FX: last known rate";}
+            output.positions.push_back(std::move(position));
+        }
+        if(native.positions.empty()&&native.current.Complete()&&native.current.cents==0)output.current.Add(0);
+        if(native.positions.empty()&&native.stop.Complete()&&native.stop.cents==0)output.stop.Add(0);
+    }
+    mcst::SortPositionReports(output.positions);return output;
 }
 // Account discovery is deliberately independent of current open positions.
 // A known account can be selectable even with no current positions or currency.
@@ -208,6 +241,12 @@ std::vector<OpenSeries> PerformanceScopeChoices(const TrackerStatusSnapshot& sna
     for(const auto& item:openKnownViews)found.insert(item.first);
     // Do not offer a redundant unknown-currency row if a known series exists.
     for(auto it=found.begin();it!=found.end();){if(it->currency.empty()&&std::any_of(found.begin(),found.end(),[&](const OpenSeries& other){return other.profile==it->profile&&other.account==it->account&&!other.currency.empty();}))it=found.erase(it);else ++it;}
+    EnsureReportingSettings();
+    if(!reportingTarget.empty()) {
+        std::set<OpenSeries> converted;
+        for(const auto& item:found)converted.insert({item.profile,item.account,reportingTarget});
+        return {converted.begin(),converted.end()};
+    }
     return {found.begin(),found.end()};
 }
 // Account summaries retain every reported currency. Stored open samples are
@@ -216,7 +255,7 @@ using AccountSummary = std::array<mcst::MoneyGroups,4>; // realized, combined, s
 AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenSeries& scope,
     const std::wstring& from,const std::wstring& to) {
     AccountSummary result;
-    result[0]=mcst::RealizedGroups(rows,scope,from,to);
+    result[0]=ReportingRealizedGroups(rows,scope,from,to);
     const auto stamp=now();
     if(from>stamp.substr(0,10)||to<stamp.substr(0,10))return result;
     const auto live=OpenSeriesList(openLatest);
@@ -224,6 +263,7 @@ AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenS
     for(const auto& item:result[0])if(!item.first.empty())currencies.insert(item.first);
     for(const auto& item:live)if(item.profile==scope.profile&&item.account==scope.account&&!item.currency.empty())currencies.insert(item.currency);
     for(const auto& item:openKnownViews)if(item.first.profile==scope.profile&&item.first.account==scope.account&&!item.first.currency.empty())currencies.insert(item.first.currency);
+    if(!reportingTarget.empty()){currencies.clear();currencies.insert(reportingTarget);}
     for(const auto& currency:currencies) {
         auto view=DisplayOpenView({scope.profile,scope.account,currency});
         result[3][currency]=view.current;
@@ -261,7 +301,7 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
         const auto terms = OpenTerms(snapshot);
         const auto today = openCaptured.substr(0, 10), month = today.substr(0, 7) + L"-01";
         auto rows = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? ORDER BY day,stamp", 9, {month, today});
-        NormalizeHistoryMoney(rows);
+        NormalizeHistoryMoney(rows,false);
         auto observedSeries=OpenSeriesList(snapshot);
         for(const auto& item:openKnownViews)if(std::find(observedSeries.begin(),observedSeries.end(),item.first)==observedSeries.end())observedSeries.push_back(item.first);
         for (const auto& series : observedSeries) {
@@ -375,7 +415,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         openStatus += L" | Bridge: 25000 slots, " + std::to_wstring((GetTickCount64()-openLatestOrders.stopSampleTick)/1000) + L"s old, unverified";
     else openStatus += L" | Orders unavailable: check Bridge V198 / Refresh";
     if(openLogSettings.enabled) openStatus += L" | " + openStrategyLogs.diagnostic;
-    openStatus += L" | Bare $ defaults to USD; explicit currency codes take priority.";
+    openStatus += L" | "+FxReportNote();
     if (!openCollectionError.empty()) openStatus += L" | " + openCollectionError;
     if (openSaveFailed) openStatus += L" | Could not save preferences.";
     const bool selectionPresent = std::find(openChoices.begin(), openChoices.end(), openSelection) != openChoices.end();
@@ -400,9 +440,9 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         auto history = db.query("SELECT profile,account,day,stamp,instrument,position,quantity,price,pl FROM history WHERE day>=? AND day<=? AND profile=? AND account=? ORDER BY day,stamp", 9,
             {month, today, openSelection.profile, openSelection.account});
         NormalizeHistoryMoney(history);
-        openMonthGroups=mcst::RealizedGroups(history,openSelection,month,today);
+        openMonthGroups=ReportingRealizedGroups(history,openSelection,month,today);
         openCombinedGroups=BuildAccountSummary(history,openSelection,month,today)[1];
-        openDayGroups=mcst::RealizedGroups(history,openSelection,today,today,
+        openDayGroups=ReportingRealizedGroups(history,openSelection,today,today,
             openMonthGroups.size()==1 ? openMonthGroups.begin()->first : L"");
         auto from = openPreferences.period == 0 ? today : openPreferences.period == 1 ? month : openPreferences.from;
         auto to = openPreferences.period == 2 ? openPreferences.to : today;
@@ -425,7 +465,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         // as the corresponding monthly Performance History chart.
         const auto end=openPreferences.period==3?HistoryNextMonth(from):openPreferences.period==1?HistoryNextMonth(month):HistoryNextDay(to);
         if(mcst::ChartIsoDate(from)&&mcst::ChartIsoDate(to)&&from<=to&&!end.empty()) {
-            const auto key=raw({openHistoryScope.profile,openHistoryScope.account,openHistoryScope.currency,from,end,openCaptured.substr(0,16)});
+            const auto key=raw({openHistoryScope.profile,openHistoryScope.account,openHistoryScope.currency,from,end,openCaptured.substr(0,16),std::to_wstring(reportingRevision)});
             const auto tick=GetTickCount64();
             // Avoid re-reading an entire month's minute samples every five seconds.
             if(forceHistory||key!=openHistoryKey||tick-openHistoryLoadTick>=60000) {
@@ -452,8 +492,8 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         } else if(protection.size()>48) protection=protection.substr(0,45)+L"...";
         openTableRows.push_back({position.instrument+(position.stale?L" (stale)":L""), position.side.empty() ? L"Unknown" : position.side,
             mcst::ReportQuantityText(position.quantityText), mcst::ReportPositionEntry(position),
-            position.currentKnown ? SignedMonthlyMoney(position.current) : L"Unavailable",
-            position.stopKnown ? SignedMonthlyMoney(position.stop) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", mcst::ReportPositionStop(position), protection});
+            position.currentKnown ? SignedMonthlyMoney(position.current)+(LoadReportingCurrency().empty()?L"":L" "+position.currency) : L"Unavailable",
+            position.stopKnown ? SignedMonthlyMoney(position.stop)+(LoadReportingCurrency().empty()?L"":L" "+position.currency) + (position.logStop ? L" (log)" : position.stopSource==L"Bridge sample" ? L" est." : L"") : L"Unavailable", mcst::ReportPositionStop(position), protection});
     }
     ListView_SetItemCountEx(GetDlgItem(h, kOpenTable), static_cast<int>(openTableRows.size()), 0);
     const int extra=24*(std::max)(0,static_cast<int>((std::min)(openTableRows.size(),std::size_t{20}))-6);
@@ -551,7 +591,7 @@ void PaintOpenPanel(HWND h, HDC dc)
             ++line;
         }
     }
-    label(L"Realized by reported currency. Open P/L uses selected currency. No FX conversion. * = partial history.",16,228,width-32,26,openBody,muted);
+    label(L"Watchdog reporting currency applies to P/L. Missing conversions remain separate. * = partial history.",16,228,width-32,26,openBody,muted);
     OpenGroove(dc, box(0, 260, width, 8));
     label(L"All open positions", 16, 278, width - 32, 28, openHeading, navy);
     const auto& current = openView.current; const auto& stop = openView.stop;
@@ -584,8 +624,8 @@ void PaintOpenPanel(HWND h, HDC dc)
     const std::size_t begin = openPage * mcst::kPositionChartPageSize, end = (std::min)(begin + mcst::kPositionChartPageSize, openView.positions.size());
     long double lo = 0, hi = 0;
     for (const auto& p : openView.positions) {
-        if (p.currentKnown) { lo = (std::min)(lo, static_cast<long double>(p.current)); hi = (std::max)(hi, static_cast<long double>(p.current)); }
-        if (p.stopKnown) { lo = (std::min)(lo, static_cast<long double>(p.stop)); hi = (std::max)(hi, static_cast<long double>(p.stop)); }
+        if (p.currentKnown && (p.currency==openView.series.currency)) { lo = (std::min)(lo, static_cast<long double>(p.current)); hi = (std::max)(hi, static_cast<long double>(p.current)); }
+        if (p.stopKnown && (p.currency==openView.series.currency)) { lo = (std::min)(lo, static_cast<long double>(p.stop)); hi = (std::max)(hi, static_cast<long double>(p.stop)); }
     }
     const auto axis=mcst::HistoryNiceAxis(lo,hi);lo=axis.lo;hi=axis.hi;
     const int left = 110, right = width - 20, top = 490, bottom = 655;
@@ -605,7 +645,7 @@ void PaintOpenPanel(HWND h, HDC dc)
         const auto slot = mcst::PositionSlot(left, right, i-begin, end-begin);
         const int columnWidth = slot.right-slot.left;
         for (int j = 0; j < 2; ++j) {
-            const bool known = j == 0 ? position.currentKnown : position.stopKnown;
+            const bool known = (position.currency==openView.series.currency)&&(j == 0 ? position.currentKnown : position.stopKnown);
             const auto amount = j == 0 ? position.current : position.stop;
             const int bx = j ? slot.secondBar : slot.firstBar;
             const int point = known ? yValue(static_cast<long double>(amount)) : zero;
@@ -777,9 +817,13 @@ LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
                 h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(openBody), FALSE);
         };
-        add(L"STATIC", reportCurrencyScope.profile + L" / " + reportCurrencyScope.account, 0, 0, 16, 12, 500, 28);
-        add(L"STATIC", L"A bare dollar sign defaults to USD. Explicit currency codes take priority. Leaving this optional field blank uses the automatic default. This setting does not perform currency conversion.", 0, 0, 16, 48, 500, 80);
-        add(L"EDIT", LoadPerformanceReportCurrency(reportCurrencyScope.profile, reportCurrencyScope.account), WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 1, 16, 138, 150, 28);
+        add(L"STATIC", L"Reporting currency for all Watchdog accounts", 0, 0, 16, 12, 500, 28);
+        add(L"STATIC", L"Choose EUR or USD. This affects all performance tabs, charts and exports. Original values remain unchanged. You can change this while Watchdog is running. Historical conversions may take several refresh cycles.", 0, 0, 16, 48, 500, 80);
+        add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, 1, 16, 138, 150, 120);
+        SendDlgItemMessageW(h,1,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"EUR"));
+        SendDlgItemMessageW(h,1,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"USD"));
+        const auto currency=LoadReportingCurrency();
+        SendDlgItemMessageW(h,1,CB_SETCURSEL,currency==L"EUR"?0:currency==L"USD"?1:static_cast<WPARAM>(-1),0);
         add(L"BUTTON", L"Save", WS_TABSTOP | BS_PUSHBUTTON, 2, 266, 182, 116, 30);
         add(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 3, 396, 182, 116, 30);
         return 0;
@@ -791,14 +835,12 @@ LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
         {
             auto currency = text(h, 1);
             for (auto& ch : currency) ch = static_cast<wchar_t>(towupper(ch));
-            if (!SavePerformanceReportCurrency(reportCurrencyScope.profile, reportCurrencyScope.account, currency))
+            if (!SaveReportingCurrency(currency))
             {
-                MessageBoxW(h, L"Enter USD or leave blank. Check INI write access.", L"P/L reporting currency", MB_OK | MB_ICONERROR);
+                MessageBoxW(h, L"Enter EUR or USD. Check INI write access.", L"P/L reporting currency", MB_OK | MB_ICONERROR);
                 return 0;
             }
-            openSelection = reportCurrencyScope;
-            openSelection.currency = currency;
-            RefreshOpenView(openWindow, true); SaveOpenView();
+            ReportingCurrencyChanged();
             DestroyWindow(h); return 0;
         }
     }
@@ -808,14 +850,13 @@ LRESULT CALLBACK ReportCurrencyProc(HWND h, UINT message, WPARAM w, LPARAM l)
 void ShowReportCurrency(HWND parent)
 {
     if (reportCurrencyWindow) { SetForegroundWindow(reportCurrencyWindow); return; }
-    if (openSelection.profile.empty() || openSelection.account.empty()) return;
     reportCurrencyScope = openSelection;
     WNDCLASSW type{}; type.lpfnWndProc = ReportCurrencyProc; type.hInstance = GetModuleHandleW(nullptr);
     type.lpszClassName = L"MCSTReportCurrency"; type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
     RECT owner{}; GetWindowRect(GetAncestor(parent, GA_ROOT), &owner);
-    reportCurrencyWindow = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"Verify P/L reporting currency",
+    reportCurrencyWindow = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"Watchdog reporting currency",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, owner.left + 40, owner.top + 60, 552, 274,
         GetAncestor(parent, GA_ROOT), nullptr, type.hInstance, nullptr);
     if (reportCurrencyWindow) ShowWindow(reportCurrencyWindow, SW_SHOW);
@@ -902,7 +943,7 @@ LRESULT CALLBACK OpenPerformanceProc(HWND h, UINT message, WPARAM w, LPARAM l)
             return child;
         };
         add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, kOpenSeries);
-        add(L"BUTTON", L"P/L currency...", WS_TABSTOP | BS_PUSHBUTTON, kOpenCurrency);
+        add(L"BUTTON", L"Report currency...", WS_TABSTOP | BS_PUSHBUTTON, kOpenCurrency);
         add(L"BUTTON", L"Print / PDF...", WS_TABSTOP | BS_PUSHBUTTON, kOpenPrint);
         add(L"BUTTON", L"Refresh", WS_TABSTOP | BS_PUSHBUTTON, kOpenRefresh);
         add(L"BUTTON", L"Instrument details...", WS_TABSTOP | BS_PUSHBUTTON, kOpenTerms);
