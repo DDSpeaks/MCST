@@ -1,0 +1,21 @@
+MCST-Watchdog 1.22.75 validation — 24.12.2026
+
+29 C++ portable suites: PASSED.
+Production SQL and JS preview tests: PASSED.
+Actual host queue/cache and snapshot parser harness: PASSED.
+380 source/package checks and native Instrument Scan dispatch checks: PASSED.
+Read-only actual-database replay using the shared production C++ history policy: PASSED.
+Independent Decimal totals: realized -359.33 USD; open -44.90 USD; combined -404.23 USD.
+Clock regression covers dot/colon/one-digit/ISO clocks, date-only fallback, UTC sample
+precision, timezone mismatch, minute-crossing capture and close-before/after-sample ordering.
+
+Input database quick_check: ok. SHA256 unchanged:
+3777ff1f49b926dbb1715c4baefe6396c9c89998f5674172238b0f2a51d70dd8
+No user database or full trade/sample extracts are included in this source package.
+Only aggregate audit findings are documented.
+
+Environment: Linux / g++ C++17; UI tests substitute Win32/COM/SQLite dispatch.
+Timezone conversion wrapper tested with an explicit OS substitute; actual Windows
+SystemTimeToTzSpecificLocalTimeEx execution and MSVC compilation: NOT RUN.
+Actual-database replay localization: Europe/Helsinki, matching the stored UTC/local pairs.
+Native Windows/live MC acceptance remains required. No installation or publication performed.

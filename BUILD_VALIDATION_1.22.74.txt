@@ -1,0 +1,24 @@
+MCST-Watchdog 1.22.74 source candidate validation — 23.12.2026
+
+28 C++ portable suites: PASSED.
+Production SQL and JS preview tests: PASSED.
+Actual host queue/cache and snapshot parser harness: PASSED.
+380 source/package checks and native Instrument Scan dispatch checks: PASSED.
+
+Focused MonthFxRegressionHarness reproduces screenshot amounts:
+- EUR -253.05 retained alongside USD -130.63 while historical FX pending
+- active target subtotal explicitly incomplete
+- complete conversion merges every known component
+- both monthly chart endpoints equal the same combined card
+- original stored source currency/amount unchanged
+- FX-incomplete samples stay gaps and are counted
+- completed/cached and obsolete-target jobs leave the queue
+- current rates/current month precede older backfill; retries respect delay
+
+Existing native-currency continuity, shared monthly chart, Closed/Open/History,
+print, stop, locale, settings, SQLite and entry-value regressions: PASSED.
+
+Environment: Linux / g++ C++17; Win32/COM/SQLite dispatch substituted in UI harnesses.
+Windows/MSVC compilation and live MultiCharts acceptance: NOT RUN.
+Actual user database/individual historical spikes: NOT AVAILABLE / NOT VERIFIED.
+No installation, publication or trading action performed.

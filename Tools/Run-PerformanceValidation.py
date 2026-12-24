@@ -14,6 +14,8 @@ with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
         ('position-continuity', ['MCST.Tests/OpenPositionContinuityTests.cpp'], []),
         ('position-continuity-panel', ['MCST.Tests/OpenPositionContinuityHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('closed-summary-sync', ['MCST.Tests/ClosedSummarySyncHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
+        ('history-clock-regression', ['MCST.Tests/HistoryClockRegressionHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
+        ('month-fx-regression', ['MCST.Tests/MonthFxRegressionHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('reporting-currency', ['MCST.Tests/ReportingCurrencyHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('money-policy', ['MCST.Tests/TradingPerformancePolicyTests.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('currency-recognition', ['MCST.Tests/CurrencyRecognitionTests.cpp'], []),

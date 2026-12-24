@@ -1,4 +1,25 @@
-﻿# MCST 1.22.73 Research Source Candidate
+﻿# MCST 1.22.75 Research Source Candidate
+
+Position History dot clocks and exact ordering of closed trades / open P/L samples fixed.
+Read-only replay of the supplied database confirms the corrected combined total.
+Tracker Bridge V199, Protocol V2. Existing automatic passive AutoTrading discovery
+and unique candidate safeguards are unchanged. No EXE/DLL binaries are included.
+Read TESTI_1.22.75.txt and UPDATE_1.22.75.md. Windows/live MC validation remains required.
+
+Previous release notes:
+
+# MCST 1.22.74 Research Source Candidate
+
+Month realized + open keeps all still-unconverted currency components.
+Historical charts mark partial FX, and Open Positions explains peak/drawdown separately.
+Current-month FX queue priority and completed/obsolete-job pruning are corrected.
+Tracker Bridge V199, Protocol V2. Existing automatic passive AutoTrading discovery
+and unique candidate safeguards are unchanged. No EXE/DLL binaries are included.
+Read TESTI_1.22.74.txt and UPDATE_1.22.74.md. Windows/live MC validation remains required.
+
+Previous release notes:
+
+# MCST 1.22.73 Research Source Candidate
 
 Tracker Bridge V199, Protocol V2. No EXE/DLL binaries are included.
 The existing automatic passive AutoTrading discovery and unique candidate safeguards remain unchanged.

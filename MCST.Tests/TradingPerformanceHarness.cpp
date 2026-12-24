@@ -58,9 +58,9 @@ int mockStep(sqlite3_stmt* q){
    else if(sql.find("FROM performance_samples")!=std::string::npos) {
     for(const auto& item:performanceSampleRows) {
      const auto& row=item.second;
-     if(v.size()==4&&row[0]==v[0]&&row[1]==v[1]&&row[3]>=v[2]&&row[3]<v[3])q->rows.push_back({row[3],row[4],row[5],row[6],row[2]});
+     if(v.size()==4&&row[0]==v[0]&&row[1]==v[1]&&row[3]>=v[2]&&row[3]<v[3])q->rows.push_back({row[3],row[4],row[5],row[6],row[2],row[7]});
      else if(v.size()>=5 && row[0]==v[0]&&row[1]==v[1]&&row[2]==v[2]&&row[3]>=v[3]&&row[3]<v[4])
-      q->rows.push_back({row[3],row[4],row[5],row[6]});
+      q->rows.push_back({row[3],row[4],row[5],row[6],row[7]});
     }
    }
    else if(sql.find("FROM history")!=std::string::npos)for(const auto& row:historyRows)q->rows.emplace_back(row.begin(),row.begin()+9);

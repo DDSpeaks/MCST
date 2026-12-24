@@ -1,0 +1,32 @@
+MCST-Watchdog 1.22.75 — aikaleimojen ja historiakäyrien korjaus
+24.12.2026
+
+1. Käännä MCST.sln Visual Studio 2022:ssa: Release / x64.
+2. Sulje Watchdog ja vaihda uusi Watchdog-ohjelma nykyiseen asennukseen.
+3. Säilytä nykyinen INI-tiedosto ja koko TradingData-kansio.
+4. Bridge V199 ja jo korjattu USD/EUR PowerLanguage Host sopivat edelleen.
+   Tätä korjausta varten niitä ei tarvitse vaihtaa tai kääntää uudelleen.
+5. Käynnistä Watchdog ja valitse sama raportointivaluutta, tili ja kuukausi molempiin näkymiin.
+
+Korjaukset:
+- MC:n kellonajat 21.42.51 ja 5.58.44 tulkitaan oikein.
+- Kauppoja ei enää siirretä virheellisesti päivän loppuun kello 23:59.
+- Saman minuutin tapahtumat järjestetään sekunti- ja millisekuntitarkkuudella.
+- UTC-havaintoajan sekunnit palautetaan Windowsin aikavyöhykkeen avulla.
+  Tarkistus estää väärän aikavyöhykkeen käyttämisen huomaamatta.
+- Vanha havainto, jonka tarkkaa aikaa ei voi vahvistaa, säilyy minuutin tarkkuudella.
+- Mukana ovat 1.22.74:n korjaukset valuuttaosiin, FX-jonoon ja kuvaajien selitteisiin.
+
+Toimittamasi tietokannan viimeinen havainto oli 23.12.2026 kello 23:31:
+Toteutunut joulukuun P/L: -359,33 USD tietokannan päiväkohtaisilla MC-kursseilla.
+Avoin P/L: -44,90 USD.
+Yhdistelmä: -404,23 USD.
+Avoimen P/L:n havaintoja on kerätty vasta 19.12. alkaen. Tätä edeltävää avointa
+historiaa ei voi vahvistaa eikä sitä rakenneta keinotekoisesti.
+
+Luvut koskevat toimitettua tietokantatilannetta. Uudempi kaupankäynti muuttaa tuloksia.
+Alkuperäistä tietokantaa ei ole muokattu. Korjattu ohjelma laskee näkymät olemassa
+olevista tapahtumista; vanhoja havaintoja ei tarvitse poistaa.
+
+Kannettavat testit ja tietokannan laskentatoisto läpäisty.
+Windows/MSVC-käännöstä ja elävää MC-ajoa ei tehty tässä ympäristössä.

@@ -1,0 +1,33 @@
+MCST-Watchdog 1.22.74 — kuukausisummien ja historiakuvaajien korjaus
+
+Käännä MCST.sln Visual Studio 2022:ssa: Release / x64.
+Päivitä Watchdog nykyiseen asennukseen. Säilytä INI ja TradingData-kansio.
+Aiemmin asennettu Bridge V199 ja USD/EUR-korjattu PowerLanguage Host sopivat tähän.
+Tämä korjaus ei vaadi DLL:n eikä indikaattorin vaihtamista.
+
+Kuvan tilanteen pitäisi näkyä näin, kun historiakurssi vielä puuttuu:
+Realized this month: -253,05 EUR ja -85,73 USD.
+Month + open (FX pending): -253,05 EUR ja -130,63 USD.
+USD-osaan sisältyy avoin -44,90 USD. Eri valuuttoja ei summata suoraan.
+
+Kun kaikki tarvittavat päiväkohtaiset EUR/USD-kurssit saadaan MC:ltä,
+luvut yhdistetään valittuun raportointivaluuttaan. Tarkkaa lopullista USD-lukua
+ei voi päätellä kuvasta, koska kauppapäivien käytettyjä kursseja ei näy siinä.
+Jos FX pending/missing pysyy samana ja Daily FX cached on nolla, MC ei vielä
+ole toimittanut historiakursseja. Pelkkä Host active ei takaa toimivaa kurssilähdettä.
+
+Kuvaajien tarkistus:
+1. Valitse molemmissa välilehdissä sama tili, kuukausi ja raportointivaluutta.
+2. PARTIAL FX tarkoittaa, että käyrä on tunnettu osatulos, ei koko tilin täysi tulos.
+3. Vihreä = toteutunut + avoin P/L havaintohetkellä.
+4. Violetti = havaittu huippu; punainen = lasku huipusta, ei avoimen position P/L.
+5. Täydellisillä kursseilla viimeisen kuukausihavainnon yhdistelmäarvon pitää vastata
+   saman havaintohetken yhdistelmäsummaa. Historia päivittyy minuutin havaintoina.
+6. Stop-käyrä voi päättyä aiemmin kuin avoimen P/L:n käyrä, jos uutta kelvollista
+   stop-arviota ei ole saatavilla. Puuttuvaa havaintoa ei korvata nollalla.
+
+Jo tallentuneiden piikkien tapahtumakohtainen tarkistus vaatii käyttäjän oman
+TradingData\TradingPerformance.db-tiedoston. Kuvasta ei voi vahvistaa jokaista vanhaa pistettä.
+Tietokannan sisältöä ei siivota eikä vanhoja havaintoja poisteta tällä päivityksellä.
+
+Kannettavat testit läpäisty. Windows/MSVC-käännöstä tai elävää MC-ajoa ei tehty tässä ympäristössä.

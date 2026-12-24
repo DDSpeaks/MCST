@@ -1,4 +1,20 @@
-﻿# MCST-Watchdog 1.22.73 / Tracker Bridge V199
+﻿# MCST-Watchdog 1.22.75
+
+Historical timestamp and within-minute accounting correction.
+Includes 1.22.74 reporting-currency fixes. Read TESTI_1.22.75.txt and UPDATE_1.22.75.md.
+Existing Bridge V199 and the corrected USD/EUR Host remain compatible.
+
+Previous documentation:
+
+# MCST-Watchdog 1.22.74
+
+Month realized + open and historical-chart coverage fix.
+Read TESTI_1.22.74.txt and UPDATE_1.22.74.md before testing.
+Existing Bridge V199 and the corrected USD/EUR Host remain compatible.
+
+Previous documentation:
+
+# MCST-Watchdog 1.22.73 / Tracker Bridge V199
 
 Reporting currency candidate: see TESTI_1.22.73.txt and UPDATE_1.22.73.md.
 Choose EUR or USD at Open Settings > Reporting currency, or Open Positions > Report currency.

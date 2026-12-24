@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "EntryValuePolicy.h"
 #include <map>
 #include <tuple>
@@ -14,13 +14,13 @@ inline std::wstring HistoryTrim(std::wstring text) {
     const auto start = text.find_first_not_of(L" \t\r\n");
     return start == std::wstring::npos ? L"" : text.substr(start, text.find_last_not_of(L" \t\r\n") - start + 1);
 }
-inline std::wstring HistoryTimestampKey(const std::vector<std::wstring>& row) {
-    if (row.size() < 9 || row[2].size() != 10) return {};
+inline std::wstring HistoryClockTimestamp(const std::wstring& day,const std::wstring& original) {
+    if(day.size()!=10)return {};
     // ISO day comes from the already validated collection date. Read only the clock
     // from the original displayed timestamp, accepting colon/dot and millisecond forms.
-    static const std::wregex clock(LR"((?:^|\s)([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?(?:[.,]([0-9]{1,3}))?\s*$)");
+    static const std::wregex clock(LR"((?:^|\s|T)([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?(?:[.,]([0-9]{1,3}))?\s*$)");
     std::wsmatch match;
-    const auto stamp = HistoryTrim(row[3]);
+    const auto stamp = HistoryTrim(original);
     if (!std::regex_search(stamp, match, clock)) return {};
     const auto hour = std::stoi(match[1]), minute = std::stoi(match[2]);
     const auto second = match[3].matched ? std::stoi(match[3]) : 0;
@@ -28,7 +28,10 @@ inline std::wstring HistoryTimestampKey(const std::vector<std::wstring>& row) {
     const auto pad = [](int value) { return (value < 10 ? L"0" : L"") + std::to_wstring(value); };
     auto milliseconds = match[4].matched ? match[4].str() : L"";
     milliseconds.append(3 - milliseconds.size(), L'0');
-    return row[2] + L" " + pad(hour) + L":" + pad(minute) + L":" + pad(second) + L"." + milliseconds;
+    return day + L" " + pad(hour) + L":" + pad(minute) + L":" + pad(second) + L"." + milliseconds;
+}
+inline std::wstring HistoryTimestampKey(const std::vector<std::wstring>& row) {
+    return row.size()<9?L"":HistoryClockTimestamp(row[2],row[3]);
 }
 inline wchar_t HistoryPriceDecimalEvidence(std::wstring price) {
     price = HistoryTrim(price);

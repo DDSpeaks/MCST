@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // Test-only Win32 substitute. Never add this directory to Windows product include paths.
 #include <string>
 #include <map>
@@ -150,6 +150,14 @@ using HMODULE=void*;
 constexpr DWORD LOAD_LIBRARY_SEARCH_SYSTEM32=1;
 constexpr UINT MB_ICONERROR=2000;
 struct SYSTEMTIME {unsigned short wYear=2026,wMonth=11,wDay=30,wHour=12,wMinute=0,wSecond=0,wMilliseconds=0;};
+inline bool mockTimezoneConversion=false;
+inline int mockTimezoneOffsetMinutes=120;
+inline BOOL SystemTimeToTzSpecificLocalTimeEx(const void*,const SYSTEMTIME* utc,SYSTEMTIME* local) {
+    if(!mockTimezoneConversion||!utc||!local)return FALSE;
+    *local=*utc;const int minute=utc->wHour*60+utc->wMinute+mockTimezoneOffsetMinutes;
+    if(minute<0||minute>=1440)return FALSE;
+    local->wHour=static_cast<unsigned short>(minute/60);local->wMinute=static_cast<unsigned short>(minute%60);return TRUE;
+}
 inline SYSTEMTIME mockLocalTime{};
 inline void GetLocalTime(SYSTEMTIME* time){if(time)*time=mockLocalTime;}
 inline bool mockLoadLibrary=false;

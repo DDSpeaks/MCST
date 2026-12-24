@@ -258,6 +258,40 @@ AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenS
     result[0]=ReportingRealizedGroups(rows,scope,from,to);
     const auto stamp=now();
     if(from>stamp.substr(0,10)||to<stamp.substr(0,10))return result;
+    if(!reportingTarget.empty()) {
+        const auto view=DisplayOpenView({scope.profile,scope.account,reportingTarget});
+        // Every still-unconverted component keeps its own currency. Do not lose
+        // foreign realized P/L when adding open P/L in the selected target.
+        auto combined=result[0];
+        mcst::MoneyGroups openParts,stopParts;
+        for(const auto& position:view.positions) {
+            const auto unit=position.currency.empty()?reportingTarget:position.currency;
+            if(position.currentKnown&&!position.currency.empty())openParts[unit].Add(position.current);
+            else ++openParts[unit].missing;
+            if(position.stopKnown&&!position.currency.empty())stopParts[unit].Add(position.stop);
+            else ++stopParts[unit].missing;
+        }
+        if(view.positions.empty()) {
+            openParts[reportingTarget]=view.current;
+            stopParts[reportingTarget]=view.stop;
+        }
+        for(const auto& part:openParts) {
+            auto& total=combined[part.first];
+            if(part.second.Available())total.Add(part.second.cents);
+            total.missing+=part.second.missing;
+            total.overflow=total.overflow||part.second.overflow;
+        }
+        // No known open amount is an unavailable read, not a confirmed zero.
+        if(openParts.empty())++combined[reportingTarget].missing;
+        result[1]=std::move(combined);result[3]=std::move(openParts);result[2]=result[0];
+        for(const auto& part:stopParts) {
+            if(!part.second.Complete()){result[2][part.first]={};++result[2][part.first].missing;continue;}
+            const auto realized=result[0].find(part.first);
+            if(realized!=result[0].end())result[2][part.first]=realized->second;
+            result[2][part.first].Add(part.second.cents);
+        }
+        return result;
+    }
     const auto live=OpenSeriesList(openLatest);
     std::set<std::wstring> currencies;
     for(const auto& item:result[0])if(!item.first.empty())currencies.insert(item.first);
@@ -509,7 +543,7 @@ void LayoutOpenPanel(HWND h)
     RECT client{}; GetClientRect(h, &client);
     const int dpi = MonthlyDpi(h);
     const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
-    openHeight = px(1310+openTableExtra);
+    openHeight = px(1340+openTableExtra);
     openScroll = (std::max)(0, (std::min)(openScroll, openHeight - static_cast<int>(client.bottom)));
     SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
     info.nMax = openHeight - 1; info.nPage = static_cast<UINT>((std::max)(0, static_cast<int>(client.bottom))); info.nPos = openScroll;
@@ -570,7 +604,8 @@ void PaintOpenPanel(HWND h, HDC dc)
     OpenFill(dc, box(0, 0, width, 260), RGB(225, 229, 235));
     label(L"Open Positions", 16, 10, width - 32, 28, openHeading, navy);
     OpenText(dc, openStatus, box(16, 90, width - 32, 40), openBody, muted, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-    const wchar_t* labels[] = {L"Realized today", L"Realized this month", openView.displayStale?L"Open P/L (stale)":L"Open P/L now", openView.displayStale?L"Month + open (stale)":L"Month realized + open"};
+    const bool combinedHasCurrencies=openCombinedGroups.size()>1;
+    const wchar_t* labels[] = {L"Realized today", L"Realized this month", openView.displayStale?L"Open P/L (stale)":L"Open P/L now", combinedHasCurrencies?L"Month + open (FX pending)":openView.displayStale?L"Month + open (stale)":L"Month realized + open"};
     const mcst::MoneyGroups amounts[] = {openDayGroups,openMonthGroups,
         {{openSelection.currency,openView.current}},openCombinedGroups};
     const int cardWidth = (width - 68) / 4;
@@ -591,7 +626,7 @@ void PaintOpenPanel(HWND h, HDC dc)
             ++line;
         }
     }
-    label(L"Watchdog reporting currency applies to P/L. Missing conversions remain separate. * = partial history.",16,228,width-32,26,openBody,muted);
+    label(combinedHasCurrencies?L"FX pending: Month + open includes every known currency on separate lines; no single-currency total yet. * = partial.":L"Watchdog reporting currency applies to P/L. * = partial history or missing data.",16,228,width-32,26,openBody,muted);
     OpenGroove(dc, box(0, 260, width, 8));
     label(L"All open positions", 16, 278, width - 32, 28, openHeading, navy);
     const auto& current = openView.current; const auto& stop = openView.stop;
@@ -709,6 +744,7 @@ void PaintOpenPanel(HWND h, HDC dc)
     std::int64_t sampleMinute=0,currentMinute=0;
     const bool stale=!mcst::HistoryPeriodEnded(period,now()) && (!mcst::PerformanceMinute(period.lastSample,sampleMinute)||!mcst::PerformanceMinute(now(),currentMinute)||currentMinute-sampleMinute>15);
     if(stale)chartScope+=L" | STALE / NO LIVE SAMPLE";
+    if(period.foreignClosed||period.fxMissingSamples)chartScope=L"PARTIAL FX - known subtotal | "+chartScope;
     label(chartScope,plotLeft,994,width-plotLeft-22,22,openBody,stale?RGB(154,88,0):navy);
     const auto chartStatus=L"Samples: "+std::to_wstring(period.sampleCount)+L" | Events: "+std::to_wstring(period.closedCount)+L" | Last sample: "+(period.lastSample.empty()?L"Unavailable":period.lastSample);
     label(chartStatus,plotLeft,1016,width-plotLeft-22,22,openBody,muted);
@@ -739,11 +775,13 @@ void PaintOpenPanel(HWND h, HDC dc)
         label(period.from,110,1224,230,22,openBody,muted);
         OpenText(dc,period.to+L" (exclusive)",box(width-290,1224,270,22),openBody,muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
     }
-    label(L"Navy: realized MTD   |   Green: realized MTD + open P/L   |   Orange: realized MTD + estimated stop P/L",16,1252,width-32,24,openBody,muted);
+    label(L"Navy: realized MTD | Green: realized + open | Orange: realized + estimated stop P/L",16,1252,width-32,24,openBody,muted);
+    if(openHistoryPeak||openHistoryDrawdown)
+        label(L"Purple: observed peak | Red: drawdown from peak (not open P/L)",16,1276,width-32,24,openBody,muted);
     const bool monthlyMode=openPreferences.period==1||openPreferences.period==3;
     auto note=monthlyMode?L"Month: "+period.from.substr(0,7)+L" | Purple: peak; red: drawdown. Stop fills estimated.":L"Calendar-month basis; custom ranges reset at month boundaries. Missing data not invented.";
     if(period.foreignClosed)note=HistoryForeignNote(period);
-    label(note,16,1280,width-32,24,openBody,muted);
+    label(note,16,(openHistoryPeak||openHistoryDrawdown)?1300:1280,width-32,24,openBody,muted);
 }
 HWND logSettingsWindow = nullptr;
 LRESULT CALLBACK StrategyLogSettingsProc(HWND h, UINT message, WPARAM w, LPARAM l)

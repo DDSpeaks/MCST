@@ -153,23 +153,55 @@ void NormalizeHistoryMoney(mcst::PerformanceRows& rows,bool convert=true) {
     for(auto& row:rows)if(row.size()>=9)
         row[8]=convert?ConvertReportMoney(row[8],row[2]):mcst::NormalizeReportedCurrencySymbols(row[8]);
 }
+std::wstring HistorySampleLocalTimestamp(const std::wstring& stored,const std::wstring& utc,bool& precise) {
+    precise=false;
+    if(stored.size()!=16||utc.size()<20||utc.back()!=L'Z')return stored;
+    auto normalized=utc;normalized[10]=L' ';normalized.pop_back();
+    const auto full=mcst::HistoryClockTimestamp(normalized.substr(0,10),normalized);
+    std::int64_t coordinate=0,storedMinute=0;
+    if(full.empty()||!mcst::HistoryMillisecond(full,coordinate)||!mcst::PerformanceMinute(stored,storedMinute))return stored;
+    SYSTEMTIME input{},local{};
+    input.wYear=static_cast<unsigned short>(std::stoi(full.substr(0,4)));input.wMonth=static_cast<unsigned short>(std::stoi(full.substr(5,2)));input.wDay=static_cast<unsigned short>(std::stoi(full.substr(8,2)));
+    input.wHour=static_cast<unsigned short>(std::stoi(full.substr(11,2)));input.wMinute=static_cast<unsigned short>(std::stoi(full.substr(14,2)));input.wSecond=static_cast<unsigned short>(std::stoi(full.substr(17,2)));input.wMilliseconds=static_cast<unsigned short>(std::stoi(full.substr(20,3)));
+    if(!SystemTimeToTzSpecificLocalTimeEx(nullptr,&input,&local))return stored;
+    wchar_t result[40]{};swprintf_s(result,L"%04u-%02u-%02u %02u:%02u:%02u.%03u",static_cast<unsigned>(local.wYear),static_cast<unsigned>(local.wMonth),static_cast<unsigned>(local.wDay),static_cast<unsigned>(local.wHour),static_cast<unsigned>(local.wMinute),static_cast<unsigned>(local.wSecond),static_cast<unsigned>(local.wMilliseconds));
+    std::int64_t sourceMinute=0;
+    if(!mcst::PerformanceMinute(result,sourceMinute)||storedMinute<sourceMinute||storedMinute-sourceMinute>2)return stored;
+    precise=true;return result;
+}
 struct HistoryInputs {mcst::PerformanceRows samples,closed;};
 HistoryInputs ReadHistoryInputs(DB& db,const mcst::PerformanceSeries& scope,const std::wstring& from,const std::wstring& to) {
     HistoryInputs inputs;
     EnsureReportingSettings();LoadHistoricalFx(db);
-    if(reportingTarget.empty())inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",4,{scope.profile,scope.account,scope.currency,from,to});
+    if(reportingTarget.empty()) {
+        inputs.samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl,source_utc FROM performance_samples WHERE profile=? AND account=? AND currency=? AND stamp>=? AND stamp<? ORDER BY stamp",5,{scope.profile,scope.account,scope.currency,from,to});
+        for(auto& row:inputs.samples)if(row.size()>=5) {
+            bool precise=false;row[0]=HistorySampleLocalTimestamp(row[0],row[4],precise);row[4]=precise?L"":L"TIME_APPROX";
+        }
+    }
     else {
-        const auto samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl,currency FROM performance_samples WHERE profile=? AND account=? AND stamp>=? AND stamp<? ORDER BY stamp",5,{scope.profile,scope.account,from,to});
+        const auto samples=db.query("SELECT stamp,open_pl,stop_pl,realized_pl,currency,source_utc FROM performance_samples WHERE profile=? AND account=? AND stamp>=? AND stamp<? ORDER BY stamp",6,{scope.profile,scope.account,from,to});
         std::map<std::wstring,std::array<mcst::PerformanceAmount,3>> groups;
-        for(const auto& row:samples)for(int col=1;col<=3;++col) {
+        std::set<std::wstring> missingFx,approximate;
+        for(const auto& source:samples) {
+            auto row=source;bool precise=false;
+            if(row.size()>5)row[0]=HistorySampleLocalTimestamp(row[0],row[5],precise);
+            if(!precise)approximate.insert(row[0]);
+            for(int col=1;col<=3;++col) {
             std::wstring unit;std::int64_t amount=0,converted=0;bool stale=false;
             auto& total=groups[row[0]][col-1];
-            if(!mcst::ParseReportedMoney(row[col]+L" "+row[4],unit,amount)||!ConvertReportAmount(amount,unit,row[0].substr(0,10),converted,stale))++total.missing;
-            else total.Add(converted);
+            if(!mcst::ParseReportedMoney(row[col]+L" "+row[4],unit,amount))++total.missing;
+            else if(!ConvertReportAmount(amount,unit,row[0].substr(0,10),converted,stale)) {
+                ++total.missing;missingFx.insert(row[0]);
+            } else total.Add(converted);
+        }
         }
         for(const auto& group:groups) {
             std::vector<std::wstring> row{group.first};
             for(const auto& amount:group.second)row.push_back(amount.Complete()?mcst::ReportedMoneyText(amount.cents):L"");
+            std::wstring flags=missingFx.count(group.first)?L"FX_MISSING":L"";
+            if(approximate.count(group.first))flags+=L" TIME_APPROX";
+            if(!flags.empty())row.push_back(flags);
             inputs.samples.push_back(std::move(row));
         }
     }
@@ -215,7 +247,7 @@ std::wstring HistoryForeignNote(const mcst::HistoryPeriod& period) {
     if(!period.foreignClosed)return {};
     std::wstring currencies;
     for(const auto& code:period.foreignCurrencies){if(!currencies.empty())currencies+=L", ";currencies+=code;}
-    return L"Other-currency P/L excluded ("+currencies+L"): "+std::to_wstring(period.foreignClosed)+L"; no historical FX conversion.";
+    return L"Other-currency P/L excluded ("+currencies+L"): "+std::to_wstring(period.foreignClosed)+L"; pending / unavailable historical FX. Curve is a selected-currency subtotal.";
 }
 // Preserve Open Positions' MTD basis for Today and Custom range: build the
 // same full calendar-month series as Performance History, then clip to the
@@ -243,7 +275,7 @@ mcst::HistoryPeriod ReadOpenHistory(DB& db,const mcst::PerformanceSeries& scope,
     for(const auto& entry:months) {
         const auto next=HistoryNextMonth(entry.first);if(next.empty()||entry.first<first||entry.first>=last)continue;
         auto month=BuildMonthlyHistory(entry.second,scope,entry.first);
-        result.excluded+=month.excluded;result.foreignClosed+=month.foreignClosed;result.foreignCurrencies.insert(month.foreignCurrencies.begin(),month.foreignCurrencies.end());result.closedCount+=month.closedCount;result.dateOnly+=month.dateOnly;
+        result.approximateSamples+=month.approximateSamples;result.fxMissingSamples+=month.fxMissingSamples;result.excluded+=month.excluded;result.foreignClosed+=month.foreignClosed;result.foreignCurrencies.insert(month.foreignCurrencies.begin(),month.foreignCurrencies.end());result.closedCount+=month.closedCount;result.dateOnly+=month.dateOnly;
         result.snapshotFallback+=month.snapshotFallback;result.overflow=result.overflow||month.overflow;
         for(auto& point:month.points)if(point.minute>=result.firstMinute&&point.minute<result.endMinute) {
             if(point.sample){++result.sampleCount;result.lastSample=point.stamp;}

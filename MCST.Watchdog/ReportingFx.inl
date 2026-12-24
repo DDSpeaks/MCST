@@ -14,7 +14,8 @@ std::wstring reportingHealth=L"Awaiting Bridge Host";
 void EnsureReportingSettings() {
     const auto selected=LoadReportingCurrency();
     if(!reportingInitialized||selected!=reportingTarget) {
-        reportingTarget=selected;reportingInitialized=true;++reportingRevision;++historyStorageRevision;
+        reportingTarget=selected;reportingInitialized=true;reportingPending.clear();
+        ++reportingRevision;++historyStorageRevision;
     }
 }
 void EnsureFxTable(DB& db) {
@@ -54,7 +55,32 @@ std::wstring FxReportNote() {
     bool stale=false;for(const auto& item:reportingRates)if(item.first.day.empty()&&item.first.target==reportingTarget&&!mcst::AutomaticFresh(GetTickCount64(),item.second.received))stale=true;
     return L"Reporting: "+reportingTarget+L" | "+reportingHealth+
         (reportingPending.empty()?L"":L" | FX pending/missing: "+std::to_wstring(reportingPending.size()))+
-        (stale?L" | STALE FX: last known rate retained":L"")+L" | MC daily FX estimate; market quote time unavailable. Unconverted currencies remain separate; target totals are partial until all conversions are available.";
+        (stale?L" | STALE FX: last known rate retained":L"")+L" | Daily FX cached: "+std::to_wstring(std::count_if(reportingRates.begin(),reportingRates.end(),[&](const auto& item){return !item.first.day.empty()&&item.first.target==reportingTarget;}))+
+        L" | MC daily FX estimate; market quote time unavailable. Multiple currency lines are components, not a converted total.";
+}
+// Drop completed/obsolete jobs and prioritize the live account/month over old chart backfill.
+// Caller holds guard. No pipe/MC calls occur in this function.
+std::vector<ReportingFxKey> TakeReportingWork(const std::wstring& today,ULONGLONG tick) {
+    const auto retry=(std::max)(30000ull,3000ull*static_cast<ULONGLONG>(reportingRefreshSeconds.load()));
+    std::vector<ReportingFxKey> due;
+    for(auto it=reportingPending.begin();it!=reportingPending.end();) {
+        const auto cached=reportingRates.find(it->first);
+        if(it->first.target!=reportingTarget || (cached!=reportingRates.end()&&
+            (!it->first.day.empty()||mcst::AutomaticFresh(tick,cached->second.received)))) {
+            it=reportingPending.erase(it);continue;
+        }
+        if(!it->second||(tick>=it->second&&tick-it->second>=retry))due.push_back(it->first);
+        ++it;
+    }
+    const auto priority=[&](const ReportingFxKey& key){return key.day.empty()?0:key.day.substr(0,7)==today.substr(0,7)?1:2;};
+    std::sort(due.begin(),due.end(),[&](const auto& a,const auto& b){
+        const auto pa=priority(a),pb=priority(b);if(pa!=pb)return pa<pb;
+        if(a.day!=b.day)return a.day>b.day;
+        return a<b;
+    });
+    if(due.size()>4)due.resize(4);
+    for(const auto& key:due)reportingPending[key]=tick;
+    return due;
 }
 // Runs on the existing collection worker; no pipe or MC calls on the UI thread.
 void ServiceReportingFx(const TrackerStatusSnapshot& snapshot) {
@@ -76,16 +102,12 @@ void ServiceReportingFx(const TrackerStatusSnapshot& snapshot) {
         for(const auto& rate:snapshot.historicalRates) {
             if(!mcst::ChartIsoDate(rate.day))continue;
             const ReportingFxKey key{rate.source,rate.target,rate.day};
-            if(reportingRates.find(key)!=reportingRates.end())continue; // Freeze first accepted daily observation.
+            if(reportingRates.find(key)!=reportingRates.end()){reportingPending.erase(key);continue;} // Freeze first accepted daily observation.
             std::wostringstream value;value.imbue(std::locale::classic());value<<std::setprecision(17)<<rate.rate;
             db.insert("INSERT OR IGNORE INTO reporting_fx_v1 VALUES(?,?,?,?,?,?,?)",{rate.source,rate.target,rate.day,value.str(),std::to_wstring(rate.requestedDateTime),now(),L"MC requested day; actual market quote time unavailable"});
             reportingRates[key]={rate.rate,GetTickCount64()};reportingPending.erase(key);++historyStorageRevision;++reportingRevision;
         }
-        const auto tick=GetTickCount64();
-        const auto retry=(std::max)(30000ull,3000ull*static_cast<ULONGLONG>(reportingRefreshSeconds.load()));
-        for(auto& pending:reportingPending)if(work.size()<4&&(!pending.second||tick-pending.second>=retry)) {
-            pending.second=tick;work.push_back(pending.first);
-        }
+        work=TakeReportingWork(now().substr(0,10),GetTickCount64());
     }
     if(snapshot.bridgeVersion<199||!snapshot.processId)return;
     MCBridgeClient client;std::wstring diagnostic;

@@ -1,4 +1,4 @@
-﻿// MCST 1.22.73 Bridge Host; requires Bridge V199. Indicator only, no orders.
+﻿// MCST 1.22.75 Bridge Host; requires Bridge V199. Indicator only, no orders.
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Initialize";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Heartbeat";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_GetRefreshInterval";
@@ -32,8 +32,8 @@ if LastBarOnChart then begin
                     FxDateTime = MCBridge_GetCurrencyField(FxRequest, 3);
                     if FxDateTime = 0 then FxDateTime = ComputerDateTime;
                     FxUnit = 0;
-                    if FxSource = 1 and FxTarget = 2 then FxUnit = convert_currency(FxDateTime, codeUSD, codeEUR, 1);
-                    if FxSource = 2 and FxTarget = 1 then FxUnit = convert_currency(FxDateTime, codeEUR, codeUSD, 1);
+                    if FxSource = 1 and FxTarget = 2 then FxUnit = convert_currency(FxDateTime, USD, EUR, 1);
+                    if FxSource = 2 and FxTarget = 1 then FxUnit = convert_currency(FxDateTime, EUR, USD, 1);
                     if FxUnit > 0 then BridgeResult = MCBridge_CompleteCurrencyRequest(FxRequest, FxDateTime, FxUnit)
                     else BridgeResult = MCBridge_FailCurrencyRequest(FxRequest);
                 end;

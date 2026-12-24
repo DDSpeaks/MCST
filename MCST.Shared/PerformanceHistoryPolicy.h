@@ -1,5 +1,6 @@
-#pragma once
+﻿#pragma once
 #include "OpenPerformancePolicy.h"
+#include "HistoryTradeContext.h"
 #include <array>
 #include <optional>
 #include <algorithm>
@@ -20,6 +21,7 @@ struct HistoryPeriod {
     std::int64_t firstMinute = 0, endMinute = 0;
     std::vector<HistoryPoint> points;
     std::optional<std::int64_t> maximumDrawdown;
+    std::size_t fxMissingSamples=0, approximateSamples=0;
     std::size_t sampleCount=0, closedCount=0, excluded=0, foreignClosed=0, dateOnly=0, snapshotFallback=0;
     bool overflow=false;
     std::set<std::wstring> foreignCurrencies;
@@ -28,12 +30,22 @@ struct HistoryPeriod {
 // History uses a normalized day and the original broker timestamp (DD/MM/YYYY,
 // MM/DD/YYYY or ISO). Do not reinterpret the date or infer a missing time.
 inline std::wstring HistoryEventStamp(const std::wstring& day,const std::wstring& original,bool& dateOnly) {
-    for(std::size_t i=0;i+5<=original.size();++i) {
-        if(original[i+2]!=L':' || (i && original[i-1]>=L'0' && original[i-1]<=L'9')) continue;
-        auto stamp=day+L" "+original.substr(i,5);std::int64_t minute=0;
-        if(PerformanceMinute(stamp,minute)){dateOnly=false;return stamp;}
+    const auto timestamp=HistoryClockTimestamp(day,original);
+    if(!timestamp.empty()) {
+        std::int64_t minute=0;
+        if(PerformanceMinute(timestamp,minute)){dateOnly=false;return timestamp;}
     }
     dateOnly=true;return day+L" 23:59";
+}
+inline bool HistoryMillisecond(const std::wstring& stamp,std::int64_t& coordinate) {
+    std::int64_t minute=0;if(!PerformanceMinute(stamp,minute))return false;
+    int second=0,millisecond=0;
+    if(stamp.size()>16) {
+        const auto full=HistoryClockTimestamp(stamp.substr(0,10),stamp);
+        if(full.empty())return false;
+        second=std::stoi(full.substr(17,2));millisecond=std::stoi(full.substr(20,3));
+    }
+    coordinate=minute*60000+second*1000+millisecond;return true;
 }
 inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, const PerformanceRows& closed,
     const PerformanceSeries& scope, const std::wstring& from, const std::wstring& to, bool /*annual*/)
@@ -57,7 +69,7 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
         }else if(currency!=scope.currency){if(cents!=0){++out.foreignClosed;out.foreignCurrencies.insert(currency);}continue;}
         else nativeEvidence=true;
         bool dateOnly=false;const auto stamp=HistoryEventStamp(row[2],row[3],dateOnly);std::int64_t minute=0;
-        if(!PerformanceMinute(stamp,minute)){++out.excluded;continue;}
+        if(!HistoryMillisecond(stamp,minute)){++out.excluded;continue;}
         if(dateOnly)++out.dateOnly;
         auto& e=timeline[minute];e.stamp=stamp;e.closed.Add(cents);++out.closedCount;
 
@@ -65,7 +77,7 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
     for(const auto& row:samples) {
         if(row.size()<4)continue;
         std::int64_t minute=0;
-        if(!PerformanceMinute(row[0],minute)||minute<out.firstMinute||minute>=out.endMinute)continue;
+        if(!HistoryMillisecond(row[0],minute)||minute<out.firstMinute*60000||minute>=out.endMinute*60000)continue;
         auto& e=timeline[minute];e.stamp=row[0];e.sample=&row;
     }
     // If nonzero closed P/L is foreign and no event explicitly establishes
@@ -75,14 +87,17 @@ inline HistoryPeriod BuildPerformanceHistory(const PerformanceRows& samples, con
     const bool foreignOnly=out.foreignClosed&&!nativeEvidence;
     PerformanceAmount cumulative;std::optional<std::int64_t> peak;
     for(const auto& item:timeline) {
-        const auto& e=item.second;HistoryPoint p;p.minute=item.first;p.stamp=e.stamp;
+        const auto& e=item.second;HistoryPoint p;p.minute=item.first/60000;p.stamp=e.stamp;
         if(e.closed.count){cumulative.count+=e.closed.count;if(e.closed.overflow||!AddReportedMoney(cumulative.cents,e.closed.cents))cumulative.overflow=true;}
         if(!foreignOnly&&cumulative.Available())p.value[0]=cumulative.cents;
         // A reported-event series starts at zero before its first event. This
         // is the known reported subtotal, not proof of complete broker history.
         else if(!foreignOnly&&out.closedCount && !cumulative.overflow) p.value[0]=0;
         if(e.sample) {
-            p.sample=true;++out.sampleCount;out.lastSample=p.stamp;p.open=parse((*e.sample)[1]);
+            p.sample=true;++out.sampleCount;
+            if(e.sample->size()>4&&(*e.sample)[4].find(L"FX_MISSING")!=std::wstring::npos)++out.fxMissingSamples;
+            if(e.sample->size()>4&&(*e.sample)[4].find(L"TIME_APPROX")!=std::wstring::npos)++out.approximateSamples;
+            out.lastSample=p.stamp;p.open=parse((*e.sample)[1]);
             // Legacy MTD samples can establish an explicit zero before the first
             // reported event. Never use a nonzero MTD value as an annual total.
             if(!foreignOnly&&!p.value[0]&&!cumulative.overflow&&!out.excluded) {

@@ -108,6 +108,8 @@ void ReloadHistoryData(HWND h) {
         if(monthFrom<=currentStamp.substr(0,10)&&!mcst::HistoryPeriodEnded(historyMonthly,currentStamp)&&
            (!mcst::PerformanceMinute(historyMonthly.lastSample,sampleMinute)||!mcst::PerformanceMinute(currentStamp,currentMinute)||currentMinute-sampleMinute>15))
             historyNote=L"CHART SAMPLES STALE / NO LIVE SAMPLE | "+historyNote;
+        if(historyAnnual.fxMissingSamples||historyMonthly.fxMissingSamples)historyNote+=L" | Historical samples awaiting FX: "+std::to_wstring(historyAnnual.fxMissingSamples)+L" / "+std::to_wstring(historyMonthly.fxMissingSamples);
+        if(historyAnnual.approximateSamples||historyMonthly.approximateSamples)historyNote+=L" | Approximate sample times: "+std::to_wstring(historyAnnual.approximateSamples)+L" / "+std::to_wstring(historyMonthly.approximateSamples);
         if(historyAnnual.excluded)historyNote+=L" (partial reported P/L)";
         if(historyAnnual.foreignClosed)historyNote+=L" | Year: "+HistoryForeignNote(historyAnnual);
         if(historyMonthly.foreignClosed)historyNote+=L" | Month: "+HistoryForeignNote(historyMonthly);
@@ -246,8 +248,8 @@ void PaintHistoryPanel(HWND h,HDC dc) {
     OpenGroove(dc,HistoryRect({0,l.headerHeight-4,l.width,8}));
     const auto year=historyYear?std::to_wstring(historyYear):L"Selected year";
     const std::wstring month=historyMonth?historyMonths[historyMonth-1]:L"Selected month";
-    DrawHistoryChart(h,dc,historyAnnual,l.annual,L"Annual Performance - "+year+L" (reported P/L)",true);
-    DrawHistoryChart(h,dc,historyMonthly,l.monthly,month+L" "+year+L" - Monthly Performance",false);
+    DrawHistoryChart(h,dc,historyAnnual,l.annual,L"Annual Performance - "+year+(historyAnnual.foreignClosed||historyAnnual.fxMissingSamples?L" (PARTIAL FX subtotal)":L" (reported P/L)"),true);
+    DrawHistoryChart(h,dc,historyMonthly,l.monthly,month+L" "+year+(historyMonthly.foreignClosed||historyMonthly.fxMissingSamples?L" - Monthly Performance (PARTIAL FX subtotal)":L" - Monthly Performance"),false);
     const auto& s=l.summary;HistoryFill(dc,s,RGB(250,251,253));HistoryFill(dc,{s.x,s.y,s.w,30},historySection);HistoryText(dc,L"Performance Summary",{s.x+10,s.y,s.w-20,30},historyHeading,RGB(255,255,255));
     const int first=s.w*46/100,second=(s.w-first)/2;const auto rows=HistorySummaryRows();
     HistoryFill(dc,{s.x,s.y+30,s.w,24},RGB(225,229,235));HistoryText(dc,L"Metric",{s.x+6,s.y+30,first-8,24},historyBody,historyNavy);HistoryText(dc,L"Year",{s.x+first,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);HistoryText(dc,L"Month",{s.x+first+second,s.y+30,second,24},historyBody,historyNavy,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
@@ -262,6 +264,7 @@ void PaintHistoryPanel(HWND h,HDC dc) {
 std::wstring HistorySvg(HWND h,const mcst::HistoryPeriod& p,const std::wstring& title) {
     const auto range=HistoryRange(h,p);std::wostringstream out;
     out<<L"<h2>"<<mcst::PrintEscape(title)<<L"</h2>";
+    if(p.foreignClosed||p.fxMissingSamples)out<<L"<p>PARTIAL FX: selected-currency subtotal; historical conversions are pending or unavailable.</p>";
     if(p.points.empty()){out<<L"<p>No stored observations for this period.</p>";return out.str();}
     out<<L"<div class='chart'><svg viewBox='0 0 1000 300' role='img' aria-label='P/L history'>";
     for(long double v=range.hi;v>=range.lo-range.step/100;v-=range.step){const int y=20+static_cast<int>((range.hi-v)*220/(range.hi-range.lo));const bool zero=std::fabs(v)<range.step/100;out<<L"<line x1='112' x2='980' y1='"<<y<<L"' y2='"<<y<<L"' stroke='"<<(zero?L"#8291a0":L"#dce4ec")<<L"'/>";if(v>=static_cast<long double>(INT64_MIN)&&v<static_cast<long double>(INT64_MAX))out<<L"<text x='104' y='"<<y+4<<L"' text-anchor='end'>"<<mcst::PrintMoney(static_cast<std::int64_t>(std::round(v)))<<L"</text>";}
