@@ -1,16 +1,11 @@
-﻿// MCST 1.22.75 Bridge Host; requires Bridge V199. Indicator only, no orders.
+﻿// MCST 1.22.76 Bridge Host; requires Bridge V199. Internal bridge build: V199. Metadata/heartbeat only, no orders or FX.
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Initialize";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Heartbeat";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_GetRefreshInterval";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_AckRefreshInterval", Int;
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_BeginHostCycle";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_PublishInstrument", LPSTR, LPSTR, Int, LPSTR, Double;
-External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_ClaimCurrencyRequest";
-External: "C:\MCExtras\MCST-TrackerBridge.dll", Double, "MCBridge_GetCurrencyField", Int, Int;
-External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_CompleteCurrencyRequest", Int, Double, Double;
-External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_FailCurrencyRequest", Int;
-Variables: IntrabarPersist BridgeStarted(False), BridgeResult(0), HostInterval(5),
-    FxRequest(0), FxSource(0), FxTarget(0), FxDateTime(0), FxUnit(0), FxWork(0);
+Variables: IntrabarPersist BridgeStarted(False), BridgeResult(0), HostInterval(5);
 if LastBarOnChart then begin
     if not BridgeStarted then begin
         BridgeResult = MCBridge_Initialize();
@@ -24,20 +19,6 @@ if LastBarOnChart then begin
         if MCBridge_BeginHostCycle() = 1 then begin
             BridgeResult = MCBridge_Heartbeat();
             BridgeResult = MCBridge_PublishInstrument(GetSymbolName, GetExchangeName, Category, CurrencyCodeToStr(SymbolCurrencyCode), BigPointValue);
-            for FxWork = 1 to 4 begin
-                FxRequest = MCBridge_ClaimCurrencyRequest();
-                if FxRequest > 0 then begin
-                    FxSource = MCBridge_GetCurrencyField(FxRequest, 1);
-                    FxTarget = MCBridge_GetCurrencyField(FxRequest, 2);
-                    FxDateTime = MCBridge_GetCurrencyField(FxRequest, 3);
-                    if FxDateTime = 0 then FxDateTime = ComputerDateTime;
-                    FxUnit = 0;
-                    if FxSource = 1 and FxTarget = 2 then FxUnit = convert_currency(FxDateTime, USD, EUR, 1);
-                    if FxSource = 2 and FxTarget = 1 then FxUnit = convert_currency(FxDateTime, EUR, USD, 1);
-                    if FxUnit > 0 then BridgeResult = MCBridge_CompleteCurrencyRequest(FxRequest, FxDateTime, FxUnit)
-                    else BridgeResult = MCBridge_FailCurrencyRequest(FxRequest);
-                end;
-            end;
         end;
     end
     else RecalcLastBarAfter(5);

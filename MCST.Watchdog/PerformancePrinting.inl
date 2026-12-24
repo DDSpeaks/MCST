@@ -59,7 +59,7 @@ std::wstring BuildClosedPrintDocument()
         const auto* bucket = SelectedMonthlyBucket();
         if (bucket) body += L"<p><b>Selected month total: " + mcst::PrintMoney(bucket->cents) + L" " + mcst::PrintEscape(chartView.data.series[chartView.series].currency) + L"</b></p>";
     } else body += L"<p>Selected month total unavailable or not reconciled.</p>";
-    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority.</p>";
+    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority.</p><p>"+mcst::PrintEscape(ReportingCurrencyNote())+L"</p>";
     return mcst::PrintDocument(L"Closed Positions", scope, now(), body);
 }
 std::wstring BuildOpenPrintDocument()
@@ -79,7 +79,7 @@ std::wstring BuildOpenPrintDocument()
     for (const auto& p : openView.positions) bars.push_back({p.instrument + (p.stale?L" (stale)":L"") + (p.logStop ? L" (log)" : L""),
         p.currentKnown && (p.currency==openView.series.currency) ? std::optional<std::int64_t>(p.current) : std::nullopt,
         p.stopKnown && (p.currency==openView.series.currency) ? std::optional<std::int64_t>(p.stop) : std::nullopt});
-    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. MC FX conversions are estimates; quote timestamps unavailable.</p>";
+    body += L"<p>Bare $ defaults to USD; explicit currency codes take priority. ECB daily reference conversions are reporting estimates, not execution rates; Legacy MC historical dates retained.</p>";
     body += L"<h2>By position — all positions in selected scope</h2><p>Solid: current P/L; hatched: stop-level P/L. Log-derived values are estimates, not broker-confirmed.</p>" + mcst::PrintBars(bars,true,currency);
     mcst::PerformanceRows rows;
     for (std::size_t i=0;i<openTableRows.size();++i) { const auto& row=openTableRows[i]; rows.emplace_back(row.begin(),row.end()); if(i<openProtectionDetails.size())rows.back()[7]=openProtectionDetails[i]; }

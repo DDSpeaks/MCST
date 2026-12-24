@@ -176,7 +176,10 @@ mcst::OpenPerformanceData DisplayOpenView(const OpenSeries& scope) {
             if(currentOk){position.current=current;output.current.Add(current);}else ++output.current.missing;
             if(stopOk){position.stop=stop;output.stop.Add(stop);}else ++output.stop.missing;
             if(currentOk||stopOk) {
-                if(originalUnit!=reportingTarget)position.stopStatus+=L" | Original P/L: "+mcst::ReportedMoneyText(originalCurrent)+L" "+originalUnit;
+                if(originalUnit!=reportingTarget){
+                    const auto quote=LookupReportingRate(originalUnit,reportingTarget,L"");
+                    position.stopStatus+=L" | Original P/L: "+mcst::ReportedMoneyText(originalCurrent)+L" "+originalUnit+L" | ECB reference "+quote.reference;
+                }
                 position.currency=reportingTarget;
                 // A failed component must not be relabelled as converted money.
                 position.currentKnown=currentOk;position.stopKnown=stopOk;
@@ -466,7 +469,7 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
             L"STALE VALUES - showing last known P/L; last confirmed "+openView.lastConfirmed+L". ")+openStatus;
     }
     openStatus += L" | Instrument terms available: " + std::to_wstring(OpenTerms(openLatest).size())
-        + L"; USD/EUR rates: " + std::to_wstring(openLatest.automaticRates.size());
+        + L"; FX source: ECB (Legacy MC historical dates retained)";
     openDayGroups.clear(); openMonthGroups.clear(); openCombinedGroups.clear();
     try {
         DB db;

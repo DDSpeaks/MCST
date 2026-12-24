@@ -39,6 +39,9 @@ using Rows=std::vector<std::vector<std::wstring>>;
 std::map<std::vector<std::wstring>,std::vector<std::wstring>> firstRows,lastRows;
 Rows historyRows;
 std::map<std::vector<std::wstring>,std::vector<std::wstring>> reportingFxRows;
+std::map<std::wstring,std::vector<std::wstring>> ecbReferenceRows;
+std::map<std::vector<std::wstring>,std::vector<std::wstring>> ecbValuationRows;
+std::map<std::wstring,std::wstring> ecbMetaRows;
 std::set<std::vector<std::wstring>> scopeCatalog;
 std::map<std::vector<std::wstring>, std::vector<std::wstring>> performanceSampleRows;
 int mockOpen(const void*,sqlite3** db){*db=new sqlite3;return 0;}
@@ -51,6 +54,8 @@ int mockStep(sqlite3_stmt* q){
  if(sql.find("SELECT ")==0){
   if(q->position==0){
    if(sql.find("FROM reporting_fx_v1")!=std::string::npos){for(const auto& item:reportingFxRows)q->rows.push_back({item.second[0],item.second[1],item.second[2],item.second[3]});}
+   else if(sql.find("FROM ecb_reference_v1")!=std::string::npos){for(const auto& item:ecbReferenceRows)q->rows.push_back({item.second[1],item.second[2],item.second[4]});}
+   else if(sql.find("FROM ecb_meta_v1")!=std::string::npos){const auto key=sql.find("full_history")!=std::string::npos?L"full_history":L"last_fetch_utc";const auto it=ecbMetaRows.find(key);if(it!=ecbMetaRows.end())q->rows.push_back({it->second});}
    else if(sql.find("FROM performance_scope_catalog")!=std::string::npos){for(const auto& r:scopeCatalog)q->rows.push_back(r);}
    else if(sql.find("SELECT DISTINCT profile,account,currency FROM performance_samples")!=std::string::npos){std::set<std::vector<std::wstring>> choices;for(const auto& item:performanceSampleRows)choices.insert({item.second[0],item.second[1],item.second[2]});for(const auto& r:choices)q->rows.push_back(r);}
    else if(sql.find("SELECT DISTINCT profile,account,pl FROM history")!=std::string::npos){std::set<std::vector<std::wstring>> choices;for(const auto& r:historyRows)choices.insert({r[0],r[1],r[8]});for(const auto& r:choices)q->rows.push_back(r);}
@@ -70,6 +75,9 @@ int mockStep(sqlite3_stmt* q){
   ++q->position;return 100;
  }
  if(sql.find("INSERT OR IGNORE INTO reporting_fx_v1")==0)reportingFxRows.emplace(std::vector<std::wstring>{v[0],v[1],v[2]},v);
+ else if(sql.find("INSERT OR IGNORE INTO ecb_reference_v1")==0)ecbReferenceRows.emplace(v[1],v);
+ else if(sql.find("INSERT OR IGNORE INTO ecb_valuation_v1")==0)ecbValuationRows.emplace(std::vector<std::wstring>{v[0],v[1],v[2],v[6]},v);
+ else if(sql.find("INSERT OR REPLACE INTO ecb_meta_v1")==0)ecbMetaRows[v[0]]=v[1];
  else if(sql.find("INSERT OR IGNORE INTO performance_scope_catalog")==0)scopeCatalog.insert(v);
  else if(sql.find("INSERT OR IGNORE INTO monthly") == 0){auto& dest=sql.find("monthly_latest")!=std::string::npos?lastRows:firstRows;dest.emplace(std::vector<std::wstring>{v[0],v[1],v[2]},v);}
  else if(sql.find("UPDATE monthly_latest")==0){auto& old=lastRows[{v[4],v[5],v[6]}];if(old[6]!=v[7]||old[3].substr(0,10)!=v[8])old={v[4],v[5],v[6],v[0],v[1],v[2],v[3]};}

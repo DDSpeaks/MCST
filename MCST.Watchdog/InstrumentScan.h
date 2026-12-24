@@ -211,7 +211,7 @@ inline void run(unsigned long timeout) {
     const bool ok=ReadTrackerStatusSnapshot(s,diag,timeout);
     bool disk=true;
     std::wostringstream out;
-    out<<L"MCST 1.22.75 Instrument Scan\nBridge read "<<ok<<L" PID "<<s.processId<<L" UTC "<<s.capturedUtc<<L"\n"<<diag<<L"\n"<<s.tabViewDiagnostic<<L"\n";
+    out<<L"MCST 1.22.76 Instrument Scan\nBridge read "<<ok<<L" PID "<<s.processId<<L" UTC "<<s.capturedUtc<<L"\n"<<diag<<L"\n"<<s.tabViewDiagnostic<<L"\n";
     {
         std::ifstream cache(fs::path(L"C:\\MCExtras\\QMCache\\IONQ_xnys.tsv"), std::ios::binary);
         out << L"QuoteManager cache (historical, broker unverified, research only): ";
@@ -241,7 +241,7 @@ inline void run(unsigned long timeout) {
     };
     section(L"Accounts",s.accounts); section(L"Open Positions",s.openPositions);
     section(L"Positions History",s.positionHistory); section(L"Recent logs",s.recentLogs); section(L"Monitoring logs",s.monitoringLogs);
-    out<<L"Instrument records "<<s.automaticInstruments.size()<<L" FX records "<<s.automaticRates.size()<<L"\nNo tab switching. UI samples are unverified. Missing data does not establish absence of orders.\n";
+    out<<L"Instrument records "<<s.automaticInstruments.size()<<L" Legacy Bridge FX records (ignored by reporting) "<<s.automaticRates.size()<<L"\nNo tab switching. UI samples are unverified. Missing data does not establish absence of orders.\n";
     if(!save(folder/L"SUMMARY.txt",out.str()+L"UI inspection pending\n")) disk=false;
     if (ok && s.processId && s.bridgeVersion >= 197)
     {

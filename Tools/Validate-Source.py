@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Portable source/package checks; does not replace Windows/MSVC validation."""
 from pathlib import Path
 import re
@@ -43,7 +43,7 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,75,0' in rc and 'PRODUCTVERSION 1,22,75,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,76,0' in rc and 'PRODUCTVERSION 1,22,76,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
 require('FILEVERSION 1,0,199,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.75.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.76.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.75'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.75-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.76'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.76-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -365,3 +365,16 @@ dispatch=research_main[research_dispatch:research_main.index('case kButtonPositi
 assert 'instrument_scan::start' in dispatch and 'powershell' not in (dispatch+scan).lower()
 assert all(x in scan for x in [r'C:\\MCExtras\\InstrumentResearch','ReadTrackerStatusSnapshot','EnumChildWindows','ReadPerformanceOrders','SUMMARY.txt'])
 print('Native Instrument Scan dispatch and directory checks passed.')
+
+# Independent ECB service: active Watchdog/PL paths must not queue MC currency work.
+fx=read('MCST.Watchdog/ReportingFx.inl')
+reader=read('MCST.TrackerBridge/TrackerBridgeReader.cpp')
+host=read('MCST.TrackerBridgeHost/PowerLanguage/MCST_Tracker_Bridge_Host.txt')
+stop_logs=read('MCST.Watchdog/StrategyStopLogs.inl')
+require('QueueCurrencyRate' not in fx+reader and 'QueueHistoricalCurrencyRate' not in fx+reader, 'Reporting must not request MC FX')
+require('convert_currency' not in host.lower() and 'ClaimCurrencyRequest' not in host, 'Host must remain metadata-only')
+require('automaticRates' not in stop_logs and 'LookupReportingRate' in stop_logs, 'Stop report must use ECB lookup')
+require('FetchEcbXml' in fx and 'std::thread' in fx and 'std::chrono::minutes(30)' in fx, 'Independent FX worker missing')
+require('StartReportingFxService()' in startup and 'StopReportingFxService()' in startup, 'FX worker lifecycle missing')
+require('ecb_reference_v1' in fx and 'ecb_valuation_v1' in fx and 'INSERT OR IGNORE INTO reporting_fx_v1' not in fx, 'Legacy/cache persistence separation')
+print('Independent ECB source checks passed.')

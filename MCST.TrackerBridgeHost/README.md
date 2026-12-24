@@ -1,3 +1,9 @@
+# Watchdog 1.22.76: use the metadata-only Host with Bridge V199
+
+For this candidate, use the new PowerLanguage Host only in isolated tests first. The ECB FX worker lives in Watchdog; the Host has no currency conversion calls. The old V199 DLL contract remains compatible. Keep the prior FX-calling indicator disabled.
+
+Historical documentation follows.
+
 # V188: expanded passive locator and staged window validation
 
 # MCST Tracker Bridge 1.0

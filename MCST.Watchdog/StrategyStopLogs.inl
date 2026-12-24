@@ -73,13 +73,14 @@ mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& sna
 {
     const auto reported = ReportCurrencySnapshot(snapshot);
     auto convertedTerms = terms;
+    std::map<mcst::InstrumentTermsMap::key_type,mcst::EcbQuote> stopFx;
     for (auto& item : convertedTerms) {
         if (item.second.currency == series.currency) continue;
-        for (const auto& rate : snapshot.automaticRates) {
-            if (rate.source == item.second.currency && rate.target == series.currency &&
-                mcst::AutomaticFresh(GetTickCount64(), rate.receivedTick)) {
-                item.second.conversionTarget = rate.target; item.second.conversionRate = rate.rate;
-            }
+        item.second.conversionTarget.clear();item.second.conversionRate=0;
+        const auto quote=LookupReportingRate(item.second.currency,series.currency,L"");
+        if(quote.rate>0){
+            item.second.conversionTarget=series.currency;item.second.conversionRate=quote.rate;
+            stopFx.emplace(item.first,quote);
         }
     }
     auto view = mcst::BuildOpenPerformance(reported.openPositions.rows, snapshot.openPositions.ok, orders.rows, orders.ok, convertedTerms, series);
@@ -97,6 +98,11 @@ mcst::OpenPerformanceData BuildOpenViewWithLogs(const TrackerStatusSnapshot& sna
             p.stopStatus=L"WARNING: stop unverified | "+p.stopStatus;
     }
     mcst::EstimateBridgeStops(view,convertedTerms);
+    for(auto& position:view.positions) {
+        const auto fx=stopFx.find(position.key);
+        if(position.stopKnown&&fx!=stopFx.end())
+            position.stopStatus+=L" | ECB reference "+fx->second.reference+(fx->second.stale?L" (last known / stale)":L"");
+    }
     mcst::SortPositionReports(view.positions);
     return view;
 }

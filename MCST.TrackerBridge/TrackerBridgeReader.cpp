@@ -410,18 +410,10 @@ bool ReadTrackerStatusSnapshot(
         return false;
     }
 
-    if (snapshot.bridgeVersion >= 196) {
-        // Asynchronous: PL executes one queued request on its next timer callback.
-        for (const auto* pair : {"USD\tEUR", "EUR\tUSD"}) {
-            mcbridge::Status queueStatus{}; std::string queueReply; std::wstring queueDiagnostic;
-            client.Request(mcbridge::Command::QueueCurrencyRate, pair, queueStatus, queueReply, queueDiagnostic);
-        }
-    }
-
     std::wostringstream out;
     out << parseDiagnostic
         << L"; automatic_instruments=" << snapshot.automaticInstruments.size()
-        << L"; automatic_fx_rates=" << snapshot.automaticRates.size()
+        << L"; legacy_bridge_fx_records=" << snapshot.automaticRates.size()
         << L"; response_status=" << static_cast<unsigned int>(responseStatus)
         << L"; " << requestDiagnostic;
     diagnostic = out.str();

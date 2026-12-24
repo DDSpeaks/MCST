@@ -16,13 +16,17 @@
 #include <algorithm>
 #include <fstream>
 #include <tuple>
+#include <chrono>
+#include <thread>
+#include <condition_variable>
+#include "../MCST.Shared/EcbFxPolicy.h"
+#include "EcbHttp.h"
 #include <commdlg.h>
 #include <shellapi.h>
 #include "../MCST.Shared/PerformancePrintPolicy.h"
 #include "../MCST.Shared/PerformanceHistoryPolicy.h"
 #include <commctrl.h>
 #include <array>
-#include <chrono>
 #include <locale>
 #include "../MCST.Shared/OpenPerformancePolicy.h"
 #include "../MCST.Shared/OpenPositionContinuity.h"
@@ -49,9 +53,10 @@ struct DB {
  int (__cdecl *finalize)(sqlite3_stmt*)=nullptr;
  const void* (__cdecl *column)(sqlite3_stmt*,int)=nullptr;
  template<class T> void load(T& p,const char* n){p=reinterpret_cast<T>(GetProcAddress(dll,n));if(!p)throw std::runtime_error(n);}
- DB(){try{dll=LoadLibraryExW(L"winsqlite3.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);if(!dll)throw std::runtime_error("Windows SQLite unavailable");
+ explicit DB(bool fxOnly=false){try{dll=LoadLibraryExW(L"winsqlite3.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);if(!dll)throw std::runtime_error("Windows SQLite unavailable");
  load(open,"sqlite3_open16");load(close,"sqlite3_close");load(exec,"sqlite3_exec");load(prepare,"sqlite3_prepare_v2");load(bind,"sqlite3_bind_text16");load(step,"sqlite3_step");load(finalize,"sqlite3_finalize");load(column,"sqlite3_column_text16");
- auto dir=std::filesystem::path(GetApplicationDirectory())/L"TradingData";std::filesystem::create_directories(dir);if(open((dir/L"TradingPerformance.db").c_str(),&db))throw std::runtime_error("Database open failed");
+ auto dir=std::filesystem::path(GetApplicationDirectory())/L"TradingData";std::filesystem::create_directories(dir);if(open((dir/(fxOnly?L"EcbReferenceRates.db":L"TradingPerformance.db")).c_str(),&db))throw std::runtime_error("Database open failed");
+ if(fxOnly){sql("PRAGMA busy_timeout=1000");return;}
  sql("CREATE TABLE IF NOT EXISTS monthly(profile TEXT, account TEXT, month TEXT, captured TEXT, balance TEXT, equity TEXT, raw TEXT, PRIMARY KEY(profile,account,month)); CREATE TABLE IF NOT EXISTS history(profile TEXT,account TEXT,day TEXT,stamp TEXT,instrument TEXT,position TEXT,quantity TEXT,price TEXT,pl TEXT,occurrence TEXT,PRIMARY KEY(profile,account,stamp,instrument,position,quantity,price,pl,occurrence));");
  sql("CREATE TABLE IF NOT EXISTS performance_samples(profile TEXT,account TEXT,currency TEXT,stamp TEXT,open_pl TEXT,stop_pl TEXT,realized_pl TEXT,source_utc TEXT,PRIMARY KEY(profile,account,currency,stamp));");
  sql("CREATE TABLE IF NOT EXISTS performance_scope_catalog(profile TEXT,account TEXT,currency TEXT,PRIMARY KEY(profile,account,currency));");
@@ -682,7 +687,8 @@ void SaveTradingPerformanceView() {
 
 void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders) noexcept
 {
-    try { ServiceReportingFx(snapshot); CollectOpenSnapshot(snapshot, orders); }
+    try { ServiceReportingFx(snapshot); } catch (...) {} // FX/Host metadata failure must not invalidate Tracker P/L.
+    try { CollectOpenSnapshot(snapshot, orders); }
     catch (...) {
         std::lock_guard<std::mutex> lock(guard);
         openContinuity.Reject(L"Performance collection failed");
@@ -692,6 +698,8 @@ void CollectOpenPerformance(const TrackerStatusSnapshot& snapshot, const Tracker
         openCollectionError = L"Open performance collection failed; monitoring is unaffected";
     }
 }
+void StartReportingFxService(){fxWorker.Start();}
+void StopReportingFxService(){fxWorker.Stop();}
 void SetReportingRefreshInterval(int seconds){reportingRefreshSeconds.store((std::max)(1,(std::min)(3600,seconds)));}
 void ShowReportingCurrencySettings(HWND owner){ShowReportCurrency(owner);}
 void RefreshVisiblePositions(){
@@ -768,6 +776,8 @@ void SaveHistoryPerformanceView(){if(historyPanel)SaveHistoryView(historyPanel);
 TrackerStatusSnapshot MakeReportingStatusSnapshot(TrackerStatusSnapshot snapshot,const std::wstring& dateOrder) {
     std::lock_guard<std::mutex> lock(guard);EnsureReportingSettings();
     if(reportingTarget.empty())return snapshot;
+    try{if(!historicalFxLoaded){DB db;LoadHistoricalFx(db);}}
+    catch(...){return snapshot;} // do not report a new valuation before Legacy MC is available
     for(auto& row:snapshot.accounts.rows)for(std::size_t col=2;col<row.size();++col)row[col]=ConvertReportMoney(row[col],L"");
     for(auto& row:snapshot.openPositions.rows)if(row.size()>6)row[6]=ConvertReportMoney(row[6],L"");
     const auto order=ParseTrackerDateOrder(dateOrder);

@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.75'
-$CommitMessage = 'Release v1.22.75: Preserve last-known positions and P/L across read interruptions'
+$ReleaseTag = 'v1.22.76'
+$CommitMessage = 'Release v1.22.76: Independent ECB reference-rate reporting'
 
 function Assert-ExitCode {
     param(

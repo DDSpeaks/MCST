@@ -281,7 +281,7 @@ inline void ApplyStrategyStopFallback(OpenPerformanceData& view, const StrategyS
             position.stopStatus += L" | Stop price shown; multiplier or matching currency/usable MC conversion unavailable";
             continue;
         }
-        if (instrument->second.currency != position.currency) position.stopStatus += L" | MC currency conversion estimate; quote timestamp unavailable";
+        if (instrument->second.currency != position.currency) position.stopStatus += L" | Currency conversion estimate; not an execution rate";
         if (PerformanceCents(position.direction * (match.price - match.matchedEntry) * position.quantity * instrument->second.pointValue * InstrumentConversionFactor(instrument->second, position.currency), position.stop)) position.stopKnown = true;
     }
     view.stop = {}; view.stop.missing = extraMissing;

@@ -49,17 +49,11 @@ int main() {
     // Incomplete historical sample is a gap and counted; no fictitious zero curve.
     auto missing=mcst::BuildPerformanceHistory({{L"2026-12-23 23:17",L"",L"",L"",L"FX_MISSING"}},converted,scope,L"2026-12-01",L"2027-01-01",false);
     assert(missing.fxMissingSamples==1&&!missing.points.back().value[1]);
-    // A cached historical job must leave the queue, as must a previous target.
-    reportingPending.clear();reportingRates.clear();
-    reportingPending[{L"EUR",L"USD",L"2026-12-20"}]=0;
-    reportingRates[{L"EUR",L"USD",L"2026-12-20"}]={1.1,100};
-    reportingPending[{L"USD",L"EUR",L"2026-12-23"}]=0;
-    reportingPending[{L"EUR",L"USD",L"2026-01-01"}]=0;
-    reportingPending[{L"EUR",L"USD",L"2026-12-23"}]=0;
-    reportingPending[{L"EUR",L"USD",L""}]=0;
-    const auto jobs=TakeReportingWork(L"2026-12-23",GetTickCount64());
-    assert(jobs.size()==3&&jobs[0].day.empty()&&jobs[1].day==L"2026-12-23"&&jobs[2].day==L"2026-01-01");
-    assert(reportingPending.size()==3);
-    assert(TakeReportingWork(L"2026-12-23",GetTickCount64()).empty());
-    std::cout<<"Screenshot regression: pending EUR -253.05 plus USD -130.63 preserved; full converted total, both chart endpoints, source preservation, FX gaps, cache pruning and live/month priority passed.\n";
+    // Existing legacy date takes precedence; a new rate never revalues that day.
+    ecbRates={{L"2026-12-22",1.2},{L"2026-12-23",1.3}};
+    assert(LookupReportingRate(L"EUR",L"USD",L"2026-12-23").rate==1.10);
+    assert(LookupReportingRate(L"EUR",L"USD",L"2026-12-22").rate==1.2);
+    assert(LookupReportingRate(L"EUR",L"USD",L"").rate==1.3);
+    assert(LookupReportingRate(L"EUR",L"USD",L"2026-01-01").rate==0);
+    std::cout<<"Screenshot regression: pending EUR -253.05 plus USD -130.63 preserved; full converted total, both chart endpoints, source preservation, FX gaps and Legacy MC precedence passed.\n";
 }

@@ -1,4 +1,10 @@
-﻿# MCST-Watchdog 1.22.75
+﻿# MCST-Watchdog 1.22.76
+
+Independent ECB daily-reference FX reporting. EUR/USD conversions no longer call MultiCharts currency functions. Existing Bridge V199 is compatible with the **new metadata-only Host**. Do not reinstall the earlier FX-calling Host. Read TESTI_1.22.76.txt and UPDATE_1.22.76.md.
+
+Previous documentation:
+
+# MCST-Watchdog 1.22.75
 
 Historical timestamp and within-minute accounting correction.
 Includes 1.22.74 reporting-currency fixes. Read TESTI_1.22.75.txt and UPDATE_1.22.75.md.

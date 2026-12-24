@@ -16,6 +16,8 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PortablePolicyTests.cpp" />
+    <ClCompile Include="EcbFxPolicyTests.cpp" />
+    <ClInclude Include="../MCST.Shared/EcbFxPolicy.h" />
     <ClCompile Include="../MCST.Watchdog/StatusReport.cpp" />
     <ClCompile Include="../MCST.Watchdog/TrackerDateParser.cpp" />
     <ClCompile Include="../MCST.Watchdog/BrokerMonitor.cpp" />

@@ -766,12 +766,14 @@ int RunLogicTests()
 }
 
 void RunPortablePolicyTests();
+void RunEcbFxPolicyTests();
 
 int wmain()
 {
     try
     {
         RunPortablePolicyTests();
+        RunEcbFxPolicyTests();
         return RunLogicTests();
     }
     catch (const std::exception& error)

@@ -1,0 +1,22 @@
+MCST-Watchdog 1.22.76 validation — 24.12.2026
+
+29 portable performance C++ suites (including ECB XML/date policy): PASSED.
+Independent worker/persistence test (actual worker, mock Win32/SQLite and blocked/invalid transport):
+cache restore, immutable rate, non-blocking lookup while request waits, last-known P/L,
+stale state, valuation provenance, retry delay and joined shutdown: PASSED.
+Actual SQLite ECB schema and immutable observation / requested-reference date split: PASSED.
+Production SQL, offline JS preview and Bridge queue/parser compatibility harnesses: PASSED.
+Source/package validation: 384 checks plus independent ECB and native Instrument Scan checks: PASSED.
+No active Watchdog/TrackerReader FX pipe request and no FX call in the PowerLanguage Host.
+
+Read-only replay of supplied TradingPerformance.db with deliberately conflicting synthetic
+ECB rates proves exact Legacy MC dates take precedence. TradeStation December:
+  realized -359.33 USD; open -44.90 USD; combined -404.23 USD.
+Actual database integrity check: ok; SHA256 before and after identical:
+3777ff1f49b926dbb1715c4baefe6396c9c89998f5674172238b0f2a51d70dd8
+No customer database or raw trade/sample extracts are included.
+
+Environment: Linux / g++ C++17; UI tests substitute Win32/COM, SQLite dispatch and
+the worker's WinHTTP transport. Native Windows/MSVC compilation, actual WinHTTP
+fetch from VPS, PowerLanguage compile and isolated MultiCharts acceptance: NOT RUN.
+Do not install the new Host in live trading before the isolated acceptance checklist.

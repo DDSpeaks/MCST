@@ -226,7 +226,7 @@ inline void CalculatePositionStop(PositionPerformance& position, const Performan
     position.stopSource = L"MultiCharts Orders";
     position.stopStatus = position.stopPrices + L" | full quantity; before costs";
     if (metadata->second.currency != position.currency)
-        position.stopStatus += L" | MC currency conversion estimate; quote timestamp unavailable";
+        position.stopStatus += L" | Currency conversion estimate; not an execution rate";
 }
 inline constexpr std::size_t kPositionChartPageSize = 10;
 inline void SortPositionReports(std::vector<PositionPerformance>& positions)

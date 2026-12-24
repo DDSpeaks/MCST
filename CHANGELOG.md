@@ -1,4 +1,10 @@
-﻿## 1.22.68 (Windows verification pending)
+﻿# 1.22.76 — 2026-12-24
+
+- Independent ECB daily-reference FX worker, persistent provenance, retained Legacy MC historical data and last-known cache.
+- Metadata-only Bridge Host; no active MC FX requests; reporting-only stop estimates.
+- Native WinHTTP/PowerLanguage acceptance pending.
+
+## 1.22.68 (Windows verification pending)
 
 - Sign-based history card and summary colors; colored monetary print cells and cards. Preserve curve identity colors. Compact protection labels with full detail on click and print. Existing stop, history, sorting and settings policies retained.
 

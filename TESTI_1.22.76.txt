@@ -1,0 +1,9 @@
+MCST-Watchdog 1.22.76 — Acceptance (isolated environment, not live)
+1. Build MCST.sln VS2022 Release x64 and Developer if needed.
+2. Start Watchdog without Bridge Host; verify ECB reference date and "ECB HTTPS OK". The first daily download should be followed by full history.
+3. Validate the existing database by comparing Legacy MC realized -359.33 USD and original USD open -44.90, combined -404.23 USD (from the 23 Dec snapshot), when replaying the supplied data. New unpriced historical dates may gain ECB results; existing exact Legacy dates must not change.
+4. Switch USD -> EUR -> USD. Check same-currency amounts, missing FX and unsupported non-USD/EUR source units.
+5. Disable network during a refresh, simulate slow/invalid HTTP on test setup; no UI or Tracker wait, latest cache retained. Restart offline and verify cached rate and date are available. Reconnect and check recovery.
+6. Check weekend, Christmas and Easter closures; same-day before/after publication; older weekday with missing rate remains a native component. Compare all report views and print.
+7. Compile/attach the new metadata-only Host in isolated MC, check heartbeat and instrument metadata. Verify no convert_currency calls/FX request traffic. Ensure strategy behavior and orders are unaffected before any live use.
+8. Keep prior faulty Host out of live charts until explicit acceptance.

@@ -27,6 +27,8 @@ void SaveHistoryPerformanceView();
 
 void ShowPerformanceCellDetail(HWND owner, const std::wstring& title, const std::wstring& value, POINT point);
 
+void StartReportingFxService();
+void StopReportingFxService();
 void SetReportingRefreshInterval(int seconds);
 void ShowReportingCurrencySettings(HWND owner);
 

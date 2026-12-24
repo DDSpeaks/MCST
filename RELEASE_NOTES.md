@@ -1,4 +1,12 @@
-﻿# MCST 1.22.75 Research Source Candidate
+﻿# MCST 1.22.76 Research Source Candidate
+
+Independent ECB HTTPS reference-rate worker and persistent cache, with read-only Legacy MC historical rates. Tracker Bridge V199, Protocol V2. Existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged. No EXE/DLL binaries are included. Native Windows compilation and offline/VPS acceptance are required.
+
+Read TESTI_1.22.76.txt and UPDATE_1.22.76.md.
+
+Previous release notes:
+
+# MCST 1.22.75 Research Source Candidate
 
 Position History dot clocks and exact ordering of closed trades / open P/L samples fixed.
 Read-only replay of the supplied database confirms the corrected combined total.

@@ -1,4 +1,4 @@
-// Reuse existing Win32/SQLite substitutes and execute the real new panel/collector paths.
+﻿// Reuse existing Win32/SQLite substitutes and execute the real new panel/collector paths.
 #define main RunClosedPerformanceHarness
 #include "TradingPerformanceHarness.cpp"
 #undef main
@@ -177,12 +177,13 @@ int main()
     autoSnapshot.openPositions.ok = true;
     autoSnapshot.openPositions.rows = {{L"AutoBroker",L"AUTO1",L"AUTO",L"Long",L"10",L"100.00 USD",L"90.00 EUR",now()}};
     autoSnapshot.automaticInstruments = {{L"AUTO",L"NASDAQ",L"USD",2,1,GetTickCount64()}};
-    autoSnapshot.automaticRates = {{L"USD",L"EUR",.9,45000,GetTickCount64()}};
+    autoSnapshot.automaticRates = {{L"USD",L"EUR",.1,45000,GetTickCount64()}}; // deliberately different: ignored
+    ecbRates={{now().substr(0,10),1.0/.9}};
     TrackerBridgeSection autoOrders; autoOrders.ok = true;
     autoOrders.rows = {{L"AutoBroker",L"AUTO1",L"AUTO",L"Sell",L"Stop",L"Working",L"10",L"110.00 USD",L"auto-id",L""}};
     const OpenSeries autoScope{L"AutoBroker",L"AUTO1",L"EUR"};
     const auto automaticView = BuildOpenViewWithLogs(autoSnapshot,autoOrders,OpenTerms(autoSnapshot),autoScope);
-    check(automaticView.stop.Complete() && automaticView.stop.cents == 9000, "Automatic chart terms and FX not consumed by real view");
+    check(automaticView.stop.Complete() && automaticView.stop.cents == 9000, "Automatic chart terms and ECB FX not consumed by real view");
     autoSnapshot.automaticInstruments.push_back({L"AUTO",L"LSE",L"GBP",2,1,GetTickCount64()});
     check(OpenTerms(autoSnapshot).empty(), "Conflicting exchanges silently matched");
     check(mcst::ParseReportedMoney(mcst::ResolveReportedDollar(L"AUD $ 12.50", L""), parsedCurrency, parsedAmount) && parsedCurrency == L"AUD", "Explicit AUD lost");
