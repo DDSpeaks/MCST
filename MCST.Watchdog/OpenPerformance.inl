@@ -316,6 +316,7 @@ AccountSummary BuildAccountSummary(const mcst::PerformanceRows& rows,const OpenS
     }
     return result;
 }
+#include "StopResearch.inl"
 void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBridgeSection& orders)
 {
     const auto logSettings = LoadStrategyStopLogSettings();
@@ -324,6 +325,7 @@ void CollectOpenSnapshot(const TrackerStatusSnapshot& snapshot, const TrackerBri
     openLogSettings = logSettings; openStrategyLogs = logData;
     openLatest = snapshot; openLatestOrders = orders; openCaptured = now(); openCollectionError.clear();
     openReadTick=GetTickCount64();ObserveOpenPositionRead(snapshot);LogOpenPositionRead(snapshot);
+    CollectStopResearch(snapshot,orders);
     if(!openContinuity.accepted) {
         openLatest.openPositions.ok=false;
         openLatest.openPositions.diagnostic=openContinuity.reason+L" | "+snapshot.openPositions.diagnostic;
@@ -521,12 +523,15 @@ void RefreshOpenView(HWND h, bool rebuildChoices, bool forceHistory=true)
         auto protection=position.stopStatus;
         if(!position.stopPrices.empty() && protection.find(position.stopPrices)==0)
             protection.replace(0,position.stopPrices.size(),mcst::ReportPositionStop(position));
-        openProtectionDetails.push_back(protection);
+        const auto observation=mcst::ObserveStopProtection(position,openLatestOrders.rows,
+            !OpenReadExpired() && openContinuity.accepted && openLatestOrders.ok);
+        openProtectionDetails.push_back(observation.status+L" | "+observation.detail+L" | Scenario: "+protection);
         if(position.stopKnown) {
             if(position.logStop) protection=L"Log estimate";
             else if(position.stopSource==L"Bridge sample") protection=L"Bridge estimate / unverified";
             else protection=L"Orders / full quantity";
         } else if(protection.size()>48) protection=protection.substr(0,45)+L"...";
+        protection=observation.status+L" | "+observation.detail;
         openTableRows.push_back({position.instrument+(position.stale?L" (stale)":L""), position.side.empty() ? L"Unknown" : position.side,
             mcst::ReportQuantityText(position.quantityText), mcst::ReportPositionEntry(position),
             position.currentKnown ? SignedMonthlyMoney(position.current)+(LoadReportingCurrency().empty()?L"":L" "+position.currency) : L"Unavailable",

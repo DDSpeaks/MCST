@@ -29,6 +29,8 @@
 #include <array>
 #include <locale>
 #include "../MCST.Shared/OpenPerformancePolicy.h"
+#include "../MCST.Shared/StopLossProtectionMonitor.h"
+#include "../MCST.Shared/StopResearchPolicy.h"
 #include "../MCST.Shared/OpenPositionContinuity.h"
 #include "../MCST.Shared/StrategyStopLogPolicy.h"
 #include "../MCST.Shared/TradingPerformancePolicy.h"

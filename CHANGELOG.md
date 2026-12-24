@@ -1138,3 +1138,6 @@ workflow, with a re-entry guard. No reader or trading behavior changes.
 
 ## 1.22.10
 Guided three-chart passive research 0.580; population, physical aliases, per-process counts and control capture.
+
+## 1.22.78
+See CHANGELOG_1.22.78.md for research mode and limitations.
