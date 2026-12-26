@@ -2,9 +2,10 @@
 from pathlib import Path
 import tempfile
 import subprocess
+import re
 root=Path(__file__).resolve().parents[1]
 src=(root/'MCST.TrackerBridgeHost/MCTrackerBridge.cpp').read_text(encoding='utf-8-sig')
-core=src[src.index('    std::wstring DescribeUnknownTrackerBuild('):src.index('    void CacheDynamicTrackerProfile(')]
+core=src[src.index('    bool Research30625CountCode('):src.index('    void CacheDynamicTrackerProfile(')]
 prefix=r'''
 #include <algorithm>
 #include <array>
@@ -12,6 +13,7 @@ prefix=r'''
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -27,8 +29,10 @@ bool ReadPeTimestampFromFile(const std::wstring&,DWORD& t){t=0x6B2D686D;return t
 std::vector<RttiVtableRecord> ResolveRttiVtables(const Snapshot&,const char* n,std::string& detail){
  detail="mock RTTI"; if(std::strstr(n,"TabView")) return ambiguous?std::vector<RttiVtableRecord>{{1,10},{2,20}}:std::vector<RttiVtableRecord>{{1,10}};return {};
 }
-bool ModuleContains(const Snapshot&,uintptr_t,size_t){return false;}
-template<class T>bool SafeReadValue(void*,T& v){v={};return true;}
+bool ModuleContains(const Snapshot& s,uintptr_t address,size_t n){return address>=s.atonpTrackerBase && n<=s.atonpTrackerSize && address-s.atonpTrackerBase<=s.atonpTrackerSize-n;}
+std::map<uintptr_t,uint64_t> memory;
+uint64_t GetTickCount64(){return 0;}
+template<class T>bool SafeReadValue(void* address,T& v){ auto i=memory.find(reinterpret_cast<uintptr_t>(address));v=i==memory.end()?T{}:static_cast<T>(i->second);return true;}
 bool TrackerGetterCodeIdentity(const Snapshot&,uintptr_t,std::wstring&,DWORD&,std::wstring*){return false;}
 uintptr_t FindTabViewObject(const Snapshot&,std::string& why,const TrackerCompatibilityProfile*,bool,int,size_t,const char*,int,size_t){++scans;why="mock locator";return 123;}
 bool DynamicTrackerWindowLinked(const Snapshot&,uintptr_t){return linked;}
@@ -50,9 +54,37 @@ int main(){
  assert(report.find(L"Exact Tracker window link not established")!=std::wstring::npos);
  s.atonpTrackerSize=0;report=DescribeUnknownTrackerBuild(s);
  assert(report.find(L"image missing")!=std::wstring::npos&&scans==2);
+ Snapshot exact;
+ memory.clear();
+ memory[exact.atonpTrackerBase+0x2126C8+51*8]=exact.atonpTrackerBase+0x13CEC0;
+ memory[exact.atonpTrackerBase+0x2126C8+58*8]=exact.atonpTrackerBase+0x13CFC0;
+ CODE_FIXTURE
+ assert(Research30625CountCode(exact));
+ memory[exact.atonpTrackerBase+0x13CEC0]^=1;assert(!Research30625CountCode(exact));
+ memory[exact.atonpTrackerBase+0x13CEC0]^=1;exact.atonpTrackerPeTimestamp=0;assert(!Research30625CountCode(exact));
+ constexpr uintptr_t grid=0x100000,head=0x200000,node=0x300000;
+ memory={{grid+0x2B8,head},{grid+0x2C0,1},{grid+0x2D8,0x400000},{grid+0x2E0,0x400018},{grid+0x2E8,0x400020},
+ {head+0x19,1},{head+8,node},{node,head},{node+8,head},{node+0x10,head},{node+0x48,45}};
+ Research30625Counts a,b;
+ assert(Research30625ReadCounts(grid,a)&&a.sum==45&&a.nodes==1&&a.slots==3);
+ assert(Research30625ReadCounts(grid,b)&&a==b);
+ memory[node+0x48]=46;Research30625Counts changed;assert(Research30625ReadCounts(grid,changed)&&!(changed==a));
+ memory[node]=node;Research30625Counts cycle;assert(!Research30625ReadCounts(grid,cycle));
+ memory[node]=head;memory[node+8]=0;Research30625Counts badParent;assert(!Research30625ReadCounts(grid,badParent));
+ memory[node+8]=head;memory[grid+0x2E0]=0x500000;Research30625Counts badVector;assert(!Research30625ReadCounts(grid,badVector));
+ memory={{grid+0x2B8,head},{head+0x19,1},{head+8,head}};Research30625Counts empty;assert(Research30625ReadCounts(grid,empty)&&empty.sum==0);
  std::cout<<"Passive research report tests passed (mocked RTTI, locator and memory).\n";
 }
 '''
+# Build a synthetic exact match, then corrupt it to exercise the runtime gate.
+# Independent source-vs-DLL comparison is Tools/Verify-30625CountEvidence.py.
+witnesses=re.findall(r'\{0x([0-9A-F]+), "([0-9A-F]+)"\}', core)
+assert len(witnesses)==5
+setup=[]
+for address,code in witnesses:
+ for j,b in enumerate(bytes.fromhex(code)):
+  setup.append(f'memory[exact.atonpTrackerBase+0x{address}+{j}]={b};')
+main=main.replace('CODE_FIXTURE','\n'.join(setup))
 with tempfile.TemporaryDirectory() as d:
  p=Path(d)/'research.cpp';p.write_text(prefix+core+main)
  exe=Path(d)/'research'

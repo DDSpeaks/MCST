@@ -52,7 +52,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 200;
+    constexpr int kBridgeVersion = 201;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -13320,6 +13320,12 @@ DWORD sehCode = 0;
     bool PrepareDynamicTrackerProfile(const Snapshot& snapshot, TrackerCompatibilityProfile& profile)
     {
         // Runs under V153GridReadLockGuard. Unknown builds never inherit fixed RVAs.
+        if (snapshot.atonpTrackerPeTimestamp == 0x6B2D7A2C && snapshot.atonpTrackerSize == 3371008)
+        {
+            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V201.";
+            return false;
+        }
+
         auto& state = g_dynamicTracker;
         if (state.moduleBase != snapshot.atonpTrackerBase || state.timestamp != snapshot.atonpTrackerPeTimestamp ||
             state.imageSize != snapshot.atonpTrackerSize)
@@ -13505,6 +13511,103 @@ DWORD sehCode = 0;
         return true;
     }
 
+
+    // Exact supplied MC 17.0.30625.400 code witnesses, diagnostic only.
+    // Slot 51 adjusts this by 0x2A0 and sums node+0x48 in a tree;
+    // slot 58 adjusts this by 0x2A0 and returns (end-begin)/8.
+    // No calls to either method; counts are not yet proven table coordinates.
+    bool Research30625CountCode(const Snapshot& snapshot)
+    {
+        if (snapshot.atonpTrackerPeTimestamp != 0x6B2D7A2C || snapshot.atonpTrackerSize != 3371008)
+            return false;
+        const auto vtable = snapshot.atonpTrackerBase + 0x2126C8;
+        std::uintptr_t slot51 = 0, slot58 = 0;
+        if (!SafeReadValue(reinterpret_cast<void*>(vtable + 51 * sizeof(std::uintptr_t)), slot51) ||
+            !SafeReadValue(reinterpret_cast<void*>(vtable + 58 * sizeof(std::uintptr_t)), slot58) ||
+            slot51 != snapshot.atonpTrackerBase + 0x13CEC0 ||
+            slot58 != snapshot.atonpTrackerBase + 0x13CFC0) return false;
+        struct Witness { std::size_t rva; const char* hex; };
+        const Witness witnesses[] = {
+            {0x13CEC0, "4881C1A0020000E944E40200"},
+            {0x13CFC0, "4881C1A0020000E904EE0200"},
+            {0x16B310, "40574883EC3048C7442428FEFFFFFF48895C2448488BF9488D99B800000048895C24404885DB7409488BCBE8806CECFF90C744242000000000488BCFE87F1D0200488BF889442420EB09488B5C24408B7C24204885DB7408488BCBE8006CECFF8BC7488B5C24484883C4305FC3"},
+            {0x18D0D0, "4883EC1848C7442408FEFFFFFF4533C94C890C24488B4918488B01488BD06690483BD174494C0348484C890C244C8B40104180781900741D4C8BC2488B5008807A1900750B4C3B42107505488BC2EBE8488BC2EBCB498BC00F1F840000000000488B10807A190075B2488BC2EBF2498BC14883C418C3488B04244883C418C3"},
+            {0x16BDD0, "40574883EC3048C7442428FEFFFFFF48895C24484889742450488BF1488D99B800000048895C24404885DB7409488BCBE8BB61ECFF90C744242000000000488B7E40482B7E3848C1FF03897C2420EB09488B5C24408B7C24204885DB7408488BCBE83A61ECFF8BC7488B5C2448488B7424504883C4305FC3"}
+        };
+        const char* digits = "0123456789ABCDEF";
+        for (const auto& w : witnesses)
+        {
+            const auto length = strlen(w.hex) / 2;
+            if (!ModuleContains(snapshot, snapshot.atonpTrackerBase + w.rva, length)) return false;
+            for (std::size_t j = 0; j < length; ++j)
+            {
+                unsigned char byte = 0;
+                if (!SafeReadValue(reinterpret_cast<void*>(snapshot.atonpTrackerBase + w.rva + j), byte) ||
+                    digits[byte >> 4] != w.hex[2*j] || digits[byte & 15] != w.hex[2*j+1]) return false;
+            }
+        }
+        return true;
+    }
+
+    struct Research30625Counts
+    {
+        std::uintptr_t head = 0, root = 0, begin = 0, end = 0, limit = 0;
+        std::uint64_t nodes = 0, sum = 0, slots = 0, signature = 0;
+        bool operator==(const Research30625Counts& b) const
+        {
+            return head == b.head && root == b.root && begin == b.begin && end == b.end &&
+                limit == b.limit && nodes == b.nodes && sum == b.sum && slots == b.slots && signature == b.signature;
+        }
+    };
+
+    // No object mutation, locks, virtual calls, or dereferenced vector elements.
+    // Tree nodes are bounded and checked, including nil, parent links and cycles.
+    bool Research30625ReadCounts(std::uintptr_t grid, Research30625Counts& out)
+    {
+        constexpr std::uint64_t maxNodes = 4096, maxCount = 100000;
+        const auto started = GetTickCount64();
+        const auto read = [](std::uintptr_t address, auto& value) {
+            return address >= 0x10000 && SafeReadValue(reinterpret_cast<void*>(address), value);
+        };
+        if (grid > UINTPTR_MAX - 0xD20) return false;
+        std::uint64_t expectedNodes = 0;
+        unsigned char nil = 0;
+        if (!read(grid + 0x2B8, out.head) || !read(grid + 0x2C0, expectedNodes) ||
+            expectedNodes > maxNodes || out.head > UINTPTR_MAX - 0x50 ||
+            !read(out.head + 0x19, nil) || nil != 1 || !read(out.head + 8, out.root) ||
+            !read(grid + 0x2D8, out.begin) || !read(grid + 0x2E0, out.end) ||
+            !read(grid + 0x2E8, out.limit)) return false;
+        if (out.begin > out.end || out.end > out.limit ||
+            (out.begin % 8) || (out.end % 8) || (out.limit % 8) ||
+            (out.begin == 0 && out.limit != 0) || (out.limit - out.begin) / 8 > maxCount) return false;
+        out.slots = (out.end - out.begin) / 8;
+        struct Link { std::uintptr_t node, parent; };
+        std::vector<Link> pending{{out.root, out.head}};
+        std::vector<std::uintptr_t> seen;
+        while (!pending.empty())
+        {
+            if (GetTickCount64() - started >= 200) return false;
+            const auto link = pending.back(); pending.pop_back();
+            if (link.node == out.head) continue;
+            if (seen.size() >= expectedNodes || link.node > UINTPTR_MAX - 0x50 ||
+                std::find(seen.begin(), seen.end(), link.node) != seen.end()) return false;
+            std::uintptr_t left = 0, parent = 0, right = 0;
+            std::uint64_t value = 0;
+            if (!read(link.node + 0x19, nil) || nil != 0 ||
+                !read(link.node, left) || !read(link.node + 8, parent) || parent != link.parent ||
+                !read(link.node + 0x10, right) || !read(link.node + 0x48, value) ||
+                value > maxCount - out.sum) return false;
+            seen.push_back(link.node);
+            out.sum += value;
+            out.signature = (out.signature ^ link.node) * 1099511628211ull;
+            out.signature = (out.signature ^ value) * 1099511628211ull;
+            pending.push_back({right, link.node});
+            pending.push_back({left, link.node});
+        }
+        out.nodes = seen.size();
+        return out.nodes == expectedNodes;
+    }
+
     // Passive inventory only. No UI dispatch, native getter invocation, witness
     // import, profile write or dynamic production authorization is performed here.
     std::wstring DescribeUnknownTrackerBuild(const Snapshot& snapshot)
@@ -13588,6 +13691,8 @@ DWORD sehCode = 0;
             return obj && SafeReadValue(reinterpret_cast<void*>(obj), vt) &&
                 std::any_of(records.begin(), records.end(), [vt](const RttiVtableRecord& r) { return r.vtable == vt; });
         };
+        const bool countCode = Research30625CountCode(snapshot);
+        out << L"MC 17.3 count code identity: " << (countCode ? L"exact" : L"not verified") << L"\r\n";
         // Include all matches, not a guessed winner. All offsets are candidates.
         for (std::size_t page = 1; page <= 4; ++page)
         {
@@ -13602,12 +13707,24 @@ DWORD sehCode = 0;
                 {
                     std::uintptr_t grid = 0;
                     if (!SafeReadValue(reinterpret_cast<void*>(object + go), grid) || !matches(grid, types[5])) continue;
-                    std::uint32_t a = 0, b = 0;
                     out << L"  candidate_grid_offset=0x" << std::hex << go;
-                    if (SafeReadValue(reinterpret_cast<void*>(grid+0xD20), a) &&
-                        SafeReadValue(reinterpret_cast<void*>(grid+0xD24), b))
-                        out << L"; historical row offsets: " << std::dec << a << L"," << b
-                            << L" (unverified capacities)";
+                    // The new object is allocated with size 0xD20. Do not read
+                    // old offsets 0xD20/0xD24, even in passive research.
+                    std::uintptr_t vt = 0;
+                    Research30625Counts a, b;
+                    if (countCode && SafeReadValue(reinterpret_cast<void*>(grid), vt) &&
+                        vt == snapshot.atonpTrackerBase + 0x2126C8 &&
+                        Research30625ReadCounts(grid, a) && Research30625ReadCounts(grid, b) && a == b)
+                    {
+                        std::uintptr_t currentGrid = 0, currentPage = 0, currentVt = 0;
+                        if (SafeReadValue(reinterpret_cast<void*>(tab + po), currentPage) && currentPage == object &&
+                            SafeReadValue(reinterpret_cast<void*>(object + go), currentGrid) && currentGrid == grid &&
+                            SafeReadValue(reinterpret_cast<void*>(grid), currentVt) && currentVt == vt)
+                            out << std::dec << L"; stable slot51 sum=" << a.sum << L"; tree_nodes=" << a.nodes
+                                << L"; slot58 vector_elements=" << a.slots << L" (candidate counts only)";
+                        else out << L"; count evidence rejected: object identity changed";
+                    }
+                    else out << L"; count evidence unavailable or unstable";
                     out << L"\r\n";
                 }
             }
@@ -13728,7 +13845,7 @@ DWORD sehCode = 0;
             else { trackerProfile.matched = false; trackerProfile.diagnostic += L"; " + dynamic.diagnostic +
                 L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) +
                 L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) +
-                L"; Test Tracker can collect passive evidence with Bridge V200."; }
+                L"; Test Tracker can collect passive evidence with Bridge V201."; }
         }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
@@ -13751,7 +13868,7 @@ DWORD sehCode = 0;
             g_dynamicTracker.candidate.matched = false;
             g_dynamicTracker.firstComplete = 0;
             g_dynamicTracker.failure = trackerProfile.diagnostic;
-            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V200 to collect a passive compatibility report; no native calls are made in that research path.";
+            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V201 to collect a passive compatibility report; no native calls are made in that research path.";
         }
 
         std::string flexGridRttiDiagnostic;

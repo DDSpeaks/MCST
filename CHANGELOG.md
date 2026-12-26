@@ -1,4 +1,8 @@
-﻿# 1.22.79 — 2026-12-26
+﻿# 1.22.80 — 2026-12-26
+
+MC17.3 exact-code-gated passive count research (V201). See CHANGELOG_1.22.80.md.
+
+# 1.22.79 — 2026-12-26
 
 Passive unknown-build Tracker research (V200); no guessed calls or profile authorization. See CHANGELOG_1.22.79.md.
 

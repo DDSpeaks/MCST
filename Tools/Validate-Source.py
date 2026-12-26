@@ -43,11 +43,11 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,79,0' in rc and 'PRODUCTVERSION 1,22,79,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,80,0' in rc and 'PRODUCTVERSION 1,22,80,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
-require('FILEVERSION 1,0,200,0' in bridge_rc, 'Bridge version resource')
+require('FILEVERSION 1,0,201,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
-require('kBridgeVersion = 200' in source, 'Bridge runtime version')
+require('kBridgeVersion = 201' in source, 'Bridge runtime version')
 trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
 require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
 require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
@@ -99,7 +99,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.79.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.80.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -233,8 +233,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.79'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.79-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.80'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.80-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -385,4 +385,13 @@ require('ResolveRttiVtables' in research and 'TrackerGetterCodeIdentity' in rese
 require('MCBridge_Call' not in research and 'WritePrivateProfile' not in research and 'RememberTrackerGetterWitness' not in research, 'Research may not execute getters or write authorization')
 require('DescribeUnknownTrackerBuild(snapshot)' in validation and validation.index('DescribeUnknownTrackerBuild(snapshot)') < validation.index('session.progress.active = true'), 'Unknown build path must return before session activation')
 require('s.researchOnly=ok&&!active' in wizard and '!s.researchOnly' in wizard, 'Research-only UI gate missing')
+count_research = source[source.index('    bool Research30625CountCode('):source.index('    void CacheDynamicTrackerProfile(')]
+require('0x13CEC0' in count_research and '0x13CFC0' in count_research and '0x18D0D0' in count_research,
+        'New build count method code identities missing')
+require('grid+0xD20' not in count_research and 'grid + 0xD20' not in count_research and 'grid+0xD24' not in count_research,
+        'Research must not access the old out-of-allocation counts')
+require('Research30625ReadCounts(grid, a) && Research30625ReadCounts(grid, b) && a == b' in count_research,
+        'Count report must require repeated stable samples')
+require('MCBridge_Call' not in count_research and 'WritePrivateProfile' not in count_research, 'Count research must remain passive')
+require('GetTickCount64() - started >= 200' in count_research, 'Tree iteration must be bounded by elapsed time')
 print(f'Compatibility research source checks passed; total {checks}')

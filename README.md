@@ -1,6 +1,6 @@
-﻿# MCST-Watchdog 1.22.79
+﻿# MCST-Watchdog 1.22.80
 
-Bridge V200, protocol V2. Passive compatibility investigation for unknown MultiCharts Tracker builds. Read TEST_REPORT_1.22.79.md and CHANGELOG_1.22.79.md before testing. Production compatibility with MC 17.0.30625.400 is not yet established.
+Bridge V201, protocol V2. Passive count investigation for MC 17.0.30625.400; see Docs/MC17.3-Count-Research.md. Read TEST_REPORT_1.22.80.md and CHANGELOG_1.22.80.md before testing. Production compatibility with MC 17.0.30625.400 is not yet established.
 
 # MCST-Watchdog 1.22.76
 

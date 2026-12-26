@@ -1,0 +1,3 @@
+MCST-Watchdog 1.22.80 / Tracker Bridge V201
+Source package; native Windows MSVC build, Validate-Release.ps1, MCST-LogicTests.exe and live MC acceptance pending.
+See TEST_REPORT_1.22.80.md and VALIDATION_1.22.80_PORTABLE.log.
