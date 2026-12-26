@@ -1,0 +1,256 @@
+{
+  "tracker": {
+    "module": "ATOnPTracker.dll",
+    "pe_timestamp": "0x6b2d7a2c",
+    "image_size": 3371008,
+    "file_size": 3356520,
+    "sha256": "f4ea6f32ef56354e8cf972b18828841e3a33a91e67224a133c45c0cc83126c4f",
+    "rtti": {
+      "CATPTTabView": [
+        {
+          "vtable_rva": "0x1eb278",
+          "subobject_offset": 72
+        },
+        {
+          "vtable_rva": "0x1eb290",
+          "subobject_offset": 0
+        }
+      ],
+      "CAccountsPage": [
+        {
+          "vtable_rva": "0x1ed608",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0x1ed558",
+          "subobject_offset": 0
+        }
+      ],
+      "COpenPositionsPage": [
+        {
+          "vtable_rva": "0x1f66e8",
+          "subobject_offset": 736
+        },
+        {
+          "vtable_rva": "0x1f6608",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0x1f65f8",
+          "subobject_offset": 792
+        },
+        {
+          "vtable_rva": "0x1f66d8",
+          "subobject_offset": 784
+        },
+        {
+          "vtable_rva": "0x1f6620",
+          "subobject_offset": 0
+        }
+      ],
+      "CLogsPage": [
+        {
+          "vtable_rva": "0x205960",
+          "subobject_offset": 792
+        },
+        {
+          "vtable_rva": "0x205a58",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0x205980",
+          "subobject_offset": 784
+        },
+        {
+          "vtable_rva": "0x205a40",
+          "subobject_offset": 736
+        },
+        {
+          "vtable_rva": "0x205990",
+          "subobject_offset": 0
+        }
+      ],
+      "CPositionsHistoryPage": [
+        {
+          "vtable_rva": "0x1fd4a0",
+          "subobject_offset": 736
+        },
+        {
+          "vtable_rva": "0x1fd3c0",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0x1fd3b0",
+          "subobject_offset": 792
+        },
+        {
+          "vtable_rva": "0x1fd490",
+          "subobject_offset": 784
+        },
+        {
+          "vtable_rva": "0x1fd3d8",
+          "subobject_offset": 0
+        }
+      ],
+      "CFlexGridImpl": [
+        {
+          "vtable_rva": "0x2126c8",
+          "subobject_offset": 0
+        }
+      ]
+    },
+    "slot60_candidates": [
+      {
+        "grid_vtable_rva": "0x2126c8",
+        "slot": 60,
+        "function_rva": "0x13cfd0",
+        "bytes": 356,
+        "exact_old_body": false,
+        "equal_byte_positions": 312,
+        "old_body_bytes": 356,
+        "sha256": "c9037a3f9e4172732dfd0f5e92f239af8c7568c4f4914b7b3ae2ba8085f4f69b"
+      }
+    ]
+  },
+  "charting": {
+    "module": "Charting.dll",
+    "pe_timestamp": "0x6b2d686d",
+    "image_size": 19120128,
+    "file_size": 19084136,
+    "sha256": "2bbf5c2b701d848c22004fc40ddbd329f2755a712387dc49f264fb4cf6e44b50",
+    "strategy_rtti": {
+      ".?AV?$CCoClassCreator@VCStrategyObject@@V1@@atl_coclass_helper@@": [],
+      ".?AV?$CComObject@VCStrategyObject@@@ATL@@": [
+        {
+          "vtable_rva": "0xac87f8",
+          "subobject_offset": 56
+        },
+        {
+          "vtable_rva": "0xac8910",
+          "subobject_offset": 72
+        },
+        {
+          "vtable_rva": "0xac87b0",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0xac88c8",
+          "subobject_offset": 80
+        },
+        {
+          "vtable_rva": "0xac8a38",
+          "subobject_offset": 88
+        },
+        {
+          "vtable_rva": "0xac89e8",
+          "subobject_offset": 96
+        },
+        {
+          "vtable_rva": "0xac9230",
+          "subobject_offset": 8
+        },
+        {
+          "vtable_rva": "0xac9020",
+          "subobject_offset": 0
+        },
+        {
+          "vtable_rva": "0xac91a0",
+          "subobject_offset": 16
+        },
+        {
+          "vtable_rva": "0xac92e0",
+          "subobject_offset": 24
+        },
+        {
+          "vtable_rva": "0xac9278",
+          "subobject_offset": 32
+        },
+        {
+          "vtable_rva": "0xac9350",
+          "subobject_offset": 48
+        },
+        {
+          "vtable_rva": "0xac93c8",
+          "subobject_offset": 40
+        }
+      ],
+      ".?AV?$_Binder@U_Unforced@std@@P8CStrategyObject@@EAAXXZV?$intrusive_ptr@VCStrategyObject@@@boost@@@std@@": [],
+      ".?AV?$_Func_impl_no_alloc@V?$_Binder@U_Unforced@std@@P8CStrategyObject@@EAAXXZV?$intrusive_ptr@VCStrategyObject@@@boost@@@std@@X$$V@std@@": [
+        {
+          "vtable_rva": "0xc18a58",
+          "subobject_offset": 0
+        }
+      ],
+      ".?AVCStrategyObject@@": [
+        {
+          "vtable_rva": "0xc1d7e0",
+          "subobject_offset": 0
+        },
+        {
+          "vtable_rva": "0xc1d830",
+          "subobject_offset": 8
+        },
+        {
+          "vtable_rva": "0xc1d3c0",
+          "subobject_offset": 16
+        },
+        {
+          "vtable_rva": "0xc1d3f0",
+          "subobject_offset": 24
+        },
+        {
+          "vtable_rva": "0xc1d2e8",
+          "subobject_offset": 64
+        },
+        {
+          "vtable_rva": "0xc1d328",
+          "subobject_offset": 72
+        },
+        {
+          "vtable_rva": "0xc1d608",
+          "subobject_offset": 80
+        },
+        {
+          "vtable_rva": "0xc1d638",
+          "subobject_offset": 88
+        },
+        {
+          "vtable_rva": "0xc1d430",
+          "subobject_offset": 32
+        },
+        {
+          "vtable_rva": "0xc1d480",
+          "subobject_offset": 40
+        },
+        {
+          "vtable_rva": "0xc1d240",
+          "subobject_offset": 48
+        },
+        {
+          "vtable_rva": "0xc1d290",
+          "subobject_offset": 56
+        },
+        {
+          "vtable_rva": "0xc1d690",
+          "subobject_offset": 96
+        }
+      ],
+      ".?AVXOptimizeSink@CStrategyObject@@": [
+        {
+          "vtable_rva": "0xc1d798",
+          "subobject_offset": 0
+        }
+      ],
+      ".?AVXUserSink@CStrategyObject@@": [
+        {
+          "vtable_rva": "0xc1d770",
+          "subobject_offset": 0
+        }
+      ]
+    }
+  },
+  "native_calls": 0,
+  "profile_writes": 0,
+  "production_authorized": false,
+  "limitations": "RTTI and candidate code boundaries only; no ABI, object layout, AutoTrading boolean mapping, or side-effect proof."
+}

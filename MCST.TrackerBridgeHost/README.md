@@ -1,3 +1,7 @@
+﻿# Watchdog 1.22.79 / Bridge V200
+
+Install V200 with Watchdog 1.22.79 for passive research. Existing metadata-only Host contract remains compatible. Stop MultiCharts before replacing the DLL. Use an isolated no-live-trading instance for Test Tracker.
+
 # Watchdog 1.22.76: use the metadata-only Host with Bridge V199
 
 For this candidate, use the new PowerLanguage Host only in isolated tests first. The ECB FX worker lives in Watchdog; the Host has no currency conversion calls. The old V199 DLL contract remains compatible. Keep the prior FX-calling indicator disabled.

@@ -1,4 +1,8 @@
-﻿# 1.22.76 — 2026-12-24
+﻿# 1.22.79 — 2026-12-26
+
+Passive unknown-build Tracker research (V200); no guessed calls or profile authorization. See CHANGELOG_1.22.79.md.
+
+# 1.22.76 — 2026-12-24
 
 - Independent ECB daily-reference FX worker, persistent provenance, retained Legacy MC historical data and last-known cache.
 - Metadata-only Bridge Host; no active MC FX requests; reporting-only stop estimates.

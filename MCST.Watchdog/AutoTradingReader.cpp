@@ -233,6 +233,13 @@ namespace
         result.compatibilityDiagnostic = profile.diagnostic;
         if (!profile.matched)
         {
+            std::wostringstream evidence;
+            evidence << L"; Charting PE timestamp=0x" << std::hex << std::uppercase << peTimestamp
+                << L"; SizeOfImage=" << std::dec << charting->size;
+            if (peTimestamp == 0x6B2D686D && charting->size == 19120128)
+                evidence << L"; MC 17.0.30625.400 supplied image fingerprint recognized, not authorized";
+            evidence << L"; use Learn updated MultiCharts for controlled AutoTrading field validation.";
+            result.compatibilityDiagnostic += evidence.str();
             CloseHandle(process);
             return result;
         }

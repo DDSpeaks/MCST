@@ -122,6 +122,7 @@ bool WritePrivateProfileStringW(const wchar_t* section,const wchar_t* key,const 
     ++writes;if(failWriteAt&&writes==failWriteAt)return false;
     database[section][key]=value;return true;
 }
+std::wstring DescribeUnknownTrackerBuild(const Snapshot&) { return L"RESEARCH ONLY - no native reads or profile writes"; }
 #include "../MCST.TrackerBridgeHost/GuidedTrackerValidation.inl"
 
 void Require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
@@ -158,8 +159,10 @@ int main() {
     try {
         std::string response;
         Reset();Require(Request(mcbridge::Command::BeginTrackerValidation,"",response)!=mcbridge::Status::Ok,"Missing test-host acknowledgment accepted");
-        Reset();Snapshot unsupported=TestSnapshot();unsupported.atonpTrackerPeTimestamp=1;
-        Require(ProcessGuidedTrackerValidation(unsupported,mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)!=mcbridge::Status::Ok&&getterCalls==0,"Unsupported build executed a getter");
+        Reset();Snapshot unsupported=TestSnapshot();unsupported.atonpTrackerPeTimestamp=0x6B2D7A2C;unsupported.atonpTrackerSize=3371008;
+        Require(ProcessGuidedTrackerValidation(unsupported,mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)==mcbridge::Status::Ok&&getterCalls==0&&writes==0&&!g_guidedSession.progress.active&&response.find("RESEARCH ONLY")!=std::string::npos,"Unsupported build failed passive research or authorized a getter");
+        Require(ProcessGuidedTrackerValidation(unsupported,mcbridge::Command::ReadTrackerValidationStep,"0\t1",response)!=mcbridge::Status::Ok&&getterCalls==0,"Research allowed cell read");
+        Require(ProcessGuidedTrackerValidation(unsupported,mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"Research allowed profile commit");
         Reset();badCode=true;Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)!=mcbridge::Status::Ok,"Changed getter accepted");
         Require(getterCalls==0&&writes==0,"Rejected code executed");
         const auto CheckAnchorFailure = [&](const char* stage) {

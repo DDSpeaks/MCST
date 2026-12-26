@@ -39,7 +39,8 @@ void CollectStopResearch(const TrackerStatusSnapshot& snapshot, const TrackerBri
         }
         const auto line=L"SNAPSHOT\t"+field(snapshot.capturedUtc)+L"\t"+std::to_wstring(tick)+L"\n"+events+(evidence==previous?L"":evidence);
         const int length=static_cast<int>(line.size());const int count=WideCharToMultiByte(CP_UTF8,0,line.data(),length,nullptr,0,nullptr,nullptr);
-        if(count<=0)return;std::string bytes(static_cast<std::size_t>(count),'\0');
+        if(count<=0)return;
+        std::string bytes(static_cast<std::size_t>(count),'\0');
         if(WideCharToMultiByte(CP_UTF8,0,line.data(),length,bytes.data(),count,nullptr,nullptr)!=count)return;
         std::ofstream output(path,std::ios::binary|std::ios::app);output.write(bytes.data(),count);
         if(output)previous=evidence;

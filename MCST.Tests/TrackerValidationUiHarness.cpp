@@ -78,6 +78,17 @@ int main(){
  check(s.saved&&!GetDlgItem(&window,kSave)->enabled&&GetDlgItem(&window,kReason)->text.find(L"PROFILE SAVED")!=std::wstring::npos,"Commit success not retained or repeat enabled");
  mockClipboardSetFail=false;s.pendingCopy=Report(&window,s);s.copyAttempts=0;TryCopy(&window,s);
  check(mockClipboard.find(L"PROFILE_SAVED")!=std::wstring::npos,"Copy after profile save lost result");
+ // Unknown-build result is successful research, never successful validation.
+ s.saved=false;s.connected=false;s.phase={};s.comparisons={};
+ Completion research;research.transport=true;research.status=mcbridge::Status::Ok;
+ research.command=mcbridge::Command::BeginTrackerValidation;
+ research.payload="MCST_TRACKER_VALIDATION_V1\nACTIVE\t0\nMESSAGE\tRESEARCH ONLY: new build\nPHASES\t0\t0\t0\t0\nEND\n";
+ Apply(&window,s,research);
+ check(s.researchOnly&&!s.connected&&!GetDlgItem(&window,kRead)->enabled&&!GetDlgItem(&window,kConfirm)->enabled&&!GetDlgItem(&window,kSave)->enabled,"Research incorrectly authorized a native read or profile save");
+ check(GetDlgItem(&window,kReason)->text.find(L"RESEARCH ONLY")!=std::wstring::npos&&Report(&window,s).find(L"RESEARCH ONLY: new build")!=std::wstring::npos,"Research report/status missing");
+ const auto before=Text(&window,kOutput);
+ Proc(&window,WM_COMMAND,static_cast<WPARAM>(kPage)|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
+ check(Text(&window,kOutput)==before,"Research report vanished on page switch");
  if(mockClipboardMemory)GlobalFree(mockClipboardMemory);
  std::cout<<"Actual Tracker UI component tests passed (Win32/clipboard/file dialogs mocked).\n";
 }

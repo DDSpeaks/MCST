@@ -11,6 +11,10 @@ def run(arguments):
 
 with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
     suites = [
+        ('guided-tracker', ['MCST.Tests/GuidedTrackerSessionHarness.cpp'], []),
+        ('tracker-ui', ['MCST.Tests/TrackerValidationUiHarness.cpp'], ['-pthread']),
+        ('stop-research', ['MCST.Tests/StopResearchPolicyTests.cpp'], []),
+        ('stop-protection', ['MCST.Tests/StopLossProtectionMonitorTests.cpp'], []),
         ('position-continuity', ['MCST.Tests/OpenPositionContinuityTests.cpp'], []),
         ('position-continuity-panel', ['MCST.Tests/OpenPositionContinuityHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
         ('closed-summary-sync', ['MCST.Tests/ClosedSummarySyncHarness.cpp', 'MCST.Watchdog/TrackerDateParser.cpp'], []),
@@ -51,5 +55,6 @@ with tempfile.TemporaryDirectory(prefix='mcst-performance-') as directory:
 run(['python3', 'MCST.Tests/TradingPerformanceSqlTests.py'])
 run(['node', 'MCST.Tests/PerformancePreviewTests.js'])
 run(['python3', 'MCST.Tests/RunAutomaticBridgeHarness.py'])
+run(['python3', 'MCST.Tests/RunCompatibilityResearchHarness.py'])
 run(['python3', 'Tools/Validate-Source.py'])
 print('All portable performance validations passed. Native Windows/MSVC and live MC acceptance remain required.')

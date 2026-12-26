@@ -1,3 +1,7 @@
+# MCST 1.22.79 Research Source Candidate
+
+Tracker Bridge V200, Protocol V2. Passive unknown-build Tracker research in Test Tracker. Existing automatic passive AutoTrading discovery and unique candidate safeguards remain in place. No EXE/DLL binaries are included. Native Windows/MSVC and live MC tests pending.
+
 ﻿# MCST 1.22.76 Research Source Candidate
 
 Independent ECB HTTPS reference-rate worker and persistent cache, with read-only Legacy MC historical rates. Tracker Bridge V199, Protocol V2. Existing automatic passive AutoTrading discovery and unique candidate safeguards are unchanged. No EXE/DLL binaries are included. Native Windows compilation and offline/VPS acceptance are required.

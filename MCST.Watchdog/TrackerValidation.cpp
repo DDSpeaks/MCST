@@ -43,7 +43,7 @@ struct State {
     HFONT font=nullptr;
     HFONT mono=nullptr;
     unsigned long pid=0;
-    bool busy=false, connected=false, saved=false, closing=false, cancelling=false;
+    bool busy=false, connected=false, saved=false, closing=false, cancelling=false, researchOnly=false;
     ULONGLONG started=0, timeout=25000;
 };
 std::wstring Wide(const std::string& value) {
@@ -91,7 +91,7 @@ void Update(HWND w,State& s) {
     const bool available=s.connected&&!s.busy&&!s.saved&&!s.cancelling;
     EnableWindow(GetDlgItem(w,kStart),!s.busy&&!s.saved);
     EnableWindow(GetDlgItem(w,kPid),!s.busy&&!s.saved);
-    EnableWindow(GetDlgItem(w,kPage),!s.busy&&!s.saved);
+    EnableWindow(GetDlgItem(w,kPage),!s.busy&&!s.saved&&!s.researchOnly);
     EnableWindow(GetDlgItem(w,kRead),available&&phase<3);
     const wchar_t* labels[]={L"1. Read one cell",L"2. Read one row",L"3. Read full table",L"Compare with MC",L"Page compared"};
     SetDlgItemTextW(w,kRead,labels[(std::min)(phase,4u)]);
@@ -101,7 +101,7 @@ void Update(HWND w,State& s) {
     EnableWindow(GetDlgItem(w,kConfirm),available&&phase==3);
     const auto blocker=mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling);
     EnableWindow(GetDlgItem(w,kSave),blocker.empty());
-    std::string reason=blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
+    std::string reason=s.researchOnly?"RESEARCH ONLY: Save results for review. Native reads and profile saving are disabled.":blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
     if(available&&phase==3) {
         reason += " | This page: returned " + std::to_string(s.comparisons[Page(w)].expectedRows) + " non-empty rows. ";
         const auto problem=mcst::TrackerConfirmProblem(phase,s.comparisons[Page(w)]);
@@ -112,6 +112,7 @@ void Update(HWND w,State& s) {
     if(!s.busy) {
         std::wstring progress=L"PID "+std::to_wstring(s.pid)+L"  |  Accounts "+Wide(mcst::TrackerPhaseName(s.phase[0]))+L"  |  Positions "+Wide(mcst::TrackerPhaseName(s.phase[1]))+L"  |  Logs "+Wide(mcst::TrackerPhaseName(s.phase[2]))+L"  |  History "+Wide(mcst::TrackerPhaseName(s.phase[3]));
         if(s.saved)progress+=L"  |  PROFILE SAVED";
+        else if(s.researchOnly)progress+=L"  |  RESEARCH ONLY";
         else if(!s.connected)progress+=L"  |  Start preflight";
         SetDlgItemTextW(w,kProgress,progress.c_str());
     }
@@ -136,7 +137,7 @@ void Layout(HWND w) {
 }
 std::wstring Report(HWND w,const State& s) {
     std::wostringstream out;
-    out<<L"MCST-Watchdog 1.22.78 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
+    out<<L"MCST-Watchdog 1.22.79 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
     out<<Wide(mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling))<<L"\r\n";
     for(std::size_t p=0;p<4;++p)
         out<<Wide(mcst::TrackerPageName(p))<<L": "<<Wide(mcst::TrackerPhaseName(s.phase[p]))
@@ -176,10 +177,11 @@ bool TryCopy(HWND w,State& s) {
 void SaveResults(HWND w,State& s) {
     const auto report=Utf8(Report(w,s));
     std::array<wchar_t,32768> path{};
-    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.78.txt";
+    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.79.txt";
     std::copy(std::begin(initial),std::end(initial),path.begin());
     OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=w;
     dialog.lpstrFilter=L"Text files (*.txt)\0*.txt\0All files\0*.*\0\0";
+    dialog.lpstrInitialDir=L"C:\\MCExtras";
     dialog.lpstrFile=path.data();dialog.nMaxFile=static_cast<DWORD>(path.size());dialog.lpstrDefExt=L"txt";
     dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
     if(!GetSaveFileNameW(&dialog)) {
@@ -263,11 +265,15 @@ void Apply(HWND w,State& s,const Completion& completion) {
     }
     const bool valid=marker&&end&&phases&&activeSeen;
     if(s.cancelling||!completion.transport||!valid) {
-        s.connected=false;s.client.Disconnect();s.phase={};
+        s.connected=false;s.researchOnly=false;s.client.Disconnect();s.phase={};
         if(s.cancelling)message=L"Request wait cancelled or timed out. Start preflight again. If Save was in progress, its result may be uncertain: inspect/reload the profile before retrying.";
-        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V195 in the selected MC process. "+Wide(completion.payload);
+        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V200 for unknown-build research in the selected MC process. "+Wide(completion.payload);
     } else {
-        if(completion.command==mcbridge::Command::BeginTrackerValidation)s.connected=ok;
+        if(completion.command==mcbridge::Command::BeginTrackerValidation) {
+            s.connected=ok&&active;
+            s.researchOnly=ok&&!active;
+            if(s.researchOnly)s.client.Disconnect();
+        }
         if(completion.command==mcbridge::Command::CommitTrackerValidation&&ok) {
             s.saved=true;s.connected=false;s.client.Disconnect();
         }
@@ -291,7 +297,7 @@ void Apply(HWND w,State& s,const Completion& completion) {
     if(s.audit.size()>16*1024*1024){s.audit.erase(0,s.audit.size()-16*1024*1024);s.auditTruncated=true;}
     ShowForm(w,s,Page(w));
     Update(w,s);
-    Feedback(w,s,(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
+    Feedback(w,s,s.researchOnly?L"Research results available. Use Save results...; no native reads or profile were authorized.":(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
 }
 LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,GWLP_USERDATA));
@@ -313,7 +319,7 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         SendDlgItemMessageW(w,kPage,CB_SETCURSEL,0,0);
         add(L"BUTTON",L"1. Read one cell",kRead,346,80,230,30,BS_PUSHBUTTON|WS_TABSTOP);
         add(L"STATIC",L"",kProgress,16,118,900,26);
-        HWND output=add(L"EDIT",L"Start preflight, then read one cell, one row and the full table on each page.\r\n\r\nCompare every returned row/column with the same MC instance.\r\nEnter the observed non-empty row count. The reference cell is supplied automatically; compare it with MC.\r\nAn empty page needs explicit empty confirmation; at least one page must contain data.\r\n\r\nNo research files are created. Copy results only when you want to export them.",kOutput,16,148,900,340,WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|ES_AUTOHSCROLL);
+        HWND output=add(L"EDIT",L"Start preflight. Unknown builds return read-only research evidence. Supported builds: read one cell, one row and the full table on each page.\r\n\r\nCompare every returned row/column with the same MC instance.\r\nEnter the observed non-empty row count. The reference cell is supplied automatically; compare it with MC.\r\nAn empty page needs explicit empty confirmation; at least one page must contain data.\r\n\r\nUse Save results... to export the report. No profile is saved by research.",kOutput,16,148,900,340,WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|ES_AUTOHSCROLL);
         SendMessageW(output,EM_SETLIMITTEXT,1024*1024,0);SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(s->mono),TRUE);
         add(L"STATIC",L"Non-empty rows observed in MC:",6201,16,500,230,22);
         add(L"EDIT",L"",kRows,250,497,90,26,WS_BORDER|ES_NUMBER|WS_TABSTOP);
@@ -352,6 +358,7 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     case WM_COMMAND: {
         const auto id=LOWORD(wp);
         if(id==kPage&&HIWORD(wp)==CBN_SELCHANGE) {
+            if(s->researchOnly)return 0;
             RememberForm(w,*s);ShowForm(w,*s,Page(w));
             SetDlgItemTextW(w,kOutput,s->displays[Page(w)].c_str());Update(w,*s);return 0;
         }
@@ -366,16 +373,18 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
             if(s->connected&&MessageBoxW(w,L"Restart discards the current page confirmations. Continue?",L"Restart Tracker test",MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;
             BOOL valid=FALSE;const UINT pid=GetDlgItemInt(w,kPid,&valid,FALSE);
             if(!valid){MessageBoxW(w,L"Enter a PID or 0 for automatic selection.",L"Tracker validation",MB_OK);return 0;}
-            s->pid=pid;s->phase={};s->displays={};s->comparisons={};s->connected=false;
+            s->pid=pid;s->phase={};s->displays={};s->comparisons={};s->connected=false;s->researchOnly=false;
             SetDlgItemTextW(w,kRows,L"");SetDlgItemTextW(w,kSample,L"");
             SendDlgItemMessageW(w,kCompared,BM_SETCHECK,BST_UNCHECKED,0);
             Send(w,*s,mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE");return 0;
         }
         if(id==kRead) {
+            if(!s->connected||s->researchOnly)return 0;
             const auto page=Page(w);
             Send(w,*s,mcbridge::Command::ReadTrackerValidationStep,std::to_string(page)+"\t"+std::to_string(s->phase[page]+1));return 0;
         }
         if(id==kConfirm) {
+            if(!s->connected||s->researchOnly)return 0;
             RememberForm(w,*s);const auto page=Page(w);
             const auto problem=mcst::TrackerConfirmProblem(s->phase[page],s->comparisons[page]);
             if(!problem.empty()){Feedback(w,*s,L"Confirm not sent: "+Wide(problem));Update(w,*s);return 0;}
@@ -406,7 +415,7 @@ bool OpenTrackerValidation(HWND owner,unsigned long preferredProcessId) {
     State state;state.pid=preferredProcessId;
     state.font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     state.mono=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,FIXED_PITCH,L"Consolas");
-    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.78",WS_OVERLAPPEDWINDOW,
+    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.79",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,1060,860,owner,nullptr,GetModuleHandleW(nullptr),&state);
     if(!w){DeleteObject(state.font);DeleteObject(state.mono);return false;}
     EnableWindow(owner,FALSE);ShowWindow(w,SW_SHOW);UpdateWindow(w);

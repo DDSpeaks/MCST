@@ -1,4 +1,8 @@
-﻿# MCST-Watchdog 1.22.76
+﻿# MCST-Watchdog 1.22.79
+
+Bridge V200, protocol V2. Passive compatibility investigation for unknown MultiCharts Tracker builds. Read TEST_REPORT_1.22.79.md and CHANGELOG_1.22.79.md before testing. Production compatibility with MC 17.0.30625.400 is not yet established.
+
+# MCST-Watchdog 1.22.76
 
 Independent ECB daily-reference FX reporting. EUR/USD conversions no longer call MultiCharts currency functions. Existing Bridge V199 is compatible with the **new metadata-only Host**. Do not reinstall the earlier FX-calling Host. Read TESTI_1.22.76.txt and UPDATE_1.22.76.md.
 

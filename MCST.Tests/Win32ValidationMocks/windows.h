@@ -298,3 +298,8 @@ inline int GetLocaleInfoEx(const wchar_t*,DWORD,wchar_t* output,int size){
     std::copy(mockDecimalSeparator.begin(),mockDecimalSeparator.end(),output);
     output[mockDecimalSeparator.size()]=0;return static_cast<int>(mockDecimalSeparator.size()+1);
 }
+
+// Portable panel tests must not write research logs into the working directory.
+template<class PathChar> inline UINT GetPrivateProfileIntW(const wchar_t*,const wchar_t* key,int fallback,const PathChar*) {
+    return std::wstring(key)==L"Enabled"?0u:static_cast<UINT>(fallback);
+}

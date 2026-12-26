@@ -318,7 +318,13 @@ mcbridge::Status ProcessGuidedTrackerValidation(const Snapshot& snapshot, mcbrid
         if (!snapshot.trackerFound || !snapshot.trackerInSameProcess || !snapshot.trackerThreadId)
             return fail(L"Open Order and Position Tracker in the selected MC process and load Bridge V195 there");
         if (snapshot.atonpTrackerPeTimestamp != 0x6B0349D7 || snapshot.atonpTrackerSize != 3354624)
-            return fail(L"This validation recipe requires ATOnPTracker fingerprint 0x6B0349D7 / 3354624. No guessed calls are made for other builds.");
+            {
+                // Unknown builds can collect evidence but never enter the guided
+                // read/confirm/commit state machine. OK means research completed,
+                // not compatibility approved; ACTIVE remains zero.
+                response = GuidedStatePayload(snapshot, DescribeUnknownTrackerBuild(snapshot));
+                return mcbridge::Status::Ok;
+            }
         auto& profile = session.profile;
         profile.matched = true; profile.externalVerified = true; profile.isolatedTrial = true;
         profile.mode = L"guided_validation_candidate";
