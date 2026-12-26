@@ -1,6 +1,6 @@
-﻿# Watchdog 1.22.80 / Bridge V201
+﻿# Watchdog 1.22.83 / Bridge V204
 
-Install V201 with Watchdog 1.22.80 for passive research. Existing metadata-only Host contract remains compatible. Stop MultiCharts before replacing the DLL. Use an isolated no-live-trading instance for Test Tracker.
+Install V204 with Watchdog 1.22.83 only in an isolated no-live-trading test instance. The existing metadata-only Host contract remains compatible. Stop test MultiCharts before replacing its Bridge DLL. See Docs/MC17.3-Accessibility-Research.md.
 
 # Watchdog 1.22.76: use the metadata-only Host with Bridge V199
 

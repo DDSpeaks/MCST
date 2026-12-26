@@ -1,6 +1,10 @@
-﻿# 1.22.80 — 2026-12-26
+﻿# 1.22.83 / Bridge V204
 
-MC17.3 exact-code-gated passive count research (V201). See CHANGELOG_1.22.80.md.
+See CHANGELOG_1.22.83.md. Research-only UIA/MSAA collection; fail-closed unknown Tracker/Charting.
+
+# 1.22.82 — 2026-12-26
+
+MC17.3 exact-code-gated passive count research (V203). See CHANGELOG_1.22.82.md.
 
 # 1.22.79 — 2026-12-26
 

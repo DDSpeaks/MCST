@@ -37,11 +37,10 @@ bool EnsureCompatibilityDatabase(std::wstring& diagnostic);
 CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned long long imageSize);
 
 /**
- * @brief Stores a structurally validated, fingerprint-scoped automatic profile.
+ * @brief Retained non-authorizing compatibility stub.
  *
- * The profile is revalidated by the reader on every process scan. This never
- * promotes a research-only candidate or copies a profile without a successful
- * live structural read.
+ * Automatic persistence is deliberately disabled. Research reports and
+ * structural reads never authorize an exact-build profile.
  */
 bool PersistAutoAdaptedCompatibilityProfile(const CompatibilityProfile& profile,
     std::wstring& diagnostic);

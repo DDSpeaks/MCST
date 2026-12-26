@@ -1,8 +1,8 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$currentVersion = '1.22.80'
-$currentBridgeBuild = 201
+$currentVersion = '1.22.83'
+$currentBridgeBuild = 204
 $minimumProductionBridgeBuild = 156
 $positionCurrencyResearchBridgeBuild = 171
 $currentProtocolVersion = 2
@@ -67,7 +67,7 @@ $required = @(
     'CODING_STANDARD.md',
     'RELEASE_NOTES.md',
     'BUILD_INFO.txt',
-    'BUILD_VALIDATION_1.22.80.txt',
+    'BUILD_VALIDATION_1.22.83.txt',
     'COVERED_QUEUE_PROBE_TRIAL.txt',
     'CHANGELOG.md',
     '.github\workflows\release.yml',
@@ -85,6 +85,10 @@ $required = @(
     'MCST.TrackerBridgeHost\README.md',
     'Tools\UniversalApplicationMapper\README.md',
     'Tools\Build-PortableRelease.ps1',
+    'Tools\Read-TrackerAccessibility.ps1',
+    'Tools\Run-TrackerAccessibility.cmd',
+    'Tools\TrackerAccessibilityMsaa.cs',
+    'Docs\MC17.3-Accessibility-Research.md',
     'Publish-GitHub-Release.ps1'
 )
 
@@ -887,9 +891,9 @@ $releaseNotes = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'RELEAS
 $escapedCurrentVersion = [regex]::Escape($currentVersion)
 if (($releaseNotes -notmatch "MCST $escapedCurrentVersion GitHub Publication-Ready Package" -and
      $releaseNotes -notmatch "MCST $escapedCurrentVersion Research Source Candidate") -or
-    $releaseNotes -notmatch 'automatic passive AutoTrading discovery' -or
+    $releaseNotes -notmatch 'exact verified AutoTrading' -or
     $releaseNotes -notmatch 'unique candidate' -or
-    $releaseNotes -notmatch 'Tracker Bridge V201' -or
+    $releaseNotes -notmatch 'Tracker Bridge V204' -or
     $releaseNotes -notmatch 'Protocol V2' -or
     $releaseNotes -notmatch 'No EXE/DLL binaries are included') {
     throw "Release notes do not describe the current $currentVersion AutoTrading discovery source package."
@@ -899,7 +903,7 @@ $publisher = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Publish-G
 foreach ($publisherToken in @(
     'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe',
     'Tools\Validate-Release.ps1',
-    'v1.22.80',
+    'v1.22.83',
     'git.exe',
     'push',
     'tag'
@@ -915,7 +919,7 @@ foreach ($workflowToken in @(
     'actions/checkout@v5',
     'microsoft/setup-msbuild@v3',
     'actions/upload-artifact@v4',
-    'MCST-Watchdog-1.22.80-Windows-x64',
+    'MCST-Watchdog-1.22.83-Windows-x64',
     'contents: write',
     'Validate-Release.ps1',
     'MCST-LogicTests.exe',
@@ -931,7 +935,7 @@ foreach ($workflowToken in @(
 
 $portableBuilder = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'Tools\Build-PortableRelease.ps1') -Raw
 foreach ($packageToken in @(
-    '1.22.80',
+    '1.22.83',
     'MCST-Watchdog.exe',
     'MCST-TrackerBridge.dll',
     'MCST_Tracker_Bridge_Host.txt',

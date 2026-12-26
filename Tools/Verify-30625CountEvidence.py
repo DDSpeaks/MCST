@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify V201 static count evidence against user-supplied ATOnPTracker.dll."""
+"""Verify V203 static count evidence against user-supplied ATOnPTracker.dll."""
 import argparse
 import re
 import struct
@@ -20,6 +20,17 @@ def verify(path):
         data = bytes.fromhex(code)
         if image.read(int(address,16),len(data),True) != data:
             raise ValueError(f'Code witness mismatch at {address}')
+    coordinate=source[source.index('bool Research30625CoordinateCode('):source.index('struct Research30625Coordinates')]
+    extra=re.findall(r'\{0x([0-9A-F]+), "([0-9A-F]+)" \}',coordinate)
+    if len(extra)!=6: raise ValueError('Expected six coordinate code witnesses')
+    for address,code in extra:
+        data=bytes.fromhex(code)
+        if image.read(int(address,16),len(data),True)!=data: raise ValueError('Coordinate witness mismatch '+address)
+    print('Six coordinate lookup code witnesses passed.')
+    provider=source[source.index('bool Research30625ProviderCode('):source.index('struct Research30625Ranges')]
+    code=bytes.fromhex(re.search(r'const char\* hex = "([0-9A-F]+)"',provider).group(1))
+    if image.read(0x165430,len(code),True)!=code: raise ValueError('Provider witness mismatch')
+    print('Provider code witness passed.')
     for slot,rva in ((51,0x13cec0),(58,0x13cfc0)):
         if struct.unpack('<Q',image.read(0x2126c8+slot*8,8))[0]-image.base != rva:
             raise ValueError(f'Slot {slot} mismatch')

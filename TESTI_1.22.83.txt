@@ -1,0 +1,14 @@
+WATCHDOG 1.22.83 / BRIDGE V204 – ENSIMMÄINEN TESTIKIERROS
+
+Tämä ei ole tuotantoversio. Testaa vain erillisessä Windows-paperi-/testiympäristössä ilman oikeaa kaupankäyntiä. Älä korvaa MC:n omia ATOnPTracker.dll- tai Charting.dll-tiedostoja.
+
+1. Pura lähde-ZIP testihakemistoon. Avaa MCST.sln VS2022:ssa, Release / x64, Build Solution. Jos virhe, palauta käännösvirhe.
+2. Vain eristetyssä testissä, testin MC suljettuna, ota uusi Watchdog EXE ja V204 Bridge DLL käyttöön. Säilytä vanha testiversio. Käynnistä MC + Watchdog.
+3. Avaa Tracker. Watchdog -> Test Tracker... -> Start / restart preflight -> Save results... . Tallenna MCST-Tracker-Validation-1.22.83.txt. Odotamme research only, ACTIVE=0.
+4. Kaksoisnapsauta MCST-src\Tools\Run-TrackerAccessibility.cmd. Syötä edellisen raportin MC PID ja PAPER. Valitse pyydetty Tracker-välilehti MC:ssä käsin, palaa konsoliin, paina Enter ja kerro nähty oikea ei-tyhjien rivien määrä tai ?. Neljä sivua: Accounts, Open Positions, Recent Logs, Position History. Tarvittaessa yksi lisäkierros scroll/suodatin. UNKNOWN on hyvä tutkimushavainto.
+5. Palauta MCST-Tracker-Validation-1.22.83.txt ja MCST-Tracker-Accessibility-1.22.83-*.json. Jälkimmäinen tallentuu C:\MCExtras-kansioon tai nykyhakemistoon; konsoli näyttää polun.
+6. Jos voit turvallisesti tehdä erillisen AutoTrading-testin paperi-chartteilla, noudata Docs\AUTOTRADING_RESEARCH_1.22.83.md-ohjetta. Palauta AutoTradingResearch.txt ja Status Report. Älä tee tilanvaihtoja live-tileillä tai tuotantostrategioilla.
+
+Tarkempi testi-, riski-, käyttöönotto- ja palautusohje:
+Docs\MC17.3-Accessibility-Research.md
+Jos erillistä testiympäristöä ei ole, käännä lähde mutta älä ota tätä käyttöön tuotannossa. Tarvitsemme eristetyn Windows/MC-testin ennen hyväksyntää.

@@ -101,7 +101,7 @@ void Update(HWND w,State& s) {
     EnableWindow(GetDlgItem(w,kConfirm),available&&phase==3);
     const auto blocker=mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling);
     EnableWindow(GetDlgItem(w,kSave),blocker.empty());
-    std::string reason=s.researchOnly?"RESEARCH ONLY: Save results for review. Native reads and profile saving are disabled.":blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
+    std::string reason=s.researchOnly?"RESEARCH ONLY: Save results. Then run Tools/Read-TrackerAccessibility.ps1 in the isolated test instance. No native reads or profile saving.":blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
     if(available&&phase==3) {
         reason += " | This page: returned " + std::to_string(s.comparisons[Page(w)].expectedRows) + " non-empty rows. ";
         const auto problem=mcst::TrackerConfirmProblem(phase,s.comparisons[Page(w)]);
@@ -137,12 +137,16 @@ void Layout(HWND w) {
 }
 std::wstring Report(HWND w,const State& s) {
     std::wostringstream out;
-    out<<L"MCST-Watchdog 1.22.80 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
+    out<<L"MCST-Watchdog 1.22.83 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
     out<<Wide(mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling))<<L"\r\n";
-    for(std::size_t p=0;p<4;++p)
-        out<<Wide(mcst::TrackerPageName(p))<<L": "<<Wide(mcst::TrackerPhaseName(s.phase[p]))
-           <<L"; full_read="<<s.comparisons[p].fullRead<<L"; returned_rows="<<s.comparisons[p].expectedRows
-           <<L"; observed_rows="<<Wide(s.comparisons[p].observedRows)<<L"\r\n";
+    for(std::size_t p=0;p<4;++p) {
+        const auto& comparison=s.comparisons[p];
+        out<<Wide(mcst::TrackerPageName(p))<<L": "
+           <<(s.researchOnly?L"research only":Wide(mcst::TrackerPhaseName(s.phase[p])))
+           <<L"; full_read="<<(!s.researchOnly&&comparison.fullRead)
+           <<L"; returned_rows="<<(!s.researchOnly&&comparison.fullRead?std::to_wstring(comparison.expectedRows):L"UNKNOWN")
+           <<L"; observed_rows="<<(comparison.observedRows.empty()?L"UNKNOWN":Wide(comparison.observedRows))<<L"\r\n";
+    }
     for(std::size_t p=0;p<4;++p)
         out<<L"\r\nLAST PAGE RESULT: "<<Wide(mcst::TrackerPageName(p))<<L"\r\n"<<s.displays[p]<<L"\r\n";
     if(s.auditTruncated)out<<L"\r\nOldest history was trimmed to the memory limit; cached page results are included above.\r\n";
@@ -177,7 +181,7 @@ bool TryCopy(HWND w,State& s) {
 void SaveResults(HWND w,State& s) {
     const auto report=Utf8(Report(w,s));
     std::array<wchar_t,32768> path{};
-    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.80.txt";
+    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.83.txt";
     std::copy(std::begin(initial),std::end(initial),path.begin());
     OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=w;
     dialog.lpstrFilter=L"Text files (*.txt)\0*.txt\0All files\0*.*\0\0";
@@ -267,7 +271,7 @@ void Apply(HWND w,State& s,const Completion& completion) {
     if(s.cancelling||!completion.transport||!valid) {
         s.connected=false;s.researchOnly=false;s.client.Disconnect();s.phase={};
         if(s.cancelling)message=L"Request wait cancelled or timed out. Start preflight again. If Save was in progress, its result may be uncertain: inspect/reload the profile before retrying.";
-        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V201 for unknown-build research in the selected MC process. "+Wide(completion.payload);
+        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V204 for unknown-build research in the selected MC process. "+Wide(completion.payload);
     } else {
         if(completion.command==mcbridge::Command::BeginTrackerValidation) {
             s.connected=ok&&active;
@@ -297,7 +301,7 @@ void Apply(HWND w,State& s,const Completion& completion) {
     if(s.audit.size()>16*1024*1024){s.audit.erase(0,s.audit.size()-16*1024*1024);s.auditTruncated=true;}
     ShowForm(w,s,Page(w));
     Update(w,s);
-    Feedback(w,s,s.researchOnly?L"Research results available. Use Save results...; no native reads or profile were authorized.":(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
+    Feedback(w,s,s.researchOnly?L"Research results available. Save results, then follow Docs/MC17.3-Accessibility-Research.md. No native reads or profile authorized.":(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
 }
 LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,GWLP_USERDATA));
@@ -415,7 +419,7 @@ bool OpenTrackerValidation(HWND owner,unsigned long preferredProcessId) {
     State state;state.pid=preferredProcessId;
     state.font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     state.mono=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,FIXED_PITCH,L"Consolas");
-    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.80",WS_OVERLAPPEDWINDOW,
+    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.83",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,1060,860,owner,nullptr,GetModuleHandleW(nullptr),&state);
     if(!w){DeleteObject(state.font);DeleteObject(state.mono);return false;}
     EnableWindow(owner,FALSE);ShowWindow(w,SW_SHOW);UpdateWindow(w);

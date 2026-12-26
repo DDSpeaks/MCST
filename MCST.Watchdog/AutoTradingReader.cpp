@@ -41,6 +41,7 @@ namespace
         bool autoAdapted = false;
         bool dual = false;
         bool dualFailed = false;
+        bool scanComplete = false;
         int objects = 0;
         int active = 0;
         int readFailures = 0;
@@ -271,9 +272,9 @@ namespace
                     bytes.resize(requested);
                     SIZE_T received = 0;
                     if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(base + offset), bytes.data(), requested, &received) ||
-                        received < sizeof(ULONG_PTR) || (dual && received != requested))
+                        received != requested)
                     {
-                        if (dual) scanIncomplete = true;
+                        scanIncomplete = true;
                         continue;
                     }
 
@@ -306,11 +307,17 @@ namespace
 
             const ULONG_PTR next = base + regionSize;
             if (next <= address)
+            {
+                scanIncomplete = true;
                 break;
+            }
             address = next;
         }
 
         CloseHandle(process);
+        result.scanComplete = !scanIncomplete;
+        if (scanIncomplete && !dual)
+            result.compatibilityDiagnostic = L"Incomplete process memory scan; AutoTrading UNKNOWN.";
         if (dual)
         {
             result.dualFailed = scanIncomplete || result.readFailures != 0 || failuresB != 0 ||
@@ -325,7 +332,7 @@ namespace
             result.readFailures += failuresB;
             if (result.dualFailed) { result.objects = 0; result.active = 0; }
         }
-        if (profile.autoAdapted)
+        if (profile.autoAdapted && !scanIncomplete)
         {
             if (!mcst::IsAutomaticAutoTradingProfileStructurallyValid(
                     result.objects, result.active, result.readFailures))
@@ -338,10 +345,8 @@ namespace
             }
             else
             {
-                std::wstring cacheDiagnostic;
-                PersistAutoAdaptedCompatibilityProfile(profile, cacheDiagnostic);
                 result.compatibilityDiagnostic =
-                    L"Automatic compatibility candidate passed live structural validation. " + cacheDiagnostic;
+                    L"Previously approved exact-build profile passed live structural checks.";
             }
         }
         return result;
@@ -356,7 +361,9 @@ namespace
 
         bool chartingFound = false;
         bool anyProfileMatched = false;
-        bool dualSeen = false, dualFailed = false, unmatchedCharting = false;
+        bool dualSeen = false;
+        bool unmatchedCharting = false;
+        int completeProcesses = 0;
         std::wstring dualDetails;
         std::wstring compatibilityFailure;
         for (DWORD processId : processIds)
@@ -364,9 +371,16 @@ namespace
             const StrategyObjectCount count = CountStrategyObjects(processId);
             chartingFound = chartingFound || count.chartingFound;
             dualSeen = dualSeen || count.dual;
-            dualFailed = dualFailed || count.dualFailed;
             unmatchedCharting = unmatchedCharting || (count.chartingFound && !count.profileMatched);
+            const bool complete = count.chartingFound && count.profileMatched &&
+                count.scanComplete && !count.dualFailed && count.readFailures == 0;
+            if (complete) ++completeProcesses;
             if (count.dual) dualDetails += L"; " + count.compatibilityDiagnostic;
+            if (!complete && !count.dual)
+            {
+                dualDetails += L"; PID " + std::to_wstring(processId) + L" UNKNOWN: " +
+                    (count.compatibilityDiagnostic.empty() ? L"Charting unavailable or read failed" : count.compatibilityDiagnostic);
+            }
             anyProfileMatched = anyProfileMatched || count.profileMatched;
             result.autoAdapted = result.autoAdapted || (count.profileMatched && count.autoAdapted);
             result.strategyObjectsFound += count.objects;
@@ -381,23 +395,29 @@ namespace
                 compatibilityFailure = count.compatibilityDiagnostic;
         }
 
-        result.succeeded = chartingFound && anyProfileMatched && result.strategyObjectsFound > 0 &&
-            !(dualSeen && (dualFailed || unmatchedCharting));
-        if (dualSeen && !result.succeeded) { result.activeStrategies = 0; result.strategyObjectsFound = 0; }
+        const bool stableProcessSet = CollectMultiChartsProcessIds() == processIds;
+        result.succeeded = stableProcessSet && mcst::IsAutoTradingAggregateReadValid(result.processesScanned,
+            completeProcesses, result.strategyObjectsFound, result.activeStrategies, result.readFailures);
+        if (!result.succeeded) { result.activeStrategies = 0; result.strategyObjectsFound = 0; }
+        if (unmatchedCharting) { result.compatibilityProfile.clear(); result.compatibilitySource.clear(); }
         result.dualValidation = dualSeen;
         if (result.succeeded)
             result.lastSuccessfulRead = result.lastAttempt;
         std::wostringstream diagnostic;
         diagnostic << L"Processes " << result.processesScanned
-                   << L", charts " << result.strategyObjectsFound
-                   << L", active " << result.activeStrategies
+                   << L", complete " << completeProcesses
+                   << L", charts " << (result.succeeded ? std::to_wstring(result.strategyObjectsFound) : L"UNKNOWN")
+                   << L", active " << (result.succeeded ? std::to_wstring(result.activeStrategies) : L"UNKNOWN")
                    << L", read failures " << result.readFailures;
+        if (!stableProcessSet) diagnostic << L". Process set changed during scan; retry required.";
         if (processIds.empty())
             diagnostic << L". No MultiCharts main windows were found.";
         else if (!chartingFound)
             diagnostic << L". Charting.dll was not found in the detected processes.";
         else if (!anyProfileMatched)
             diagnostic << L". " << compatibilityFailure;
+        else if (completeProcesses != result.processesScanned || result.readFailures != 0)
+            diagnostic << L". Incomplete or unapproved process evidence; AutoTrading UNKNOWN.";
         else if (result.strategyObjectsFound == 0)
             diagnostic << L". The selected compatibility profile found no charts.";
         if (!result.compatibilityProfile.empty())
@@ -2943,22 +2963,12 @@ bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstr
             candidateReport << L"\nInterpretation: candidates sharing the same PID and object address are multiple flags on one object, not independent chart objects. Compare separate reports from separate single-chart sessions to identify chart-specific behavior.\n";
         }
     }
-    bool saved = false;
+    const bool saved = false;
     std::wstring saveDiagnostic;
     const SIZE_T snapshots = g_dynamicResearchSnapshots.size();
     if (verified.size() == 1)
     {
-        const auto& build = g_dynamicResearchSnapshots.front().processes.front();
-        CompatibilityProfile profile;
-        profile.matched = true;
-        profile.autoAdapted = true;
-        profile.controlledLearned = true;
-        profile.name = L"MC AutoTrading learned from controlled transitions";
-        profile.chartingPeTimestamp = build.peTimestamp;
-        profile.chartingImageSize = build.chartingSize;
-        profile.strategyVtableRva = verified.front()->key.rva;
-        profile.autoTradingOffset = verified.front()->key.offset;
-        saved = PersistAutoAdaptedCompatibilityProfile(profile, saveDiagnostic);
+        saveDiagnostic = L"Unique research candidate found. No profile changed; external review and explicit user approval are required.";
     }
     else if (verified.empty())
     {

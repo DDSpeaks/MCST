@@ -43,11 +43,11 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,80,0' in rc and 'PRODUCTVERSION 1,22,80,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,83,0' in rc and 'PRODUCTVERSION 1,22,83,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
-require('FILEVERSION 1,0,201,0' in bridge_rc, 'Bridge version resource')
+require('FILEVERSION 1,0,204,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
-require('kBridgeVersion = 201' in source, 'Bridge runtime version')
+require('kBridgeVersion = 204' in source, 'Bridge runtime version')
 trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
 require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
 require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
@@ -91,27 +91,32 @@ require('object-data limit (256 MiB per snapshot)' in learner and
 require('scan found no readable candidate objects' not in learner,
         'Misleading generic discovery failure remains')
 require('RefreshDynamicResearchObjects' in learner, 'Captures must reuse bounded baseline object set')
-require('mode", profile.controlledLearned ? L"controlled_learned"' in read('MCST.Watchdog/CompatibilityManager.cpp'),
-        'Controlled evidence missing from persisted profile')
+manager = read('MCST.Watchdog/CompatibilityManager.cpp')
+require('IsApprovedAutoTradingProfileMode' in manager and 'exact_verified_only' in manager and 'Charting is research only in 1.22.83' in manager,
+        'Exact verified AutoTrading compatibility gate missing')
+require('PersistAutoAdaptedCompatibilityProfile(' not in learner and 'IsAutoTradingAggregateReadValid' in learner,
+        'AutoTrading candidate persistence or partial success regressed')
+require('tracker_uia::TryFallback(candidate)' not in startup and 'unapproved cells not used for monitoring' in startup,
+        'Unapproved Tracker UIA data still enters monitoring')
 require('TemporaryMailFiles cleanup{ps, bp, sp}' in read('MCST.Watchdog/Email.cpp'), 'Missing RAII mail cleanup')
 require('fingerprintCharacters_' in read('MCST.Watchdog/LogAlertEngine.cpp'), 'Missing alert cache text budget')
 for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.80.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.83.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
 prepare_definition = source.index('    bool PrepareDynamicTrackerProfile(')
-prepare_calls = list(re.finditer(r'if \(PrepareDynamicTrackerProfile\(snapshot, dynamic\)\)', source))
+prepare_calls = list(re.finditer(r'if \(supportedGuidedRecipe && PrepareDynamicTrackerProfile\(snapshot, dynamic\)\)', source))
 require(len(prepare_calls) == 1, 'Dynamic preparation must have one production call')
 require(prepare_definition < production_start < prepare_calls[0].start(),
         'Dynamic preparation must be defined before its production use')
 production_end = source.index('    void AppendV179RecoveryMetadata(', production_start)
 require(prepare_calls[0].start() < production_end, 'Dynamic preparation is outside the production reader')
 production = source[production_start:production_end]
-require(production.index('PrepareDynamicTrackerProfile(') < production.index('FindTabViewObject('),
+require(production.index('supportedGuidedRecipe && PrepareDynamicTrackerProfile(') < production.index('FindTabViewObject('),
         'Tracker discovery must be prepared before object lookup')
 version_header = read('MCST.Watchdog/MultiChartsVersionDetector.h')
 version_source = read('MCST.Watchdog/MultiChartsVersionDetector.cpp').split('void WriteDetectedMultiChartsInfoToIni(', 1)[1]
@@ -233,8 +238,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.80'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.80-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.83'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.83-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -395,3 +400,20 @@ require('Research30625ReadCounts(grid, a) && Research30625ReadCounts(grid, b) &&
 require('MCBridge_Call' not in count_research and 'WritePrivateProfile' not in count_research, 'Count research must remain passive')
 require('GetTickCount64() - started >= 200' in count_research, 'Tree iteration must be bounded by elapsed time')
 print(f'Compatibility research source checks passed; total {checks}')
+
+access = read('Tools/Read-TrackerAccessibility.ps1')
+msaa = read('Tools/TrackerAccessibilityMsaa.cs')
+for token in ['GridPattern','TablePattern','GridItemPattern','coordinate_or_grid_unverified','STABLE_COMPLETE_PROVIDER_CANDIDATE','PROVIDER_ZERO_UNCONFIRMED','worker_timeout','WaitForExit','production_authorized=$false',"actual_rows='UNKNOWN'"]:
+    require(token in access, 'Missing bounded read-only accessibility evidence: '+token)
+for forbidden in ['.Invoke(', '.Toggle(', '.Realize(', '.Select(', '.Scroll(', '.SetValue(', 'SendKeys', 'WriteProcessMemory']:
+    require(forbidden not in access and forbidden not in msaa, 'Accessibility probe contains state-changing operation: '+forbidden)
+require('AccessibleObjectFromWindow' in msaa and 'AccessibleChildren' in msaa, 'MSAA read-only probe missing')
+require('HMACSHA256' in access and 'HMACSHA256' in msaa, 'Redaction tokens missing')
+require('Read-TrackerAccessibility.ps1' in read('Tools/Build-PortableRelease.ps1') and 'TrackerAccessibilityMsaa.cs' in read('Tools/Build-PortableRelease.ps1'), 'Portable research tool missing')
+print(f'Checks including explicit compatibility and accessibility research guards: {checks}')
+
+require('MC 17.0.30625.400 is research only in V204' in source and 'Unknown build: no production native discovery' in production,
+        'Unknown native Tracker may be activated')
+require('mcst::MayReadExternalTracker(' in source and 'L"user_approved"' in source,
+        'New external Tracker requires explicit approval and code witness')
+print(f'Checks including explicit native Tracker compatibility gate: {checks}')

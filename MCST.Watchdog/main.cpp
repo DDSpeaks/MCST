@@ -979,7 +979,10 @@ namespace
                         (candidate.recoveryResult.empty() ? L"attempted" : candidate.recoveryResult));
                 }
                 readOk = true;
-                tracker_uia::TryFallback(candidate);
+                // Unknown builds must not promote unverified accessibility evidence to trading data.
+                // Run the isolated read-only Tracker accessibility research tool instead.
+                if (!candidate.trackerCompatibilityMatched)
+                    candidate.trackerCompatibilityDiagnostic += L"; UIA/MSAA research only; unapproved cells not used for monitoring";
                 result.snapshot = std::move(candidate);
                 diagnostic = std::move(attemptDiagnostic);
 
@@ -2298,7 +2301,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.80", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.83", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2855,7 +2858,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.80", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.83", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3453,7 +3456,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.80 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.83 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3537,7 +3540,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.80 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.83 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

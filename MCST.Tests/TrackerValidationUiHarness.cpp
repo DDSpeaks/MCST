@@ -86,6 +86,7 @@ int main(){
  Apply(&window,s,research);
  check(s.researchOnly&&!s.connected&&!GetDlgItem(&window,kRead)->enabled&&!GetDlgItem(&window,kConfirm)->enabled&&!GetDlgItem(&window,kSave)->enabled,"Research incorrectly authorized a native read or profile save");
  check(GetDlgItem(&window,kReason)->text.find(L"RESEARCH ONLY")!=std::wstring::npos&&Report(&window,s).find(L"RESEARCH ONLY: new build")!=std::wstring::npos,"Research report/status missing");
+ check(Report(&window,s).find(L"returned_rows=UNKNOWN")!=std::wstring::npos&&Report(&window,s).find(L"returned_rows=0")==std::wstring::npos,"Unknown research rows must not display zero");
  const auto before=Text(&window,kOutput);
  Proc(&window,WM_COMMAND,static_cast<WPARAM>(kPage)|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
  check(Text(&window,kOutput)==before,"Research report vanished on page switch");

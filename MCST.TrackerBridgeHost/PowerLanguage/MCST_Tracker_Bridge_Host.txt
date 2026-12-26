@@ -1,4 +1,4 @@
-﻿// MCST 1.22.80 Bridge Host; requires Bridge V199 or newer. Internal bridge build: V201. Metadata/heartbeat only, no orders or FX.
+﻿// MCST 1.22.83 Bridge Host; requires Bridge V199 or newer. Internal bridge build: V204. Metadata/heartbeat only, no orders or FX.
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Initialize";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_Heartbeat";
 External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_GetRefreshInterval";

@@ -49,6 +49,17 @@ namespace
 
 void RunPortablePolicyTests()
 {
+    Require(mcst::IsApprovedAutoTradingProfileMode(L"verified", false), "Verified exact profile rejected");
+    Require(mcst::IsApprovedAutoTradingProfileMode(L"controlled_learned", false), "Historical controlled exact profile rejected");
+    Require(!mcst::IsApprovedAutoTradingProfileMode(L"auto_adapted", false), "Unapproved structural profile accepted");
+    Require(mcst::IsApprovedAutoTradingProfileMode(L"auto_adapted", true), "Explicitly approved exact profile rejected");
+    Require(!mcst::IsApprovedAutoTradingProfileMode(L"unknown", true), "Unknown compatibility mode accepted");
+    Require(mcst::IsAutoTradingAggregateReadValid(2, 2, 5, 0, 0), "Known all OFF must be distinguishable from UNKNOWN");
+    Require(mcst::IsAutoTradingAggregateReadValid(2, 2, 5, 4, 0), "Complete valid aggregate rejected");
+    Require(!mcst::IsAutoTradingAggregateReadValid(2, 1, 5, 4, 0), "Mixed partial aggregate accepted");
+    Require(!mcst::IsAutoTradingAggregateReadValid(2, 2, 5, 4, 1), "Read failure accepted");
+    Require(!mcst::IsAutoTradingAggregateReadValid(0, 0, 0, 0, 0), "No MC process treated as OFF");
+    Require(!mcst::IsAutoTradingAggregateReadValid(2, 2, 0, 0, 0), "No chart objects treated as OFF");
     mcst::TrackerValidationProgress validation;
     Require(!validation.CanRead(0,1) && !validation.CanCommit(), "Inactive Tracker session accepted");
     validation.active=true;

@@ -1,6 +1,6 @@
-﻿# MCST-Watchdog 1.22.80
+﻿# MCST-Watchdog 1.22.83
 
-Bridge V201, protocol V2. Passive count investigation for MC 17.0.30625.400; see Docs/MC17.3-Count-Research.md. Read TEST_REPORT_1.22.80.md and CHANGELOG_1.22.80.md before testing. Production compatibility with MC 17.0.30625.400 is not yet established.
+Bridge V204, protocol V2. Read-only Tracker accessibility research (UIA/MSAA) plus exact verified AutoTrading compatibility gating. See Docs/MC17.3-Accessibility-Research.md, TEST_REPORT_1.22.83.md and CHANGELOG_1.22.83.md. Production compatibility with MC 17.0.30625.400 is not yet established.
 
 # MCST-Watchdog 1.22.76
 

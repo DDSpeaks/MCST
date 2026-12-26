@@ -1,0 +1,51 @@
+# Changed files, 1.22.82 -> 1.22.83
+
+Compared with the exact transferred baseline; this list excludes itself.
+
+MODIFY   .github/workflows/release.yml
+MODIFY   BUILD_INFO.txt
+ADD      BUILD_VALIDATION_1.22.83.txt
+MODIFY   CHANGELOG.md
+ADD      CHANGELOG_1.22.83.md
+ADD      Docs/AUTOTRADING_RESEARCH_1.22.83.md
+MODIFY   Docs/COMPATIBILITY.md
+ADD      Docs/MC17.3-Accessibility-Research.md
+ADD      Docs/MC17.3-Offline-Evidence-1.22.83.json
+ADD      Docs/TRANSFER_MANIFEST_2026-12-26.txt
+MODIFY   Examples/MCST-Compatibility.ini.example
+MODIFY   MCST.Shared/CompatibilityPolicy.h
+MODIFY   MCST.Shared/MCST.Shared.vcxproj
+ADD      MCST.Shared/TrackerNativeAuthorizationPolicy.h
+ADD      MCST.Tests/AutoTradingSafetyPolicyTests.cpp
+MODIFY   MCST.Tests/PortablePolicyTests.cpp
+ADD      MCST.Tests/RunAutoTradingSafetyHarness.py
+ADD      MCST.Tests/TrackerNativeAuthorizationTests.cpp
+MODIFY   MCST.Tests/TrackerValidationUiHarness.cpp
+MODIFY   MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc
+MODIFY   MCST.TrackerBridgeHost/MCTrackerBridge.cpp
+MODIFY   MCST.TrackerBridgeHost/PowerLanguage/MCST_Tracker_Bridge_Host.txt
+MODIFY   MCST.TrackerBridgeHost/README.md
+MODIFY   MCST.Watchdog/AppConfig.cpp
+MODIFY   MCST.Watchdog/AutoTradingReader.cpp
+MODIFY   MCST.Watchdog/AutoTradingReader.h
+MODIFY   MCST.Watchdog/CompatibilityManager.cpp
+MODIFY   MCST.Watchdog/CompatibilityManager.h
+MODIFY   MCST.Watchdog/InstrumentScan.h
+MODIFY   MCST.Watchdog/MCST.Watchdog.rc
+MODIFY   MCST.Watchdog/StatusReport.cpp
+MODIFY   MCST.Watchdog/TrackerValidation.cpp
+MODIFY   MCST.Watchdog/main.cpp
+MODIFY   Publish-GitHub-Release.ps1
+MODIFY   README.md
+MODIFY   RELEASE_NOTES.md
+ADD      TESTI_1.22.83.txt
+ADD      TEST_REPORT_1.22.83.md
+ADD      Tools/Analyze-TrackerAccessibility.py
+MODIFY   Tools/Build-PortableRelease.ps1
+MODIFY   Tools/Read-TrackerAccessibility.ps1
+MODIFY   Tools/Run-PerformanceValidation.py
+ADD      Tools/Run-TrackerAccessibility.cmd
+ADD      Tools/TrackerAccessibilityMsaa.cs
+MODIFY   Tools/Validate-Release.ps1
+MODIFY   Tools/Validate-Source.py
+ADD      VALIDATION_1.22.83_PORTABLE.log

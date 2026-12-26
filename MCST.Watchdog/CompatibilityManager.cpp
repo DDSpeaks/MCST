@@ -3,6 +3,7 @@
 
 #include "CompatibilityManager.h"
 #include "AppConfig.h"
+#include "../MCST.Shared/CompatibilityPolicy.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -18,9 +19,6 @@ namespace
     constexpr wchar_t kDatabaseFileName[] = L"MCST-Compatibility.ini";
     constexpr wchar_t kKnownMc16Section[] = L"Profile.MC16-Charting-6A5684BF";
     constexpr wchar_t kKnownMc17Section[] = L"Profile.MC17-Charting-6AB57EE6";
-    constexpr unsigned long long kMc16ImageSize = 18493440ULL;
-    constexpr unsigned long long kMc17ImageSize = 18624512ULL;
-    constexpr unsigned long long kAutomaticFamilyTolerance = 512ULL * 1024ULL;
 
     std::wstring Trim(std::wstring value)
     {
@@ -89,7 +87,7 @@ namespace
     {
         bool ok = true;
         ok = ok && WriteCompatibilityValue(L"Compatibility", L"schema_version", L"3", path.c_str()) != FALSE;
-        ok = ok && WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"structural_validate", path.c_str()) != FALSE;
+        ok = ok && WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"exact_verified_only", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc16Section, L"name", L"MC16 verified Charting.dll 0x6A5684BF", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc16Section, L"enabled", L"true", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc16Section, L"charting_pe_timestamp", L"0x6A5684BF", path.c_str()) != FALSE;
@@ -108,7 +106,7 @@ namespace
     {
         bool ok = true;
         ok = ok && WriteCompatibilityValue(L"Compatibility", L"schema_version", L"3", path.c_str()) != FALSE;
-        ok = ok && WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"structural_validate", path.c_str()) != FALSE;
+        ok = ok && WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"exact_verified_only", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc17Section, L"name", L"MC17 verified Charting.dll 0x6AB57EE6", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc17Section, L"enabled", L"true", path.c_str()) != FALSE;
         ok = ok && WriteCompatibilityValue(kKnownMc17Section, L"charting_pe_timestamp", L"0x6AB57EE6", path.c_str()) != FALSE;
@@ -148,7 +146,7 @@ bool EnsureCompatibilityDatabase(std::wstring& diagnostic)
     {
         // Schema metadata is safe to normalize. Verified address/offset values are never fabricated.
         WriteCompatibilityValue(L"Compatibility", L"schema_version", L"3", path.c_str());
-        WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"structural_validate", path.c_str());
+        WriteCompatibilityValue(L"Compatibility", L"unknown_build_policy", L"exact_verified_only", path.c_str());
 
         // The Tracker Bridge can legitimately create the shared database first when it
         // records an unknown ATOnPTracker candidate. Ensure that this does not prevent
@@ -189,6 +187,12 @@ CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned lon
         return profile;
     }
 
+    if (peTimestamp == 0x6B2D686D && imageSize == 19120128)
+    {
+        profile.diagnostic = L"MC 17.0.30625.400 Charting is research only in 1.22.83; controlled field validation remains pending.";
+        return profile;
+    }
+
     const std::wstring path = GetCompatibilityDatabasePath();
     auto sections = ReadSections(path);
     std::stable_sort(sections.begin(), sections.end(), [&path](const auto& left, const auto& right) {
@@ -223,9 +227,14 @@ CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned lon
         if (candidateTimestamp != peTimestamp || candidateImageSize != imageSize)
             continue;
 
+        std::wstring mode = ReadValue(path, section, L"mode", L"verified");
+        std::transform(mode.begin(), mode.end(), mode.begin(), [](wchar_t ch) { return std::towlower(ch); });
+        const std::wstring approval = ReadValue(path, section, L"user_approved", L"false");
+        if (!mcst::IsApprovedAutoTradingProfileMode(mode, _wcsicmp(approval.c_str(), L"true") == 0) ||
+            candidateRva == 0 || candidateRva >= imageSize || candidateOffset == 0 || candidateOffset >= imageSize)
+            continue;
         profile.matched = true;
         profile.name = ReadValue(path, section, L"name", section.c_str());
-        const std::wstring mode = ReadValue(path, section, L"mode", L"verified");
         profile.controlledLearned = _wcsicmp(mode.c_str(), L"controlled_learned") == 0;
         profile.autoAdapted = profile.controlledLearned || _wcsicmp(mode.c_str(), L"auto_adapted") == 0;
         profile.chartingPeTimestamp = static_cast<DWORD>(candidateTimestamp);
@@ -237,33 +246,8 @@ CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned lon
         return profile;
     }
 
-    // A minor MultiCharts update often changes only the PE fingerprint while
-    // retaining a compatible Charting.dll object layout. Try the closest known
-    // family as a read-only candidate. AutoTradingReader must still find at
-    // least two valid objects with no invalid boolean reads before accepting
-    // or persisting it.
-    const unsigned long long mc16Distance = imageSize > kMc16ImageSize
-        ? imageSize - kMc16ImageSize : kMc16ImageSize - imageSize;
-    const unsigned long long mc17Distance = imageSize > kMc17ImageSize
-        ? imageSize - kMc17ImageSize : kMc17ImageSize - imageSize;
-    const bool useMc17 = mc17Distance <= mc16Distance;
-    const unsigned long long nearestDistance = useMc17 ? mc17Distance : mc16Distance;
-    if (nearestDistance <= kAutomaticFamilyTolerance)
-    {
-        profile.matched = true;
-        profile.autoAdapted = true;
-        profile.name = useMc17
-            ? L"Auto-adapted MC17 structural candidate"
-            : L"Auto-adapted MC16 structural candidate";
-        profile.chartingPeTimestamp = peTimestamp;
-        profile.chartingImageSize = imageSize;
-        profile.strategyVtableRva = useMc17 ? 0xB74CF0 : 0xA457B8;
-        profile.autoTradingOffset = useMc17 ? 0x18 : 0x142;
-        profile.source = L"Built-in family template; pending live structural validation";
-        profile.diagnostic = L"A nearby known MultiCharts family was selected as a read-only automatic candidate.";
-        return profile;
-    }
-
+    // No implicit family matching: an image-size resemblance or a Boolean-shaped
+    // value is not proof of AutoTrading state. Research must remain UNKNOWN.
     std::wostringstream message;
     message << L"No verified compatibility profile for Charting.dll timestamp 0x"
             << std::hex << std::uppercase << peTimestamp << std::dec
@@ -273,53 +257,10 @@ CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned lon
     return profile;
 }
 
-bool PersistAutoAdaptedCompatibilityProfile(const CompatibilityProfile& profile,
-    std::wstring& diagnostic)
+bool PersistAutoAdaptedCompatibilityProfile(const CompatibilityProfile&, std::wstring& diagnostic)
 {
-    if (!profile.matched || !profile.autoAdapted || profile.chartingPeTimestamp == 0 ||
-        profile.chartingImageSize == 0 || profile.strategyVtableRva == 0)
-    {
-        diagnostic = L"Automatic profile was not eligible for persistence.";
-        return false;
-    }
-
-    std::wostringstream section;
-    section << (profile.controlledLearned ? L"Profile.Learned-Charting-" : L"Profile.Auto-Charting-") << std::hex << std::uppercase
-            << profile.chartingPeTimestamp << L"-" << std::dec << profile.chartingImageSize;
-    std::wostringstream timestamp;
-    timestamp << L"0x" << std::hex << std::uppercase << profile.chartingPeTimestamp;
-    std::wostringstream rva;
-    rva << L"0x" << std::hex << std::uppercase << profile.strategyVtableRva;
-    std::wostringstream offset;
-    offset << L"0x" << std::hex << std::uppercase << profile.autoTradingOffset;
-
-    const std::wstring path = GetCompatibilityDatabasePath();
-    const auto sectionName = section.str();
-    if (ReadValue(path, sectionName, L"enabled") == L"true" &&
-        ReadValue(path, sectionName, L"mode") == (profile.controlledLearned ? L"controlled_learned" : L"auto_adapted") &&
-        ReadValue(path, sectionName, L"charting_pe_timestamp") == timestamp.str() &&
-        ReadValue(path, sectionName, L"charting_image_size") == std::to_wstring(profile.chartingImageSize) &&
-        ReadValue(path, sectionName, L"strategy_vtable_rva") == rva.str() &&
-        ReadValue(path, sectionName, L"autotrading_offset") == offset.str())
-    {
-        diagnostic = L"Validated profile already stored; no disk write needed.";
-        return true;
-    }
-    // Leave a partial write disabled. Readers ignore incomplete profiles.
-    bool ok = WriteCompatibilityValue(sectionName.c_str(), L"enabled", L"false", path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"name", profile.name.c_str(), path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"mode", profile.controlledLearned ? L"controlled_learned" : L"auto_adapted", path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"charting_pe_timestamp", timestamp.str().c_str(), path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"charting_image_size", std::to_wstring(profile.chartingImageSize).c_str(), path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"strategy_vtable_rva", rva.str().c_str(), path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"autotrading_offset", offset.str().c_str(), path.c_str()) != FALSE;
-    ok = ok && WriteCompatibilityValue(section.str().c_str(), L"verification", profile.controlledLearned
-        ? L"Unique field; at least four controlled transitions; both directions twice; stable object and fingerprint"
-        : L"Automatic live structural validation; revalidated on every read", path.c_str()) != FALSE;
-    if (ok)
-        ok = WriteCompatibilityValue(sectionName.c_str(), L"enabled", L"true", path.c_str()) != FALSE;
-    WriteCompatibilityValue(nullptr, nullptr, nullptr, path.c_str());
-    diagnostic = ok ? L"Automatic compatibility profile cached: " + path
-                    : L"Automatic profile worked but could not be cached: " + path;
-    return ok;
+    // Kept for source compatibility; a read or a research session can never
+    // implicitly authorize a new exact-build profile. Approval is external.
+    diagnostic = L"Research is non-authorizing; explicit profile approval is required. No profile changed.";
+    return false;
 }

@@ -6,7 +6,7 @@
 
 [Compatibility]
 schema_version=3
-unknown_build_policy=structural_validate
+unknown_build_policy=exact_verified_only
 
 ; This disabled candidate demonstrates the Tracker research schema. Every
 ; fingerprint, RVA, offset, slot, and function address must be verified against

@@ -1,6 +1,6 @@
-# MCST 1.22.80 Research Source Candidate
+# MCST 1.22.83 Research Source Candidate
 
-Tracker Bridge V201, Protocol V2. Passive unknown-build Tracker research in Test Tracker. Existing automatic passive AutoTrading discovery and unique candidate safeguards remain in place. No EXE/DLL binaries are included. Native Windows/MSVC and live MC tests pending.
+Tracker Bridge V204, Protocol V2. Explicit Tracker UIA/MSAA research only; native unknown-build calls and unapproved UIA promotion are blocked. Only exact verified AutoTrading profiles and complete process populations are accepted; unique candidate research remains read-only. No EXE/DLL binaries are included. Native Windows/MSVC and live MC tests pending.
 
 ﻿# MCST 1.22.76 Research Source Candidate
 

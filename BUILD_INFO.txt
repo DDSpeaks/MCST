@@ -1,2 +1,2 @@
-MCST-Watchdog 1.22.80 / Tracker Bridge V201.
+MCST-Watchdog 1.22.83 / Tracker Bridge V204.
 Native Windows MSVC build and live MC acceptance pending.

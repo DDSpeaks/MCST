@@ -1,19 +1,19 @@
 # MultiCharts Internal Compatibility Framework
 
-## Changes in 1.22.6
+## Changes in 1.22.83 / V204
 
-See [UPGRADE_1.22.6.md](UPGRADE_1.22.6.md) for the authoritative learning and
-validation rules. Normal-build guided AutoTrading learning may persist a
-`mode=controlled_learned` exact-build profile after unique controlled evidence.
-Tracker V182 can discover current RTTI page/grid layouts, using complete trusted
-getter-function byte witnesses and two consistent core-table snapshots before
-persisting an `auto_tracker` exact-build profile. Candidate sections remain
-disabled. Existing ABI/row-counter restrictions still apply. New profile values
-are revalidated, and unchanged files are not rewritten on each refresh.
+Unknown Charting fingerprint is UNKNOWN, not a nearby family candidate.
+Use exact verified profiles only. Previously verified exact profiles remain
+valid; historical controlled_learned exact profiles are retained. Earlier
+auto_adapted candidates require explicit user approval of that exact profile.
+No automatic profile writes from AutoTrading reads or guided research.
+Unmatched or incomplete process population is UNKNOWN, not zero.
 
-The following reference material describes retained exact profiles and research
-formats; manual promotion remains applicable when automatic evidence is absent.
-
+Tracker 17.0.30625.400 is research-only. The separate documented UIA/MSAA
+probe collects evidence but does not publish rows into Watchdog monitoring.
+Older verified Tracker profiles and native safety gates are retained. For new
+builds follow [MC17.3-Accessibility-Research.md](MC17.3-Accessibility-Research.md).
+Earlier upgrade documents describe historical behavior, not current approval rules.
 
 ## Purpose
 
@@ -48,15 +48,14 @@ The database metadata is normalized safely:
 ```ini
 [Compatibility]
 schema_version=3
-unknown_build_policy=structural_validate
+unknown_build_policy=exact_verified_only
 ```
 
-Schema 3 allows a nearby MC16/MC17 AutoTrading family layout to be tried as a
-read-only candidate. It becomes `AUTO-ADAPTED` only after the live reader finds
-at least two strategy objects, reads only valid boolean states and encounters
-no field failures. The accepted result is cached under the exact fingerprint
-and the same structural gate is applied again on every read. Failure leaves
-the reader unavailable and reports `UPDATE REQUIRED`.
+Schema 3 now rejects approximate family layouts. Research candidates cannot
+authorize production use. Exact historically verified or controlled-learned
+profiles remain supported; earlier auto-adapted profiles additionally require
+explicit user approval and live structural verification. Unknown/partial
+evidence remains unavailable and reports UPDATE REQUIRED or limited state.
 
 MCST may create known schema/default metadata, but it never invents verified offsets or addresses for an unknown MultiCharts build.
 

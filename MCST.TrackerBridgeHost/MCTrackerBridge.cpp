@@ -1,4 +1,5 @@
-﻿#include "../MCST.Shared/BoundedDiagnostics.h"
+﻿#include "../MCST.Shared/TrackerNativeAuthorizationPolicy.h"
+#include "../MCST.Shared/BoundedDiagnostics.h"
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define MCTRACKERBRIDGE_EXPORTS
@@ -52,7 +53,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 201;
+    constexpr int kBridgeVersion = 204;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -963,6 +964,14 @@ namespace
             return profile;
         }
 
+        // V204 has no authorized native recipe for the smaller new allocation.
+        // Even a manually enabled stale INI must not bypass that hard block.
+        if (mcst::IsTrackerResearchOnly30625(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize))
+        {
+            profile.diagnostic = L"MC 17.0.30625.400 is research only in V204; use the documented accessibility probe.";
+            return profile;
+        }
+
         const std::wstring path = BridgeCompatibilityDatabasePath();
         std::wstring incompleteProfile;
         auto sections = CompatibilityReadSections(path);
@@ -1050,6 +1059,10 @@ namespace
 
             const auto mode = CompatibilityReadValue(path, section, L"mode");
             const bool trial = mode == L"isolated_trial";
+            const bool olderEmbedded = VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) != 0;
+            const bool userApproved = _wcsicmp(CompatibilityReadValue(path, section, L"user_approved").c_str(), L"true") == 0;
+            // Preserve previously supported recipes and their guided confirmations.
+            // Any other external candidate needs explicit approval and an exact code witness.
             if (trial)
             {
                 wchar_t optIn[64]{};
@@ -1058,6 +1071,8 @@ namespace
             }
             const auto requiredCode = CompatibilityReadValue(path, section, L"required_getter_code");
             if ((trial || mode == L"validated_current") && requiredCode.size() != 712) continue;
+            if (!mcst::MayReadExternalTracker(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize,
+                olderEmbedded, userApproved, requiredCode.size() >= 64 && requiredCode.size() % 2 == 0)) continue;
             profile.isolatedTrial = trial;
             profile.requiredGetterCode = requiredCode;
             profile.matched = true;
@@ -13322,7 +13337,7 @@ DWORD sehCode = 0;
         // Runs under V153GridReadLockGuard. Unknown builds never inherit fixed RVAs.
         if (snapshot.atonpTrackerPeTimestamp == 0x6B2D7A2C && snapshot.atonpTrackerSize == 3371008)
         {
-            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V201.";
+            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V204.";
             return false;
         }
 
@@ -13608,6 +13623,81 @@ DWORD sehCode = 0;
         return out.nodes == expectedNodes;
     }
 
+    bool Research30625CoordinateCode(const Snapshot& snapshot)
+    {
+        if (!Research30625CountCode(snapshot)) return false;
+        struct Witness { std::size_t rva; const char* hex; };
+        const Witness witnesses[] = {
+            {0x13CFD0, "405355565741564881EC8000000048C7442448FEFFFFFF488B057A5017004833C44889442470498BF1458BF08BEA488BD9488D4C2450E825F4ECFF904885F60F84FA0000008BBC24D000000085FF0F84EB000000488D8BA0020000488D4424404889442428488D44244448894424204C8D4C2450458BC68BD5E892F5020084C00F84B90000008D5FFF488D4C2450E8EDF5ECFF4C8BC08BD7448BCB488BCEFF15DCB0090085C00F8493000000E8EF5DEDFF488BD8E897B5FFFFE8E25DEDFF488BC8488D05181D0B004889442430488D05BC4F0D004889442428488D0500520D00488944242041B8C2030000488D159E4D0D00E8A91DEDFF83F8017508FF159EA20900EB3B3D0440008075340FB6431084C07509488B03488BCBFF5008807B11007408488BCBE8E65CEDFFFF1590A20900488BC8BAFFFFFFFFFF157AA2090090488D4C2450E857F8ECFF488B4C24704833CCE80A2E06004881C480000000415E5F5E5D5BC3" },
+            {0x16C5E0, "4154415641574883EC4048C7442430FEFFFFFF48895C2468488974247048897C24784D8BF9418BF0448BE2488BF9488D99B800000048895C24284885DB7409488BCBE89959ECFF90C6442420008BD6488BCFE8590600004C8BF0418BD4488BCFE8BB070000488BF04D85F60F84A70100004885C00F849E010000488BD0498BCEE8AB9802000FBFC883C10583F9050F877A0100004863C1488D158239E9FF8B8C8240C816004803CAFFE14D8BC7488BD6498BCEE8E88C0200488BD6498BCEE8AD970200488B8C24800000008901488BD6498BCEE818970200488B8C24880000008901E927010000498BCFE801F7E9FF33D26689542460488BC848837818087203488B0848895010488D542460E8FF01EAFF488B842480000000C700FFFFFFFFE9DC0000004881C7A8000000E85058ECFF41B822560000488BD0488BCFE83F07EAFF488BCFE8270CEAFF488BC8E8FF09EAFF84C0740B8B5108488BCFE8200AEAFF488B3F488BCFE80501EAFF4C8BC0488BD7498BCFE867FFE9FF488B842480000000C700FF000000EB774881C7A8000000E8EB57ECFF41B823560000EB994881C7A8000000E8D757ECFF488BD041B824560000488BCFE8C606EAFF488BCFE8AE0BEAFF488BC8E88609EAFF84C0740B8B5108488BCFE8A709EAFF488B3F488BCFE88C00EAFF4C8BC0488BD7498BCFE8EEFEE9FF488B842480000000C70080808000488B842488000000C700FFFFFFFF40B70140887C2420EB1B4885DB7408488BCBE86B57ECFF32C0EB1B488B5C24280FB67C24204885DB7408488BCBE85057ECFF400FB6C7488B5C2468488B742470488B7C24784883C440415F415E415CC36690C7C61600C7C6160004" },
+            {0x16CC90, "40565741564883EC4048C7442430FEFFFFFF48895C24684C63F2488BF1488D99B800000048895C24604885DB7409488BCBE8FA52ECFF9033FF48897C24204585F67865488D4E50E8741EECFF4C3BF07357E8EAF0E9FF488B08428B14B14C8B4668498BC848894C2428498B40080F1F008078190075183950207D06488B4010EB0B488BC84889442428488B00EBE2493BC8740E3B51207C0948894C2470488B792848897C2420EB1B4885DB7408488BCBE82B52ECFF33C0EB1A488B5C2460488B7C24204885DB7408488BCBE81052ECFF488BC7488B5C24684883C440415E5F5EC3" },
+            {0x16CE00, "40574883EC3048C7442428FEFFFFFF48895C244848897424504863F2488BF9488D99B800000048895C24404885DB7409488BCBE88851ECFF9048C744242000000000488BD6488BCFE8C3FF0100488BF84889442420EB0A488B5C2440488B7C24204885DB7408488BCBE80251ECFF488BC7488B5C2448488B7424504883C4305FC3" },
+            {0x18CE10, "4C8BDC574883EC7049C743C8FEFFFFFF49895B0849897310488BFA488BF133DB49895BC041895B18488B4928488B01498D5318498953A84C8BCF33D2448D4303FF10488BC848894424484883F8FF7526488D4E1889842498000000488D942498000000E8581C0000488BC8488B40204889442450EB2D0FB7C18944243048C1E9100FB7F948897C2458488D4E18488D542430E8791B0000488BC8488B40204889442460FFC83BF87F10488BD7E88F210000488B1848895C2438488BC34C8D5C2470498B5B10498B7318498BE35FC3488B4424384C8D5C2470498B5B10498B7318498BE35FC3" },
+            {0x2EB50, "488B4108482B0148C1F802C3" },
+        };
+        const char* digits = "0123456789ABCDEF";
+        for (const auto& w : witnesses) {
+            const auto length = strlen(w.hex) / 2;
+            if (!ModuleContains(snapshot, snapshot.atonpTrackerBase + w.rva, length)) return false;
+            for (std::size_t j=0; j<length; ++j) {
+                unsigned char byte=0;
+                if (!SafeReadValue(reinterpret_cast<void*>(snapshot.atonpTrackerBase+w.rva+j),byte) ||
+                    digits[byte>>4]!=w.hex[2*j] || digits[byte&15]!=w.hex[2*j+1]) return false;
+            }
+        }
+        return true;
+    }
+    struct Research30625Coordinates {
+        std::uintptr_t begin=0,end=0,limit=0,provider=0,vtable=0,method=0;
+        std::uint64_t columns=0;
+        bool operator==(const Research30625Coordinates& b) const {
+            return begin==b.begin && end==b.end && limit==b.limit && provider==b.provider &&
+                vtable==b.vtable && method==b.method && columns==b.columns;
+        }
+    };
+    // GetText resolves its second coordinate via a 32-bit index vector at +0x2F0.
+    // First coordinate is resolved by a separate provider virtual method. Never invoke it.
+    bool Research30625ReadCoordinates(std::uintptr_t grid, Research30625Coordinates& out) {
+        if (grid<0x10000 || grid>UINTPTR_MAX-0xD20) return false;
+        const auto read=[](std::uintptr_t a, auto& v) { return a>=0x10000 && SafeReadValue(reinterpret_cast<void*>(a),v); };
+        if (!read(grid+0x2F0,out.begin) || !read(grid+0x2F8,out.end) || !read(grid+0x300,out.limit) ||
+            out.begin>out.end || out.end>out.limit || (out.begin%4) || (out.end%4) || (out.limit%4) ||
+            (!out.begin && out.limit) || (out.limit-out.begin)/4>4096) return false;
+        out.columns=(out.end-out.begin)/4;
+        if (!read(grid+0x2C8,out.provider) || !read(out.provider,out.vtable) || !read(out.vtable,out.method)) return false;
+        return out.method>=0x10000;
+    }
+
+    // Passive evidence for provider range descriptors, not populated row counts.
+    bool Research30625ProviderCode(const Snapshot& snapshot) {
+        if (!Research30625CoordinateCode(snapshot)) return false;
+        const char* hex = "48895C241048896C241856574154415641574883EC304D8BF9488BE985D20F859E0200004183F8060F87BA020000488D0D9BABE9FF4963C08B9481685716004803D1FFE2488D4DF8418BD7E8C00D000084C00F8490020000E97D020000488D4DF8418BD7E8270F000084C00F8477020000E964020000488B4D1833FF488B4520448BF7482BC148C1F80385C07E4C8BF74C8D25A18A0B00488B1C0E4885DB741F488B03493BC40F8555020000488D43188B08443BF97C088B5004443BFA7E2A488B4D1841FFC6488B45204883C608482BC148C1F803443BF07CBD48C7C1FFFFFFFF488BC1E9010200003BCA7FED0F1F00413BCF7417FFC7FFC13BCA7EF348C7C1FFFFFFFF488BC1E9DE010000488B03493BC40F85F40100008B43080FB7C00FB7CF48C1E110480BC8488BC1E9BA0100000FB7C00FB7CF48C1E110480BC8488BC1E9A5010000488B4D0841B901000000488B9C24800000004D8BC7BA1904000048895C2420488B01FF10C70301000000E974010000488B8424800000004863304183FFFF750B488BFE488BC6E95A010000488B4D1833FF488B4520482BC14C896C246048C1F803448BEF85C07E7A448BF74C8D2581890B004A8B1C314885DB743C488B03493BC40F854B0100008B4308413BC77528488B03493BC40F8542010000488D43188B088B50043BCA7F0F8BC7903BC67430FFC1FFC03BCA7EF4488B4D1841FFC5488B45204983C608482BC148C1F803443BE87CA04C8B6C2460488BC7E9C60000004863F94C8B6C2460488BC7E9B6000000488B452033FF482B4518448BFF4C8BB4248000000048C1F80341890685C074694863C8B80400000048F7E148C7C1FFFFFFFF480F40C1488BC8E8BEA7EEFF4C8BF841393E7E438BF74C8D25B5880B00488BD866660F1F840000000000488B4D18488B0C0E4885C97411488B01493BC40F85840000008B41088903FFC74883C6084883C304413B3E7CD3498BC7EB2883FA0175214585C07405443BC27517488B4908E8A6B2FDFF488B842480000000C7000100000033C0488B5C2468488B6C24704883C430415F415E415C5F5EC3488BCBFF5020E9A4FDFFFF488BCBFF5010E919FEFFFF488BCBFF5010E9ADFEFFFF488BCBFF5020E9B7FEFFFFFF5010E977FFFFFF0F1F00745416008D54160018571600A654160075551600A455160064561600";
+        const char* digits = "0123456789ABCDEF";
+        const auto address = snapshot.atonpTrackerBase + 0x165430;
+        if (!ModuleContains(snapshot,address,strlen(hex)/2)) return false;
+        for (std::size_t i=0;i<strlen(hex)/2;++i) {
+            unsigned char b=0;
+            if (!SafeReadValue(reinterpret_cast<void*>(address+i),b) || digits[b>>4]!=hex[2*i] || digits[b&15]!=hex[2*i+1]) return false;
+        }
+        return true;
+    }
+    struct Research30625Ranges {
+        std::uintptr_t begin=0,end=0;
+        std::vector<std::array<std::uint64_t,4>> ranges;
+        bool operator==(const Research30625Ranges& b) const { return begin==b.begin && end==b.end && ranges==b.ranges; }
+    };
+    bool Research30625ReadRanges(const Snapshot& s,const Research30625Coordinates& c,Research30625Ranges& out) {
+        if (c.method!=s.atonpTrackerBase+0x165430 || c.provider<0x10000 || c.provider>UINTPTR_MAX-0x28) return false;
+        const auto read=[](std::uintptr_t a,auto& v){return a>=0x10000 && SafeReadValue(reinterpret_cast<void*>(a),v);};
+        if (!read(c.provider+0x18,out.begin) || !read(c.provider+0x20,out.end) || out.begin>out.end || out.begin%8 || out.end%8 || (out.end-out.begin)/8>256) return false;
+        for(auto p=out.begin;p<out.end;p+=8) {
+            std::uintptr_t item=0,vt=0; std::uint32_t id=0; std::int32_t lo=0,hi=0;
+            if (!read(p,item) || item<0x10000 || item>UINTPTR_MAX-0x20 || !read(item,vt) || vt!=s.atonpTrackerBase+0x21DF68 || !read(item+8,id) || !read(item+0x18,lo) || !read(item+0x1C,hi) || lo<0 || hi<lo || hi>1000000) return false;
+            out.ranges.push_back({item,id,static_cast<std::uint64_t>(lo),static_cast<std::uint64_t>(hi)});
+        }
+        return true;
+    }
+
     // Passive inventory only. No UI dispatch, native getter invocation, witness
     // import, profile write or dynamic production authorization is performed here.
     std::wstring DescribeUnknownTrackerBuild(const Snapshot& snapshot)
@@ -13692,6 +13782,9 @@ DWORD sehCode = 0;
                 std::any_of(records.begin(), records.end(), [vt](const RttiVtableRecord& r) { return r.vtable == vt; });
         };
         const bool countCode = Research30625CountCode(snapshot);
+        const bool coordinateCode = Research30625CoordinateCode(snapshot);
+        const bool providerCode = Research30625ProviderCode(snapshot);
+        out << L"MC 17.3 coordinate code identity: " << (coordinateCode ? L"exact" : L"not verified") << L"\r\n";
         out << L"MC 17.3 count code identity: " << (countCode ? L"exact" : L"not verified") << L"\r\n";
         // Include all matches, not a guessed winner. All offsets are candidates.
         for (std::size_t page = 1; page <= 4; ++page)
@@ -13725,12 +13818,32 @@ DWORD sehCode = 0;
                         else out << L"; count evidence rejected: object identity changed";
                     }
                     else out << L"; count evidence unavailable or unstable";
+                    Research30625Coordinates ca, cb;
+                    if (coordinateCode && vt == snapshot.atonpTrackerBase + 0x2126C8 &&
+                        Research30625ReadCoordinates(grid,ca) && Research30625ReadCoordinates(grid,cb) && ca==cb) {
+                        std::uintptr_t pg=0, gr=0, cv=0;
+                        if (SafeReadValue(reinterpret_cast<void*>(tab+po),pg) && pg==object &&
+                            SafeReadValue(reinterpret_cast<void*>(object+go),gr) && gr==grid &&
+                            SafeReadValue(reinterpret_cast<void*>(grid),cv) && cv==vt) {
+                            out << std::dec << L"; coordinate_index_count=" << ca.columns
+                                << L"; row_provider_method=";
+                            if (ModuleContains(snapshot,ca.method,1)) out << L"ATOnPTracker+0x" << std::hex << ca.method-snapshot.atonpTrackerBase;
+                            else out << L"outside Tracker module";
+                            out << L"; actual rows UNKNOWN (no provider call)";
+                            Research30625Ranges ra, rb; Research30625Coordinates cc;
+                            if (providerCode && Research30625ReadRanges(snapshot,ca,ra) && Research30625ReadRanges(snapshot,ca,rb) && ra==rb && Research30625ReadCoordinates(grid,cc) && cc==ca && SafeReadValue(reinterpret_cast<void*>(tab+po),pg) && pg==object && SafeReadValue(reinterpret_cast<void*>(object+go),gr) && gr==grid && SafeReadValue(reinterpret_cast<void*>(grid),cv) && cv==vt) {
+                                out << std::dec << L"; provider_range_descriptors=" << ra.ranges.size();
+                                for (const auto& r:ra.ranges) out << L" [id=" << r[1] << L", first=" << r[2] << L", last=" << r[3] << L"]";
+                            } else out << L"; provider range evidence unavailable or unsupported";
+                        } else out << L"; coordinate evidence rejected: object identity changed";
+                    } else out << L"; coordinate evidence unavailable or unstable";
+
                     out << L"\r\n";
                 }
             }
             out << L"page_index=" << std::dec << page-1 << L" page_candidates=" << count << L"\r\n";
         }
-        return out.str() + L"Research complete. No getter calls, no profile writes; save results for review.\r\n";
+        return out.str() + L"Research complete. No getter calls, no profile writes. Save results; next use the separate UIA/MSAA research tool (no native calls).\r\n";
     }
 
     void CacheDynamicTrackerProfile(const Snapshot& snapshot, const TrackerCompatibilityProfile& profile,
@@ -13841,11 +13954,16 @@ DWORD sehCode = 0;
             VerifiedTabViewVtableRva(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize) == 0)
         {
             TrackerCompatibilityProfile dynamic;
-            if (PrepareDynamicTrackerProfile(snapshot, dynamic)) trackerProfile = dynamic;
+            // Only the already-supported guided recipe may reuse historical dynamic
+            // discovery. A future unknown module is not a production ABI test.
+            const bool supportedGuidedRecipe = mcst::IsPreviouslyGuidedTracker(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize);
+            if (!supportedGuidedRecipe)
+                dynamic.diagnostic = L"Unknown build: no production native discovery; run Test Tracker and UIA/MSAA research.";
+            if (supportedGuidedRecipe && PrepareDynamicTrackerProfile(snapshot, dynamic)) trackerProfile = dynamic;
             else { trackerProfile.matched = false; trackerProfile.diagnostic += L"; " + dynamic.diagnostic +
                 L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) +
                 L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) +
-                L"; Test Tracker can collect passive evidence with Bridge V201."; }
+                L"; Test Tracker can collect passive evidence with Bridge V204."; }
         }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
@@ -13868,7 +13986,7 @@ DWORD sehCode = 0;
             g_dynamicTracker.candidate.matched = false;
             g_dynamicTracker.firstComplete = 0;
             g_dynamicTracker.failure = trackerProfile.diagnostic;
-            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V201 to collect a passive compatibility report; no native calls are made in that research path.";
+            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V204 to collect a passive compatibility report; no native calls are made in that research path.";
         }
 
         std::string flexGridRttiDiagnostic;

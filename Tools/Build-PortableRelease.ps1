@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$version = '1.22.80'
+$version = '1.22.83'
 $releaseTag = "v$version"
 $packageName = "MCST-Watchdog-$version-Windows-x64"
 
@@ -43,6 +43,10 @@ $files = [ordered]@{
     'RELEASE_NOTES.md' = 'RELEASE_NOTES.md'
     'COVERED_QUEUE_PROBE_TRIAL.txt' = 'COVERED_QUEUE_PROBE_TRIAL.txt'
     'Tools\Read-TrackerInstrumentFields.ps1' = 'MCExtras\Tools\Read-TrackerInstrumentFields.ps1'
+    'Tools\Read-TrackerAccessibility.ps1' = 'MCExtras\Tools\Read-TrackerAccessibility.ps1'
+    'Tools\Run-TrackerAccessibility.cmd' = 'MCExtras\Tools\Run-TrackerAccessibility.cmd'
+    'Tools\TrackerAccessibilityMsaa.cs' = 'MCExtras\Tools\TrackerAccessibilityMsaa.cs'
+    'Docs\MC17.3-Accessibility-Research.md' = 'TRACKER_RESEARCH.md'
     'LICENSE' = 'LICENSE'
 }
 
@@ -80,7 +84,7 @@ try {
         "MCST portable package $version"
         'Built from Release x64 with static /MT runtime linkage.'
         'Licensed under the MIT License. Copyright (c) 2026 Mika Tättäläinen.'
-        'The package contains only inert .ini.example templates; it contains no active INI files, credentials, PDB files, libraries, test executable, or source code.'
+        'The package contains only inert .ini.example templates; it contains no active INI files, credentials, PDB files, libraries, test executable, or C++ source code. The optional accessibility research helper includes its C# source.'
         ''
         'Files:'
     )

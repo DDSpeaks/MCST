@@ -60,6 +60,9 @@ int main(){
  memory[exact.atonpTrackerBase+0x2126C8+58*8]=exact.atonpTrackerBase+0x13CFC0;
  CODE_FIXTURE
  assert(Research30625CountCode(exact));
+ assert(Research30625CoordinateCode(exact));
+ memory[exact.atonpTrackerBase+0x16CC90]^=1;assert(!Research30625CoordinateCode(exact));
+ memory[exact.atonpTrackerBase+0x16CC90]^=1;
  memory[exact.atonpTrackerBase+0x13CEC0]^=1;assert(!Research30625CountCode(exact));
  memory[exact.atonpTrackerBase+0x13CEC0]^=1;exact.atonpTrackerPeTimestamp=0;assert(!Research30625CountCode(exact));
  constexpr uintptr_t grid=0x100000,head=0x200000,node=0x300000;
@@ -73,6 +76,17 @@ int main(){
  memory[node]=head;memory[node+8]=0;Research30625Counts badParent;assert(!Research30625ReadCounts(grid,badParent));
  memory[node+8]=head;memory[grid+0x2E0]=0x500000;Research30625Counts badVector;assert(!Research30625ReadCounts(grid,badVector));
  memory={{grid+0x2B8,head},{head+0x19,1},{head+8,head}};Research30625Counts empty;assert(Research30625ReadCounts(grid,empty)&&empty.sum==0);
+ Research30625Coordinates c,d;
+ memory={{grid+0x2F0,0x400000},{grid+0x2F8,0x400014},{grid+0x300,0x400020},{grid+0x2C8,0x500000},{0x500000,0x600000},{0x600000,0x700000}};
+ assert(Research30625ReadCoordinates(grid,c)&&c.columns==5&&c.method==0x700000);
+ assert(Research30625ReadCoordinates(grid,d)&&c==d);
+ memory[grid+0x2F8]=0x400021;assert(!Research30625ReadCoordinates(grid,d));
+ Research30625Coordinates pc; pc.provider=0x500000;pc.method=s.atonpTrackerBase+0x165430;
+ memory={{pc.provider+0x18,0x600000},{pc.provider+0x20,0x600008},{0x600000,0x700000},{0x700000,s.atonpTrackerBase+0x21DF68},{0x700008,7},{0x700018,2},{0x70001C,9}};
+ Research30625Ranges ra,rb;assert(Research30625ReadRanges(s,pc,ra)&&ra.ranges.size()==1&&ra.ranges[0][3]==9);
+ assert(Research30625ReadRanges(s,pc,rb)&&ra==rb);
+ memory[0x70001C]=1;Research30625Ranges bad;assert(!Research30625ReadRanges(s,pc,bad));
+ memory[0x70001C]=9;memory[0x700000]=0;assert(!Research30625ReadRanges(s,pc,bad));
  std::cout<<"Passive research report tests passed (mocked RTTI, locator and memory).\n";
 }
 '''
@@ -80,6 +94,9 @@ int main(){
 # Independent source-vs-DLL comparison is Tools/Verify-30625CountEvidence.py.
 witnesses=re.findall(r'\{0x([0-9A-F]+), "([0-9A-F]+)"\}', core)
 assert len(witnesses)==5
+coordinate_witnesses=re.findall(r'\{0x([0-9A-F]+), "([0-9A-F]+)" \}', core)
+assert len(coordinate_witnesses)==6
+witnesses+=coordinate_witnesses
 setup=[]
 for address,code in witnesses:
  for j,b in enumerate(bytes.fromhex(code)):
