@@ -1,7 +1,8 @@
-// Portable component tests of the actual Bridge session implementation.
+﻿// Portable component tests of the actual Bridge session implementation.
 // Win32 scheduling, private MC calls and INI writes are mocks; this is NOT a Windows/MC integration test.
 #include "../MCST.Shared/TrackerValidationPolicy.h"
 #include "../MCST.Shared/MCBridgeProtocol.h"
+#include "../MCST.Shared/BridgeStopSample.h"
 #include "../MCST.Shared/NativeLayoutDiscovery.h"
 #include <algorithm>
 #include <array>
@@ -32,8 +33,9 @@ ULONGLONG nowTick=100;
 DWORD fakeThread=1;
 bool badCode=false, failCall=false, overrun=false, truncated=false, emptyCells=false, alterRows=false, wrongWindow=false, pipeLive=true;
 std::size_t getterCalls=0, writes=0, failWriteAt=0, dispatches=0, cancelAtCall=0;
-bool sparseRows=false, largeCells=false, advanceTick=false,useMapped=false;
+bool sparseRows=false, largeCells=false, advanceTick=false,useMapped=false,badProviderInstance=false,changingCoordinates=false;
 int emptyPage=-1;
+bool normalMock=false,badSchema=false;
 std::map<std::wstring,std::map<std::wstring,std::wstring>> database;
 HANDLE CreateEventW(void*,bool,bool,const wchar_t*){return reinterpret_cast<HANDLE>(1);}
 DWORD WaitForSingleObject(HANDLE,DWORD){return WAIT_OBJECT_0;}
@@ -51,12 +53,13 @@ struct Snapshot {
 struct TrackerCompatibilityProfile {
     bool matched=false,externalVerified=false,isolatedTrial=false;
     ULONGLONG uiReadDeadline=0;
-    std::wstring mode,requiredGetterCode;
+    std::wstring mode,requiredGetterCode,name,source,diagnostic;
     DWORD atonpTrackerPeTimestamp=0;
     std::uint64_t atonpTrackerImageSize=0;
     std::uintptr_t tabViewVtableRva=0,flexGridVtableRva=0,getTextRva=0;
     std::size_t accountsPageOffset=0,openPositionsPageOffset=0,logsPageOffset=0,positionHistoryPageOffset=0,
         gridMemberOffset=0,rowsOffset1=0,rowsOffset2=0,getTextSlot=0;
+    std::array<std::vector<std::uintptr_t>,5> mappedPageTypes;
 };
 struct V153GridSectionResult {std::string name;std::wstring diagnostic;bool ok=false;std::uint32_t reportedRows=0;std::size_t callsAttempted=0,callsSucceeded=0;std::vector<std::vector<std::wstring>> rows;};
 struct RttiVtableRecord {std::uintptr_t vtable=0,completeObjectLocator=0;};
@@ -84,8 +87,8 @@ bool TrackerGetterCodeIdentity(const Snapshot&,std::uintptr_t,std::wstring& hash
     hash=L"identity";bytes=356;*code=badCode?L"mismatch":useMapped?L"11":GuidedCurrentGetterCode();return true;
 }
 std::array<std::uintptr_t,64> tabObject{};
-std::array<std::array<std::uintptr_t,64>,4> pageObjects{};
-std::array<std::array<std::uintptr_t,512>,4> gridObjects{};
+std::array<std::array<std::uintptr_t,64>,5> pageObjects{};
+std::array<std::array<std::uintptr_t,512>,5> gridObjects{};
 std::array<std::uintptr_t,128> vtableObject{};
 // Use a synthetic module base whose fixed vtable RVA maps to allocated mock memory.
 Snapshot TestSnapshot(){Snapshot s;if(useMapped){s.atonpTrackerPeTimestamp=0x6B2D7A2C;s.atonpTrackerSize=3371008;}s.atonpTrackerBase=reinterpret_cast<std::uintptr_t>(vtableObject.data())-(useMapped?0x2126C8:0x20F8A8);return s;}
@@ -101,6 +104,7 @@ int MCBridge_CallFlexGridGetTextWithSeh(void* grid,void*,unsigned row,unsigned c
     std::wstring value=emptyCells?L"":L"r"+std::to_wstring(row)+L"c"+std::to_wstring(col);
     if(emptyPage>=0&&grid==gridObjects[static_cast<std::size_t>(emptyPage)].data())value.clear();
     if(sparseRows&&row!=0&&row!=9999)value.clear();
+    if(normalMock&&grid==gridObjects[4].data()&&col==7&&!value.empty())value=row==9999?L"Stop":L"Market";
     if(largeCells)value.assign(1000,L'x');
     if(truncated)value.assign(chars-1,L'x');
     std::copy(value.begin(),value.end(),buffer);buffer[value.size()]=0;
@@ -124,10 +128,11 @@ bool WritePrivateProfileStringW(const wchar_t* section,const wchar_t* key,const 
     database[section][key]=value;return true;
 }
 std::wstring DescribeUnknownTrackerBuild(const Snapshot&) { return L"RESEARCH ONLY - no native reads or profile writes"; }
-struct Research30625Coordinates {std::uint64_t columns=9;bool operator==(const Research30625Coordinates& o)const{return columns==o.columns;}};
+struct Research30625Coordinates {std::uint64_t columns=9,token=0;bool operator==(const Research30625Coordinates& o)const{return columns==o.columns&&token==o.token;}};
 bool Research30625CoordinateCode(const Snapshot&){return useMapped;}
 bool Research30625ProviderCode(const Snapshot&){return useMapped;}
-bool Research30625ReadCoordinates(std::uintptr_t,Research30625Coordinates& c){c.columns=9;return useMapped;}
+bool Research30625ProviderInstance(const Snapshot&,const Research30625Coordinates&){return useMapped&&!badProviderInstance;}
+bool Research30625ReadCoordinates(std::uintptr_t grid,Research30625Coordinates& c){c.columns=9;if(normalMock){constexpr unsigned sizes[]={8,9,7,9,23};for(unsigned i=0;i<5;++i)if(grid==reinterpret_cast<std::uintptr_t>(gridObjects[i].data()))c.columns=sizes[i]+(badSchema?1:0);}c.token=changingCoordinates?dispatches:0;return useMapped;}
 const native_discovery::TrackerLayout& AutomaticTrackerLayout(const Snapshot&){
     static native_discovery::TrackerLayout l;l.found=useMapped;l.gridVtable=0x2126C8;l.rows1=0xC78;l.rows2=0xC7C;l.getter.rva=0x13CFD0;l.getter.slot=60;l.getter.code={0x11};return l;
 }
@@ -137,8 +142,8 @@ std::vector<RttiVtableRecord> ResolveRttiVtables(const Snapshot& s,const char* n
     static std::array<std::uint32_t,6> col{};
     auto ptr=reinterpret_cast<std::uintptr_t>(col.data());
     if(std::strstr(name,"TabView")) return {{s.atonpTrackerBase+0x1EB290,ptr}};
-    const char* names[]={"CAccountsPage","COpenPositionsPage","CLogsPage","CPositionsHistoryPage"};
-    for(unsigned i=0;i<4;++i)if(std::strstr(name,names[i]))return {{pageObjects[i][0],ptr}};
+    const char* names[]={"CAccountsPage","COpenPositionsPage","CLogsPage","CPositionsHistoryPage","CStrategyOrdersPage"};
+    for(unsigned i=0;i<5;++i)if(std::strstr(name,names[i]))return {{pageObjects[i][0],ptr}};
     return {};
 }
 bool ModuleContains(const Snapshot& s,std::uintptr_t a,std::size_t n){return a>=s.atonpTrackerBase&&n<=s.atonpTrackerSize&&a-s.atonpTrackerBase<=s.atonpTrackerSize-n;}
@@ -148,11 +153,11 @@ bool ModuleContains(const Snapshot& s,std::uintptr_t a,std::size_t n){return a>=
 void Require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 void Reset() {
     g_guidedSession=GuidedSession{};badCode=failCall=overrun=truncated=emptyCells=alterRows=wrongWindow=false;
-    getterCalls=writes=failWriteAt=dispatches=cancelAtCall=0;sparseRows=largeCells=advanceTick=useMapped=false;emptyPage=-1;pipeLive=true;database.clear();fakeThread=1;nowTick=100;
+    getterCalls=writes=failWriteAt=dispatches=cancelAtCall=0;sparseRows=largeCells=advanceTick=useMapped=badProviderInstance=changingCoordinates=false;emptyPage=-1;normalMock=badSchema=false;pipeLive=true;database.clear();fakeThread=1;nowTick=100;
     tabObject={};pageObjects={};gridObjects={};vtableObject={};
     const auto s=TestSnapshot();
     vtableObject[60]=s.atonpTrackerBase+0x13EE40;
-    for(std::size_t p=0;p<4;++p) {
+    for(std::size_t p=0;p<5;++p) {
         tabObject[kGuidedPageOffsets[p]/sizeof(std::uintptr_t)]=reinterpret_cast<std::uintptr_t>(pageObjects[p].data());
         pageObjects[p][0x118/sizeof(std::uintptr_t)]=reinterpret_cast<std::uintptr_t>(gridObjects[p].data());
         gridObjects[p][0]=reinterpret_cast<std::uintptr_t>(vtableObject.data());PutRows(p,2);
@@ -212,6 +217,7 @@ int main() {
         for(std::size_t p=0;p<4;++p)PutRows(p,10000);
         Begin();ReadAndConfirmAll();
         Require(response.find("Page")!=std::string::npos||!response.empty(),"Missing page response");
+        Require(g_guidedSession.tables[0].populatedSlots==std::vector<unsigned>{0,9999},"Sparse slot indices lost");
         Require(g_guidedSession.tables[0].scanned==10000&&g_guidedSession.tables[0].rows.size()==2,"Capacity confused with data count");
         Require(g_guidedSession.tables[0].calls==120000&&g_guidedSession.tables[0].rows.back()[0]==L"r9999c1","Late data after empty gap was skipped");
         Require(dispatches>200,"Large tables did not yield between UI chunks");
@@ -308,14 +314,83 @@ int main() {
         Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)!=mcbridge::Status::Ok&&getterCalls==0&&writes==0,"Mapped trial attempted on old build");
         Reset();useMapped=true;
         {const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
-         for(unsigned i=0;i<4;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
+         for(unsigned i=0;i<5;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
         Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)==mcbridge::Status::Ok&&!g_guidedSession.progress.active&&getterCalls==0,"Current passive preflight accidentally called native getter");
         Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok&&g_guidedSession.researchTrial&&getterCalls==0&&writes==0,"Mapped mock trial preflight failed");
         Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t1",response)==mcbridge::Status::Ok&&getterCalls==1,"Mapped single-cell sample did not pass");
         Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t2",response)==mcbridge::Status::Ok&&response.find("COLUMNS\t8")!=std::string::npos,"Mapped bounded columns mismatch");
-        const auto calls=getterCalls;
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t3",response)==mcbridge::Status::Ok&&response.find("ROW_COUNT_STATUS\tUNCONFIRMED_NONEMPTY_SLOTS")!=std::string::npos,"Mapped full scan mislabeled count");
+        Require(response.find("POPULATED_SLOT_LAST\t1")!=std::string::npos,"Mapped last populated slot missing");
+        auto calls=getterCalls;
+        badProviderInstance=true;
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"1\t1",response)!=mcbridge::Status::Ok&&getterCalls==calls&&!g_guidedSession.progress.active,"Wrong provider instance was called");
+        badProviderInstance=false;
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok,"Mapped re-preflight failed");
         g_guidedSession.progress.phase={4,4,4,4};g_guidedSession.progress.rows={1,1,1,1};
         Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0&&getterCalls==calls,"Research trial committed production profile");
+        // Complete five-page mapped research, including Orders and repeat receipt.
+        Reset();useMapped=true;
+        {const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
+         for(unsigned i=0;i<5;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok,"Five-page trial preflight failed");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"ORDERS_FULL",response)!=mcbridge::Status::Ok&&getterCalls==0,"Orders full read without sample");
+        ReadAndConfirmAll();
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"ORDERS_SAMPLE",response)==mcbridge::Status::Ok&&response.find("ORDERS_PHASE\t2")!=std::string::npos,"Orders sample failed");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"ORDERS_FULL",response)==mcbridge::Status::Ok&&response.find("ORDERS_PHASE\t3")!=std::string::npos&&response.find("COMPLETE\t1")!=std::string::npos,"Orders full scan failed");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"RECHECK_MAPPED_CANDIDATE",response)!=mcbridge::Status::Ok,"Unconfirmed Orders allowed repeat receipt");
+        Require(Request(mcbridge::Command::ConfirmTrackerValidationPage,"4\t3\tALL_CELLS_COMPARED\tr0c1",response)!=mcbridge::Status::Ok,"Incorrect Orders count accepted");
+        Require(Request(mcbridge::Command::ConfirmTrackerValidationPage,"4\t2\tALL_CELLS_COMPARED\tr0c1",response)==mcbridge::Status::Ok,"Orders confirmation failed");
+        nowTick+=1001;
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"RECHECK_MAPPED_CANDIDATE",response)==mcbridge::Status::Ok&&response.find("CANDIDATE_REPEAT_STABLE")!=std::string::npos&&response.find("production_authorized=false")!=std::string::npos&&writes==0,"Stable candidate receipt missing or wrote profile");
+        PutRows(4,3);
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"RECHECK_MAPPED_CANDIDATE",response)==mcbridge::Status::Ok&&response.find("CANDIDATE_CHANGED_OR_UNSTABLE")!=std::string::npos&&writes==0,"Changed Orders accepted as stable");
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0,"Five-page candidate saved production profile");
+        Reset();useMapped=true;
+        {const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
+         for(unsigned i=0;i<5;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok,"Sparse Orders preflight");
+        for(unsigned step=1;step<=2;++step)Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t"+std::to_string(step),response)==mcbridge::Status::Ok,"Sample setup fail");
+        PutRows(4,25000);sparseRows=true;
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"ORDERS_SAMPLE",response)==mcbridge::Status::Ok&&response.find("SCANNED\t24")!=std::string::npos,"Sample exceeded bounds");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"ORDERS_FULL",response)==mcbridge::Status::Ok&&response.find("SCANNED\t25000")!=std::string::npos&&response.find("POPULATED_SLOT_LAST\t9999")!=std::string::npos,"Sparse Orders scan skipped late record");
+        // Same coordinate-vector dimensions but a changed identity must fail.
+        Reset();useMapped=true;
+        {const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
+         for(unsigned i=0;i<5;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok,"Coordinate churn preflight failed");
+        for(unsigned step=1;step<=2;++step)Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t"+std::to_string(step),response)==mcbridge::Status::Ok,"Coordinate churn sample failed");
+        PutRows(0,200);changingCoordinates=true;
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t3",response)!=mcbridge::Status::Ok&&!g_guidedSession.progress.active&&writes==0,"Inter-chunk coordinate identity change accepted");
+        // Normal exact mapped reader uses the real chunked validation code,
+        // never the old 12-column getter or missing history-row shortcut.
+        Reset();useMapped=normalMock=true;
+        const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
+        for(unsigned i=0;i<5;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,i==4?25000:2);}
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok,"Mapped normal fixture preflight");
+        auto verified=g_guidedSession.profile;verified.mode=L"mapped_verified_current";verified.isolatedTrial=false;
+        for(unsigned i=0;i<5;++i)verified.mappedPageTypes[i]={pageObjects[i][0]};
+        auto current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"accounts",0x58,1,100);
+        Require(current.ok&&current.rows.size()==2&&current.rows[0].size()==12&&current.rows[0][7].empty()&&current.callsSucceeded==14,"Mapped Accounts schema/padding failed");
+        emptyPage=1;current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"open_positions",0x68,1,1000);
+        Require(current.ok&&current.rows.empty(),"Mapped genuinely empty positions failed");emptyPage=-1;
+        PutRows(3,10000);sparseRows=true;
+        current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"position_history",0x78,1,5000);
+        Require(current.ok&&current.rows.size()==2&&current.rows.back()[0]==L"r9999c1"&&current.callsSucceeded==80000,"Mapped full history lost late populated slot");
+        PutRows(2,10000);sparseRows=false;
+        current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"recent_logs",0x80,1,200);
+        Require(current.ok&&current.rows.size()==200&&current.callsSucceeded<60000,"Mapped bounded recent logs failed");
+        sparseRows=true;std::string stops;
+        Require(ReadMappedCurrentOrderStops(mapped,g_guidedSession.tabView,verified,stops)&&stops.find("ORDERS198 123 25000\n")==0&&stops.find("9999\t")!=std::string::npos&&stops.find("\n0\t")==std::string::npos,"Mapped full Orders stop serialization failed");
+        mcst::PerformanceRows parsed;Require(mcst::ParseOrderStops(std::wstring(stops.begin(),stops.end()),123,parsed)&&parsed.size()==1&&parsed[0][7]==L"Stop"&&parsed[0][3]==L"r9999c3"&&parsed[0][19]==L"r9999c19","Mapped normal Orders wire incompatible with actual Watchdog parser");
+        badSchema=true;current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"accounts",0x58,1,100);
+        Require(!current.ok&&current.rows.empty(),"Changed exact mapped schema accepted");badSchema=false;
+        pageObjects[1][0]^=1;calls=getterCalls;
+        current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"accounts",0x58,1,100);
+        Require(!current.ok&&getterCalls==calls,"Changed page identity invoked native getter");pageObjects[1][0]^=1;
+        badProviderInstance=true;current=ReadMappedCurrentTrackerSectionOnUi(mapped,g_guidedSession.tabView,verified,"accounts",0x58,1,100);
+        Require(!current.ok&&current.rows.empty(),"Invalid mapped provider accepted");
+        Require(writes==0,"Mapped normal flow wrote a profile");
+        std::cout<<"Mapped normal Accounts/Open Positions/Logs/History/Orders, missing schema and page identity: PASS\n";
         std::cout<<"Guided Tracker component tests passed (Win32/MC calls mocked).\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

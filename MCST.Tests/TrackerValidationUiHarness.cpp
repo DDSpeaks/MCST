@@ -90,6 +90,46 @@ int main(){
  const auto before=Text(&window,kOutput);
  Proc(&window,WM_COMMAND,static_cast<WPARAM>(kPage)|(static_cast<WPARAM>(CBN_SELCHANGE)<<16),0);
  check(Text(&window,kOutput)==before,"Research report vanished on page switch");
+ // Explicit queue: four pages x two steps, then Orders. No auto-Commit.
+ s.phase={};s.comparisons={};s.researchOnly=false;s.connected=true;s.nativeTrial=true;s.bridgeBuild=210;s.ordersPhase=0;s.saved=false;
+ Update(&window,s);check(GetDlgItem(&window,kBatch)->enabled,"V210 batch disabled");
+ Proc(&window,WM_COMMAND,kBatch,0);
+ auto waitRequest=[&]{if(s.worker.joinable())s.worker.join();s.busy=false;};
+ auto completeBatch=[&](unsigned page,unsigned step,bool ok=true){
+  Completion c;c.transport=true;c.status=ok?mcbridge::Status::Ok:mcbridge::Status::ExtractorCallFailed;c.command=mcbridge::Command::ReadTrackerValidationStep;
+  c.payload="MCST_TRACKER_VALIDATION_V1\nBRIDGE\t210\nACTIVE\t1\nNATIVE_TRIAL\t1\nMESSAGE\tsample\nPHASES";
+  auto phases=s.phase;if(page<4&&ok)phases[page]=step;
+  for(auto phase:phases)c.payload+="\t"+std::to_string(phase);
+  c.payload+="\nORDERS_PHASE\t"+std::to_string(page==4&&ok?step:s.ordersPhase)+"\nPAGE\t"+std::to_string(page)+"\nROWS\t1\nCOMPLETE\t"+std::string(step==3?"1":"0")+"\nSAMPLE\tsample\nEND\n";
+  Apply(&window,s,c);
+ };
+ for(unsigned page=0;page<4;++page)for(unsigned step=1;step<=2;++step){
+  waitRequest();check(lastRequest==std::to_string(page)+"\t"+std::to_string(step),"Batch sent wrong page or step");
+  completeBatch(page,step);
+ }
+ waitRequest();check(lastRequest=="ORDERS_SAMPLE","Batch omitted Orders");completeBatch(4,2);
+ check(!s.batchMode&&s.ordersPhase>=2&&!s.busy&&!GetDlgItem(&window,kSave)->enabled,"Sample queue did not halt for review");
+ Proc(&window,WM_COMMAND,kBatch,0);
+ for(unsigned page=0;page<4;++page){
+  waitRequest();check(lastRequest==std::to_string(page)+"\t3","Full batch sent wrong page");
+  completeBatch(page,3);
+ }
+ waitRequest();check(lastRequest=="ORDERS_FULL","Full batch omitted Orders");completeBatch(4,3);
+ check(!s.batchMode&&!s.busy&&!GetDlgItem(&window,kSave)->enabled,"Full batch did not halt or enabled commit");
+ check(s.ordersComparison.fullRead&&s.ordersPhase==3&&Page(&window)==4,"Orders data not retained");
+ SetDlgItemTextW(&window,kRows,L"1");SendDlgItemMessageW(&window,kCompared,BM_SETCHECK,BST_CHECKED,0);RememberForm(&window,s);
+ Proc(&window,WM_COMMAND,kConfirm,0);waitRequest();check(lastRequest=="4\t1\tALL_CELLS_COMPARED\tsample","Orders confirmation request wrong");
+ s.ordersPhase=4;for(unsigned i=0;i<4;++i)s.phase[i]=4;
+ Update(&window,s);check(GetDlgItem(&window,kSave)->enabled,"All five confirmed did not enable candidate recheck");
+ Proc(&window,WM_COMMAND,kSave,0);waitRequest();check(lastCommand==mcbridge::Command::ReadTrackerValidationStep&&lastRequest=="RECHECK_MAPPED_CANDIDATE","Candidate recheck used wrong command");
+ s.phase={};s.ordersPhase=0;Update(&window,s);Proc(&window,WM_COMMAND,kBatch,0);
+ waitRequest();completeBatch(0,1,false);
+ check(!s.batchMode&&!s.busy,"Rejected batch response advanced queue");
+ s.phase={};s.ordersPhase=0;Update(&window,s);Proc(&window,WM_COMMAND,kBatch,0);
+ waitRequest();completeBatch(1,1);
+ check(!s.batchMode&&!s.busy,"Unrelated page response advanced queue");
+ s.phase={};s.bridgeBuild=206;Update(&window,s);
+ check(!GetDlgItem(&window,kBatch)->enabled,"Old bridge allowed new batch");
  if(mockClipboardMemory)GlobalFree(mockClipboardMemory);
  std::cout<<"Actual Tracker UI component tests passed (Win32/clipboard/file dialogs mocked).\n";
 }

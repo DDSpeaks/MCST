@@ -1,0 +1,68 @@
+MCST-Watchdog 1.22.87 / Bridge V208 – Orders ja toistettava ehdokastodiste
+27.12.2026
+
+1.22.86:n käyttäjäraportissa neljän sivun täydet luvut ja käyttäjän
+vertailut onnistuivat: Accounts 4, Open Positions 3, Recent Logs 10000,
+Position History 2471. Nämä ovat aiemman raportin havainnot, eivät
+uuden version testituloksia. Orders ja AutoTrading tarvitsevat vielä
+todentamisen. Aiemmassa raportissa näkyi myös oikea brokeritili.
+
+TÄRKEÄÄ: vain aidosti eristetyssä paperi-MultiChartsissa, ilman oikeita
+tilejä/yhteyksiä/toimeksiantoja. Erillinen Watchdog-kansio ei riitä.
+Dokumentoimaton natiivilukukutsu voi kaataa/jumiuttaa MC:n. Älä korvaa
+MultiChartsin omia DLL:iä, muuta tuotantostrategiaa tai julkaise GitHubiin.
+
+1. Pura MCST-src testihakemistoon. Säilytä vanha Watchdog, Bridge, INI,
+   TradingData ja Git-työhakemisto (.git) varmuuskopiona.
+   VS2022 -> MCST.sln -> Release | x64 -> Build Solution.
+   Varmista Watchdog 1.22.87 ja Bridge-tiedostoversio 1.0.208.0.
+   Vaihda Bridge vain testin MC:n ollessa suljettu. Käynnistä eristetty
+   paperi-MC 17.0.30625.400; avaa Order and Position Tracker.
+   PowerLanguage-koodia tai brokerikohtaista API:a ei tarvita.
+
+2. Watchdog -> AutoTrading -> Test Tracker... -> valitse nimenomaisesti
+   oikea testin PID. Start / restart preflight.
+   Passiivinen esitutkimus ei kutsu yksityisiä funktioita.
+   Jos preflight hylätään, Save results... ja lähetä raportti.
+
+3. VAIN eristetyssä paperi-MC:ssä: Guarded paper trial, sitten
+   Run all paper samples. Mukana neljä normaalia sivua ja Orders
+   (enintään 24 rivipaikan näyte). Tarkista näytteet.
+   Read all remaining tables lukee kaikki viisi sivua kokonaan.
+   Orders voi kestää 180 s; muut sivut 120 s/sivu. Ei varhaista
+   lopetusta tyhjään riviin. Täydellisyys ei yksin todista todellista
+   rivimäärää; koordinaattivektorin indeksi 0 on edelleen tutkimatta.
+   ELAPSED_MS kertoo sivukohtaisen keston.
+
+4. Valitse jokainen viidestä sivusta ja vertaa palautetut arvot
+   MC:n todelliseen näyttöön. Syötä itse nähty oikea rivimäärä
+   ja vahvista vain tosiasiallinen vastaavuus. Orders: tarkista
+   instrumentti, tili, suunta, toimeksiantotyyppi, tila, määrä,
+   hinta/stop-hinta ja mahdolliset osatoteutukset siinä määrin
+   kuin ne näkyvät. Tyhjä Orders ei todista stop-kattavuutta.
+   Älä poista mahdollisia identtisiä lokirivejä duplikaatteina.
+
+5. Kun kaikki viisi on vahvistettu, Recheck candidate (report).
+   Se lukee kaikki viisi uudelleen ja vertaa raaka-arvoja,
+   rivipaikkoja, kapasiteettia ja koordinaattitodistetta.
+   Odota vähintään sekunti edellisen luvun jälkeen.
+   Voi kestää noin 11 minuuttia. CANDIDATE_REPEAT_STABLE tarkoittaa
+   vain muuttumatonta tutkimusnäytettä; CANDIDATE_CHANGED_OR_UNSTABLE
+   voi johtua myös normaalista P/L:n, ajan tai toimeksiannon muutoksesta.
+   Kumpikaan ei hyväksy tuotantoprofiilia eikä kirjoita profiilia.
+
+6. Save results... -> MCST-Tracker-Validation-1.22.87.txt.
+   Lähetä raportti myös keskeytyksen/hylkäyksen jälkeen.
+   Jos MC kaatuu, tallenna viimeinen raportti ja Windowsin virhetiedot.
+   Raportti voi sisältää tilitietoja; käsittele sitä yksityisesti.
+
+7. Erillinen AutoTrading-testi edelleen 1.22.85:n ohjeella:
+   AutoTrading -> Learn updated MultiCharts...; kolme inerttiä
+   papericharttia A/B/C ON ja yksi kontrolli D OFF. Syötä koko testin
+   todelliset ON/OFF määrät. Capture baseline; A OFF/ON, B OFF/ON,
+   C OFF/ON ja muuttumaton viimeinen kontrolli. Varmista MC:n näyttö.
+   Lähetä C:\Temp\MCST-Watchdog\AutoTradingResearch.txt.
+   Testin jälkeen AutoTrading OFF kaikille paperitesticharteille.
+
+Palautus: sulje testin MC; palauta testin Watchdog/Bridge ja asetukset.
+Tuotanto, vanhat hyväksytyt profiilit ja Stop Loss -menettely ennallaan.

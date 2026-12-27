@@ -1,4 +1,4 @@
-MCST-Watchdog 1.22.85 / Tracker Bridge V206.
+MCST-Watchdog 1.22.89 / Tracker Bridge V210.
 Source-only research candidate. Protocol V2 unchanged.
-Passive automatic layout discovery; guarded exact-image paper trial, no new profile saving.
+Five-page paper queues including Orders; repeat candidate evidence; bulk exact witnesses; no new profile saving.
 Native Windows x64 build and integrated MC test pending.

@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.85'
-$CommitMessage = 'Release v1.22.85: automatic native layout discovery and guarded paper validation'
+$ReleaseTag = 'v1.22.89'
+$CommitMessage = 'Release v1.22.89: integrated exact mapped Tracker and AutoTrading; retire telemetry'
 
 function Assert-ExitCode {
     param(

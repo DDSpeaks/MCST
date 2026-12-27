@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Portable source/package checks; does not replace Windows/MSVC validation."""
 from pathlib import Path
 import re
@@ -43,11 +43,11 @@ for project in root.rglob('*.vcxproj'):
     require('stdcpp17' in project.read_text(encoding='utf-8-sig'), f'{project.name}: missing C++17')
 
 rc = read('MCST.Watchdog/MCST.Watchdog.rc')
-require('FILEVERSION 1,22,85,0' in rc and 'PRODUCTVERSION 1,22,85,0' in rc, 'Watchdog version resource')
+require('FILEVERSION 1,22,89,0' in rc and 'PRODUCTVERSION 1,22,89,0' in rc, 'Watchdog version resource')
 bridge_rc = read('MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc')
-require('FILEVERSION 1,0,206,0' in bridge_rc, 'Bridge version resource')
+require('FILEVERSION 1,0,210,0' in bridge_rc, 'Bridge version resource')
 source = read('MCST.TrackerBridgeHost/MCTrackerBridge.cpp')
-require('kBridgeVersion = 206' in source, 'Bridge runtime version')
+require('kBridgeVersion = 210' in source, 'Bridge runtime version')
 trace = source[source.index('    void AppendExecutionTrace('):source.index('    std::wstring Lower(')]
 require(not re.search(r'ofstream|WriteFile|CreateFile|CreateDirectory', trace), 'Bridge trace still performs disk writes')
 require('WritePrivateProfileStringW(L"Compatibility", L"schema_version"' not in source,
@@ -92,7 +92,7 @@ require('scan found no readable candidate objects' not in learner,
         'Misleading generic discovery failure remains')
 require('RefreshDynamicResearchObjects' in learner, 'Captures must reuse bounded baseline object set')
 manager = read('MCST.Watchdog/CompatibilityManager.cpp')
-require('IsApprovedAutoTradingProfileMode' in manager and 'exact_verified_only' in manager and 'Charting is research only in 1.22.85' in manager,
+require('IsApprovedAutoTradingProfileMode' in manager and 'exact_verified_only' in manager and 'dedicated exact mapped reader; external profile blocked' in manager,
         'Exact verified AutoTrading compatibility gate missing')
 require('PersistAutoAdaptedCompatibilityProfile(' not in learner and 'IsAutoTradingAggregateReadValid' in learner,
         'AutoTrading candidate persistence or partial success regressed')
@@ -104,7 +104,7 @@ for resource in ['Assets/WatchdogHeaderLogo.png']:
     require((root / 'MCST.Watchdog' / resource).is_file(), f'Missing embedded asset {resource}')
 require(not list(root.rglob('*.ini')), 'Active user INI files must not be packaged')
 require(not list(root.rglob('*.exe')) and not list(root.rglob('*.dll')), 'Source package contains unvalidated binaries')
-require('BUILD_VALIDATION_1.22.85.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
+require('BUILD_VALIDATION_1.22.89.txt' in read('Tools/Validate-Release.ps1'), 'Release validation report path is stale')
 require('1.21.8' not in read('MCST.Watchdog/main.cpp'), 'Stale running Watchdog version')
 # Regressions for the MSVC errors reported from the first 1.22.0 Windows build.
 production_start = source.index('    bool BuildV153StatusReportSnapshot(')
@@ -157,7 +157,7 @@ require('else if (rowId == kButtonAutoMenu && command == kMenuAction1)\n        
         'Existing learning menu must share guided workflow')
 require('g_app.status = std::move(result->status);\n                UpdateCompatibilityLearningButton();' in startup,
         'Learning visibility is not refreshed after status changes')
-require('FindWindowW(L"MCSTGuidedResearch581",nullptr)' in startup,
+require('FindWindowW(L"MCSTGuidedResearch582",nullptr)' in startup,
         'Learning re-entry guard missing')
 # Separate MC executable processes from identified main-window instances.
 health = read('MCST.Watchdog/MultiChartsHealthMonitor.cpp')
@@ -238,8 +238,8 @@ require('priorEnabled == L"true"' in validation and 'GetPrivateProfileIntW' not 
         'Boolean enabled values must not be parsed as integer INI values')
 require('metadata read-back failed' in validation and 'PeekNamedPipe' in validation,
         'Commit must verify written metadata and check client cancellation')
-require("$version = '1.22.85'" in read('Tools/Build-PortableRelease.ps1') and
-        'MCST-Watchdog-1.22.85-Windows-x64' in read('.github/workflows/release.yml'),
+require("$version = '1.22.89'" in read('Tools/Build-PortableRelease.ps1') and
+        'MCST-Watchdog-1.22.89-Windows-x64' in read('.github/workflows/release.yml'),
         'Portable package/workflow version is stale')
 print(f'Final source checks: {checks}')
 
@@ -265,7 +265,7 @@ require('All four pages are empty' in ui_policy and 'reference cell mismatch' in
 print(f'Confirmation and export checks: {checks}')
 
 monthly = read('MCST.Watchdog/TradingPerformance.cpp')
-require('{0x58, 0x68, 0x80, 0x78}' in validation and '{12, 8, 6, 8}' in validation, 'Position History is missing from guided pages')
+require('{0x58, 0x68, 0x80, 0x78, 0x60}' in validation and '{12, 8, 6, 8, 22}' in validation, 'Position History is missing from guided pages')
 require('tracker_position_history_page_offset' in validation and 'Profile.Guided-Tracker-History-' in validation and '{L"minimum_bridge_build", L"195"}' in validation, 'History profile is not isolated/version gated')
 require('rank(left)>rank(right)' in source and 'Profile.Guided-Tracker-History-' in source, 'Four-page profile is not preferred over three-page profile')
 require('GuidedRunPage(read,3,3' in validation and 'table.complete' in validation, 'Normal History read is not a complete chunk scan')
@@ -412,28 +412,17 @@ require('HMACSHA256' in access and 'HMACSHA256' in msaa, 'Redaction tokens missi
 require('Read-TrackerAccessibility.ps1' in read('Tools/Build-PortableRelease.ps1') and 'TrackerAccessibilityMsaa.cs' in read('Tools/Build-PortableRelease.ps1'), 'Portable research tool missing')
 print(f'Checks including explicit compatibility and accessibility research guards: {checks}')
 
-require('MC 17.0.30625.400 is research only in V206' in source and 'Unknown build: no production native discovery' in production,
+require('MC 17.0.30625.400 requires the dedicated exact mapped reader' in source and 'Unknown build: no production native discovery' in production and 'PrepareVerifiedMappedTrackerProfile(snapshot)' in production,
         'Unknown native Tracker may be activated')
 require('mcst::MayReadExternalTracker(' in source and 'L"user_approved"' in source,
         'New external Tracker requires explicit approval and code witness')
 print(f'Checks including explicit native Tracker compatibility gate: {checks}')
 
-# 1.22.85 separate PL telemetry transport: read-only research, deliberately not a production source.
-plsignal=read('MCST.TrackerBridgeHost/PowerLanguage/MCST_PL_TelemetryReporter_SIGNAL.txt')
-plwriter=read('MCST.TrackerBridgeHost/PLTelemetryWriter.inl')
-plview=read('MCST.Watchdog/PLTelemetryView.h')
-plpolicy=read('MCST.Shared/PLTelemetry.h')
-require('MCBridge_PL_Frame' in read('MCST.TrackerBridgeHost/MCTrackerBridge.def') and '#include "PLTelemetryWriter.inl"' in source, 'PL telemetry export wiring')
-require('ResearchEnabled(False)' in plsignal and 'PaperAccount("")' in plsignal and 'GetAppInfo(aiStrategyAuto)' in plsignal and 'GetPositionQuantity' in plsignal, 'PL combined signal opt-in and documented reads')
-require(not re.search(r'(?im)^\s*(buy|sell|sellshort|buytocover|setstoploss|setprofittarget)\b',plsignal),'PL telemetry cannot place orders')
-require('MoveFileExW' in plwriter and 'MOVEFILE_REPLACE_EXISTING' in plwriter and 'GetProcessTimes' in plwriter, 'PL atomic file and process stamp')
-require('MaxAgeMs=35000' in plpolicy and 'actualBirth==f.birth' in plpolicy and 'scanComplete&&!expected.empty()' in plpolicy, 'PL stale/expected coverage policy')
-require('plview::Show(hwnd)' in startup and 'PowerLanguage telemetry (test)' in startup and 'SetTimer(hwnd,1,10000' in plview, 'PL local UI refresh')
-require('UNKNOWN / INCOMPLETE' in plview and 'never summed across reporters' in plview, 'PL research scope labels')
-require('pltelemetry' not in read('MCST.Watchdog/StatusReport.cpp') and 'pltelemetry' not in read('MCST.Watchdog/AutoTradingReader.cpp'), 'PL research does not promote to production reports')
-require('MCST_PL_TelemetryReporter_SIGNAL.txt' in read('Tools/Build-PortableRelease.ps1'), 'PL signal portable packaging')
-print(f'Unified PL telemetry checks: {checks}')
-
+# Retired experimental PL transport. A no-op export keeps old study imports
+# from failing, but no telemetry files, signals, menu or data path is active.
+require('MCBridge_PL_Frame(int,const char*,int,const char*){return -1;}' in source, 'Retired telemetry ABI must be inert')
+require('PLTelemetry' not in startup and 'plview::Show' not in startup, 'Telemetry UI removed')
+require('PLTelemetryWriter.inl' not in source and 'PLTelemetry' not in read('Tools/Build-PortableRelease.ps1'), 'Telemetry excluded from runtime and packaging')
 # Native relayout automatic research and restricted explicit current-image trial.
 native_layout=read('MCST.Shared/NativeLayoutDiscovery.h')
 native_patterns=read('MCST.Shared/NativeDiscoveryPatterns.h')
@@ -447,5 +436,24 @@ require('AutomaticChartLayout(*charting,peTimestamp)' in atr and 'AutomaticChart
 require('0x1A8' in atr and 'object.bytes.assign(kDynamicPrefixSize,0xff)' in atr,'Bounded targeted object read retains only candidate byte')
 require('TEST_HOST_NO_LIVE_MAPPED_TRIAL' in guided_native and 'if(session.researchTrial)return fail' in guided_native,'New trial explicit and cannot save')
 require('Research30625ProviderCode(snapshot)' in guided_native and 'mapped_research_trial' in guided_native and 'Orders anchors or mapped capacity' in guided_native,'Guarded trial checks exact provider and Orders sample')
-require('if(s->nativeTrial)return 0;' in read('MCST.Watchdog/TrackerValidation.cpp') and 'Guarded paper trial' in read('MCST.Watchdog/TrackerValidation.cpp'),'Explicit user trial and blocked profile activation')
-print(f'Adaptive native layout discovery and paper-trial checks: {checks}')
+trial_ui=read('MCST.Watchdog/TrackerValidation.cpp')
+require('Guarded paper trial' in trial_ui and 'RECHECK_MAPPED_CANDIDATE' in trial_ui and 'if(!CandidateReady(*s))return 0;' in trial_ui,'Explicit user trial and candidate recheck gate')
+require('ORDERS_FULL' in guided_native and 'GuidedRunPage(session,4,full?3u:2u' in guided_native and 'Orders grid aliases another page' in guided_native,'Chunked full Orders read uses exact mapped anchors')
+require('first.populatedSlots==second.populatedSlots&&first.rows==second.rows' in guided_native and 'production_authorized=false; profile_written=false' in guided_native,'Repeat receipt checks every cell; no production profile')
+require('output->coordinateWitness==result.coordinateWitness' in guided_native,'Mapped coordinate witness checked across chunks')
+require('id==kTrial&&!pid' in trial_ui,'Guarded trial requires an explicitly selected process')
+
+require('basePrimary' in native_layout and 'baseAliases' in native_layout and 'wrapper==13' in atr and 'base==13' in atr,'Two independently exact runtime types, never mixed aliases')
+require('wrapper primary hits=' in atr and 'best rejected alias count=' in atr and 'PID ' in atr,'Per-process candidate diagnostic')
+require('g_dynamicResearchPid' in atr and 'selectedPid?finalIds.count(selectedPid)!=0:finalIds==processIds' in atr,'Explicit scope and stable process set')
+require('Baseline candidate counts differ' in atr and 'No profile authorized. Do not toggle.' in atr,'Baseline independent count gate plus saved rejection')
+require('now.exactKind!=object.exactKind' in atr and 'f->exactKind!=old.exactKind' in atr,'Exact kind continuity')
+require('Isolated test PID (0 = all)' in startup and 'StartAutoTradingResearchSession(path,diagnostic,pid,on,off)' in startup,'Explicit PID research UI')
+require('CountVerifiedMappedStrategies' in atr and 'strictVerifiedPopulation' in atr and 'ev.aliasHits!=12*(ev.wrapperObjects+ev.baseObjects)' in atr,'Exact complete AutoTrading population guard')
+require('mapped_verified_current' in source and 'PrepareVerifiedMappedTrackerProfile' in source and 'ReadMappedCurrentTrackerSectionOnUi' in guided_native,'Verified mapped normal read dispatch')
+require('mapped_page_type_changed' in guided_native and 'mapped_capacity_outside_verified_bounds' in guided_native and 'Mapped page column schema changed' in guided_native,'Mapped types/capacity/schema guarded')
+require('ReadMappedCurrentOrderStops' in guided_native and 'ORDERS198 ' in guided_native and 'row[col-1]' in guided_native,'Full native Orders read and known stop-row mapping')
+require('row.resize(12)' in guided_native and 'bounded newest monitoring window' in guided_native,'Wire-compatible Accounts and bounded Logs')
+require('Remaining native calls withheld' in source or 'remaining native calls withheld for this refresh' in source,'No repeat mapped native calls after failed section')
+require('processSet==g_cachedProcessSet' in atr and 'finalSet!=processSet' in atr,'Process-set-sensitive AutoTrading cache')
+print(f'Adaptive native layout discovery, verified normal read and paper-trial checks: {checks}')

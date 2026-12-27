@@ -43,7 +43,8 @@
 #include <array>
 #include "../MCST.Shared/TrackerValidationPolicy.h"
 #include "../MCST.Shared/AutomaticBridgePolicy.h"
-#include "PLTelemetryWriter.inl"
+// Deprecated experimental telemetry ABI; no data collection or writes.
+extern "C" __declspec(dllexport) int __stdcall MCBridge_PL_Frame(int,const char*,int,const char*){return -1;}
 #include "../MCST.Shared/NativeLayoutDiscovery.h"
 
 #pragma comment(lib, "user32.lib")
@@ -55,7 +56,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 206;
+    constexpr int kBridgeVersion = 210;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -840,6 +841,7 @@ namespace
         std::uintptr_t flexGridVtableRva = 0;
         std::uintptr_t getTextRva = 0;
         bool allowAdaptiveFlexGridIdentity = false;
+        std::array<std::vector<std::uintptr_t>,5> mappedPageTypes;
     };
 
     std::wstring TrimCompatibilityValue(std::wstring value)
@@ -966,11 +968,11 @@ namespace
             return profile;
         }
 
-        // V206 has no authorized native recipe for the smaller new allocation.
+        // The mapped current reader uses a dedicated code-checked recipe, not external INI.
         // Even a manually enabled stale INI must not bypass that hard block.
         if (mcst::IsTrackerResearchOnly30625(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize))
         {
-            profile.diagnostic = L"MC 17.0.30625.400 is research only in V206; use the documented accessibility probe.";
+            profile.diagnostic = L"MC 17.0.30625.400 requires the dedicated exact mapped reader; external profile blocked.";
             return profile;
         }
 
@@ -8439,6 +8441,8 @@ DWORD sehCode = 0;
         const TrackerCompatibilityProfile&, const char*, std::size_t,
         unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
 
+    V153GridSectionResult ReadMappedCurrentTrackerSectionOnUi(const Snapshot&,std::uintptr_t,const TrackerCompatibilityProfile&,const char*,std::size_t,unsigned int,unsigned int);
+
     V153GridSectionResult ReadV153GridSection(
         const Snapshot& snapshot,
         const std::vector<RttiVtableRecord>& flexGridRttiVtables,
@@ -8452,6 +8456,7 @@ DWORD sehCode = 0;
         unsigned int maxRowsToReturn,
         unsigned int emptyRowsToStop)
     {
+        if(profile.mode==L"mapped_verified_current")return ReadMappedCurrentTrackerSectionOnUi(snapshot,tabView,profile,name,pageOffset,firstColumn,maxRowsToReturn);
         if (profile.mode == L"validated_current")
             return ReadValidatedTrackerSectionOnUi(snapshot, flexGridRttiVtables, tabView,
                 profile, name, pageOffset, firstColumn, columnCount,
@@ -13339,7 +13344,7 @@ DWORD sehCode = 0;
         // Runs under V153GridReadLockGuard. Unknown builds never inherit fixed RVAs.
         if (snapshot.atonpTrackerPeTimestamp == 0x6B2D7A2C && snapshot.atonpTrackerSize == 3371008)
         {
-            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V206.";
+            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V210.";
             return false;
         }
 
@@ -13556,11 +13561,11 @@ DWORD sehCode = 0;
         {
             const auto length = strlen(w.hex) / 2;
             if (!ModuleContains(snapshot, snapshot.atonpTrackerBase + w.rva, length)) return false;
-            for (std::size_t j = 0; j < length; ++j)
-            {
-                unsigned char byte = 0;
-                if (!SafeReadValue(reinterpret_cast<void*>(snapshot.atonpTrackerBase + w.rva + j), byte) ||
-                    digits[byte >> 4] != w.hex[2*j] || digits[byte & 15] != w.hex[2*j+1]) return false;
+            std::vector<unsigned char> code(length);
+            if(!SafeReadBytes(reinterpret_cast<void*>(snapshot.atonpTrackerBase+w.rva),code.data(),length))return false;
+            for(std::size_t j=0;j<length;++j){
+                const auto byte=code[j];
+                if(digits[byte>>4]!=w.hex[2*j]||digits[byte&15]!=w.hex[2*j+1])return false;
             }
         }
         return true;
@@ -13641,10 +13646,11 @@ DWORD sehCode = 0;
         for (const auto& w : witnesses) {
             const auto length = strlen(w.hex) / 2;
             if (!ModuleContains(snapshot, snapshot.atonpTrackerBase + w.rva, length)) return false;
-            for (std::size_t j=0; j<length; ++j) {
-                unsigned char byte=0;
-                if (!SafeReadValue(reinterpret_cast<void*>(snapshot.atonpTrackerBase+w.rva+j),byte) ||
-                    digits[byte>>4]!=w.hex[2*j] || digits[byte&15]!=w.hex[2*j+1]) return false;
+            std::vector<unsigned char> code(length);
+            if(!SafeReadBytes(reinterpret_cast<void*>(snapshot.atonpTrackerBase+w.rva),code.data(),length))return false;
+            for(std::size_t j=0;j<length;++j){
+                const auto byte=code[j];
+                if(digits[byte>>4]!=w.hex[2*j]||digits[byte&15]!=w.hex[2*j+1])return false;
             }
         }
         return true;
@@ -13652,9 +13658,10 @@ DWORD sehCode = 0;
     struct Research30625Coordinates {
         std::uintptr_t begin=0,end=0,limit=0,provider=0,vtable=0,method=0;
         std::uint64_t columns=0;
+        std::vector<std::uint32_t> indices;
         bool operator==(const Research30625Coordinates& b) const {
             return begin==b.begin && end==b.end && limit==b.limit && provider==b.provider &&
-                vtable==b.vtable && method==b.method && columns==b.columns;
+                vtable==b.vtable && method==b.method && columns==b.columns && indices==b.indices;
         }
     };
     // GetText resolves its second coordinate via a 32-bit index vector at +0x2F0.
@@ -13666,8 +13673,20 @@ DWORD sehCode = 0;
             out.begin>out.end || out.end>out.limit || (out.begin%4) || (out.end%4) || (out.limit%4) ||
             (!out.begin && out.limit) || (out.limit-out.begin)/4>4096) return false;
         out.columns=(out.end-out.begin)/4;
+        out.indices.resize(static_cast<std::size_t>(out.columns));
+        if(out.columns&&!SafeReadBytes(reinterpret_cast<void*>(out.begin),out.indices.data(),
+            out.indices.size()*sizeof(std::uint32_t)))return false;
         if (!read(grid+0x2C8,out.provider) || !read(out.provider,out.vtable) || !read(out.vtable,out.method)) return false;
         return out.method>=0x10000;
+    }
+
+    // The provider family must belong to the same exact module before the
+    // getter is invoked. Never dispatch the undocumented provider virtual
+    // method directly: its branches include allocation and indirect calls.
+    bool Research30625ProviderInstance(const Snapshot& snapshot,const Research30625Coordinates& c) {
+        return c.provider>=0x10000 && c.method==snapshot.atonpTrackerBase+0x165430 &&
+            ModuleContains(snapshot,c.vtable,sizeof(std::uintptr_t)) &&
+            ModuleContains(snapshot,c.method,1);
     }
 
     // Passive evidence for provider range descriptors, not populated row counts.
@@ -13677,9 +13696,12 @@ DWORD sehCode = 0;
         const char* digits = "0123456789ABCDEF";
         const auto address = snapshot.atonpTrackerBase + 0x165430;
         if (!ModuleContains(snapshot,address,strlen(hex)/2)) return false;
-        for (std::size_t i=0;i<strlen(hex)/2;++i) {
-            unsigned char b=0;
-            if (!SafeReadValue(reinterpret_cast<void*>(address+i),b) || digits[b>>4]!=hex[2*i] || digits[b&15]!=hex[2*i+1]) return false;
+        const auto length=strlen(hex)/2;
+        std::vector<unsigned char> code(length);
+        if(!SafeReadBytes(reinterpret_cast<void*>(address),code.data(),length))return false;
+        for(std::size_t i=0;i<length;++i){
+            const auto b=code[i];
+            if(digits[b>>4]!=hex[2*i]||digits[b&15]!=hex[2*i+1])return false;
         }
         return true;
     }
@@ -13689,7 +13711,7 @@ DWORD sehCode = 0;
         bool operator==(const Research30625Ranges& b) const { return begin==b.begin && end==b.end && ranges==b.ranges; }
     };
     bool Research30625ReadRanges(const Snapshot& s,const Research30625Coordinates& c,Research30625Ranges& out) {
-        if (c.method!=s.atonpTrackerBase+0x165430 || c.provider<0x10000 || c.provider>UINTPTR_MAX-0x28) return false;
+        if (!Research30625ProviderInstance(s,c) || c.provider<0x10000 || c.provider>UINTPTR_MAX-0x28) return false;
         const auto read=[](std::uintptr_t a,auto& v){return a>=0x10000 && SafeReadValue(reinterpret_cast<void*>(a),v);};
         if (!read(c.provider+0x18,out.begin) || !read(c.provider+0x20,out.end) || out.begin>out.end || out.begin%8 || out.end%8 || (out.end-out.begin)/8>256) return false;
         for(auto p=out.begin;p<out.end;p+=8) {
@@ -13749,6 +13771,52 @@ DWORD sehCode = 0;
             a==againA&&b==againB&&SafeReadValue(reinterpret_cast<void*>(grid),vt)&&vt==snapshot.atonpTrackerBase+l.gridVtable;
     }
 
+    // Embeds only the exact user-tested 30625 image and checked recipe. An
+    // external INI or a new candidate alone cannot select this normal reader.
+    TrackerCompatibilityProfile PrepareVerifiedMappedTrackerProfile(const Snapshot& snapshot)
+    {
+        TrackerCompatibilityProfile p;p.mode=L"unknown";
+        if(!mcst::IsTrackerResearchOnly30625(snapshot.atonpTrackerPeTimestamp,snapshot.atonpTrackerSize)||
+           !snapshot.trackerFound||!snapshot.trackerInSameProcess||!snapshot.trackerThreadId){
+            p.diagnostic=L"Exact mapped Tracker or local Tracker window unavailable.";return p;
+        }
+        const auto& layout=AutomaticTrackerLayout(snapshot);
+        if(!AutomaticTrackerLiveWitness(snapshot,layout)||layout.gridVtable!=0x2126C8||
+           layout.rows1!=0xC78||layout.rows2!=0xC7C||layout.getter.rva!=0x13CFD0||
+           layout.getter.slot!=60||!Research30625CoordinateCode(snapshot)||!Research30625ProviderCode(snapshot)){
+            p.diagnostic=L"Exact validated mapped Tracker code/layout witness mismatch; native calls blocked.";return p;
+        }
+        std::string detail;auto rtti=ResolveRttiVtables(snapshot,".?AVCATPTTabView@ATOnPTracker@@",detail);
+        std::uintptr_t primary=0;
+        for(const auto& record:rtti){
+            std::uint32_t off=0;
+            if(!SafeReadValue(reinterpret_cast<void*>(record.completeObjectLocator+4),off)||off!=0)continue;
+            if(primary&&primary!=record.vtable){p.diagnostic=L"Ambiguous mapped Tracker tab type.";return p;}
+            primary=record.vtable;
+        }
+        if(!primary||!ModuleContains(snapshot,primary,sizeof(std::uintptr_t))){
+            p.diagnostic=L"Mapped Tracker tab type unavailable.";return p;
+        }
+        constexpr const char* names[]={".?AVCAccountsPage@ATOnPTracker@@",".?AVCOpenPositionsPage@ATOnPTracker@@",
+            ".?AVCLogsPage@ATOnPTracker@@",".?AVCPositionsHistoryPage@ATOnPTracker@@",".?AVCStrategyOrdersPage@ATOnPTracker@@"};
+        for(std::size_t i=0;i<5;++i){
+            auto types=ResolveRttiVtables(snapshot,names[i],detail);
+            if(types.empty()&&i<4){p.diagnostic=L"Mapped Tracker page type unavailable.";return p;}
+            for(const auto& t:types)if(ModuleContains(snapshot,t.vtable,sizeof(std::uintptr_t)))p.mappedPageTypes[i].push_back(t.vtable);
+            if(p.mappedPageTypes[i].empty()&&i<4){p.diagnostic=L"Mapped Tracker page identity unavailable.";return p;}
+        }
+        p.matched=true;p.externalVerified=true;p.mode=L"mapped_verified_current";
+        p.name=L"MC17 30625 exact mapped five-page reader";p.source=L"Verified 1.22.86/87 table reads and independent history export";
+        p.diagnostic=L"Exact current-image witness verified; guarded UI-thread read only.";
+        p.atonpTrackerPeTimestamp=snapshot.atonpTrackerPeTimestamp;p.atonpTrackerImageSize=snapshot.atonpTrackerSize;
+        p.tabViewVtableRva=primary-snapshot.atonpTrackerBase;
+        p.accountsPageOffset=0x58;p.openPositionsPageOffset=0x68;p.logsPageOffset=0x80;p.positionHistoryPageOffset=0x78;
+        p.gridMemberOffset=0x118;p.rowsOffset1=layout.rows1;p.rowsOffset2=layout.rows2;
+        p.getTextSlot=layout.getter.slot;p.flexGridVtableRva=layout.gridVtable;p.getTextRva=layout.getter.rva;
+        for(auto byte:layout.getter.code){const wchar_t* digits=L"0123456789ABCDEF";p.requiredGetterCode+=digits[byte>>4];p.requiredGetterCode+=digits[byte&15];}
+        return p;
+    }
+
     // Passive inventory only. No UI dispatch, native getter invocation, witness
     // import, profile write or dynamic production authorization is performed here.
     std::wstring DescribeUnknownTrackerBuild(const Snapshot& snapshot)
@@ -13760,7 +13828,7 @@ DWORD sehCode = 0;
             << snapshot.atonpTrackerSize << L"\r\n"
             << L"Supported guided recipe: 0x6B0349D7 / 3354624 (SizeOfImage).\r\n";
         if (snapshot.atonpTrackerPeTimestamp == 0x6B2D7A2C && snapshot.atonpTrackerSize == 3371008)
-            out << L"MC 17.0.30625.400 supplied image fingerprint recognized; research only.\r\n";
+            out << L"MC 17.0.30625.400 exact mapped normal recipe is independently gated; this inventory never authorizes a profile.\r\n";
         for (const auto& module : snapshot.modules)
         {
             if (Lower(module.name) != L"charting.dll") continue;
@@ -13840,6 +13908,8 @@ DWORD sehCode = 0;
         const bool providerCode = Research30625ProviderCode(snapshot);
         out << L"MC 17.3 coordinate code identity: " << (coordinateCode ? L"exact" : L"not verified") << L"\r\n";
         out << L"MC 17.3 count code identity: " << (countCode ? L"exact" : L"not verified") << L"\r\n";
+        out << L"MC 17.3 provider code identity: " << (providerCode ? L"exact" : L"not verified")
+            << L"; direct invocation prohibited; range descriptors are not actual row counts.\r\n";
         // Include all matches, not a guessed winner. All offsets are candidates.
         for (std::size_t page : {1u,2u,3u,4u,6u})
         {
@@ -13889,10 +13959,12 @@ DWORD sehCode = 0;
                                 << L"; row_provider_method=";
                             if (ModuleContains(snapshot,ca.method,1)) out << L"ATOnPTracker+0x" << std::hex << ca.method-snapshot.atonpTrackerBase;
                             else out << L"outside Tracker module";
-                            out << L"; actual rows UNKNOWN (no provider call)";
+                            out << L"; provider_instance=" << (Research30625ProviderInstance(snapshot,ca)?L"exact module candidate":L"not verified")
+                                << L"; actual rows UNKNOWN (no provider call)";
                             Research30625Ranges ra, rb; Research30625Coordinates cc;
                             if (providerCode && Research30625ReadRanges(snapshot,ca,ra) && Research30625ReadRanges(snapshot,ca,rb) && ra==rb && Research30625ReadCoordinates(grid,cc) && cc==ca && SafeReadValue(reinterpret_cast<void*>(tab+po),pg) && pg==object && SafeReadValue(reinterpret_cast<void*>(object+go),gr) && gr==grid && SafeReadValue(reinterpret_cast<void*>(grid),cv) && cv==vt) {
                                 out << std::dec << L"; provider_range_descriptors=" << ra.ranges.size();
+                                if(ra.ranges.empty())out << L" (empty descriptor vector is NOT evidence of zero actual rows)";
                                 for (const auto& r:ra.ranges) out << L" [id=" << r[1] << L", first=" << r[2] << L", last=" << r[3] << L"]";
                             } else out << L"; provider range evidence unavailable or unsupported";
                         } else out << L"; coordinate evidence rejected: object identity changed";
@@ -13983,6 +14055,8 @@ DWORD sehCode = 0;
         std::wstring& diagnostic);
     #include "InstrumentResearch.inl"
 
+    bool ReadMappedCurrentOrderStops(const Snapshot&,std::uintptr_t,const TrackerCompatibilityProfile&,std::string&);
+
     bool BuildV153StatusReportSnapshot(
         const Snapshot& snapshot,
         std::string& payload,
@@ -14001,7 +14075,8 @@ DWORD sehCode = 0;
     {
         V153GridReadLockGuard lock;
 
-        TrackerCompatibilityProfile trackerProfile = ResolveExternalTrackerCompatibilityProfile(snapshot);
+        TrackerCompatibilityProfile trackerProfile = mcst::IsTrackerResearchOnly30625(snapshot.atonpTrackerPeTimestamp,snapshot.atonpTrackerSize)
+            ? PrepareVerifiedMappedTrackerProfile(snapshot) : ResolveExternalTrackerCompatibilityProfile(snapshot);
         if (!trackerProfile.matched)
         {
             TrackerCompatibilityProfile embedded = EmbeddedLegacyTrackerCompatibilityProfile(snapshot);
@@ -14028,7 +14103,7 @@ DWORD sehCode = 0;
             else { trackerProfile.matched = false; trackerProfile.diagnostic += L"; " + dynamic.diagnostic +
                 L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) +
                 L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) +
-                L"; Test Tracker can collect passive evidence with Bridge V206."; }
+                L"; Test Tracker can collect passive evidence with Bridge V210."; }
         }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
@@ -14036,7 +14111,7 @@ DWORD sehCode = 0;
                 snapshot,
                 tabViewDiagnostic,
                 &trackerProfile,
-                forceFreshScan,
+                forceFreshScan||trackerProfile.mode==L"mapped_verified_current",
                 recoveryTimeBudgetMs,
                 recoveryByteBudget,
                 recoveryTier,
@@ -14051,7 +14126,7 @@ DWORD sehCode = 0;
             g_dynamicTracker.candidate.matched = false;
             g_dynamicTracker.firstComplete = 0;
             g_dynamicTracker.failure = trackerProfile.diagnostic;
-            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V206 to collect a passive compatibility report; no native calls are made in that research path.";
+            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V210 to collect a passive compatibility report; no native calls are made in that research path.";
         }
 
         std::string flexGridRttiDiagnostic;
@@ -14066,25 +14141,29 @@ DWORD sehCode = 0;
             *tabViewDiagnosticOutput = tabViewDiagnostic;
         compatibilityMatched = trackerProfile.matched;
 
+        if(instrumentResearch&&orderStops&&trackerProfile.mode==L"mapped_verified_current")
+            return ReadMappedCurrentOrderStops(snapshot,tabView,trackerProfile,payload);
         if (instrumentResearch)
             return BuildInstrumentResearch(snapshot, trackerProfile, tabView, flexGridRttiVtables, payload, orderStops);
 
+        const bool mappedCurrent=trackerProfile.mode==L"mapped_verified_current";
+        const auto withheld=[](const char* name){V153GridSectionResult r;r.name=name;r.diagnostic=L"Previous mapped section failed; remaining native calls withheld for this refresh.";return r;};
         V153GridSectionResult accounts = ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "accounts",
             trackerProfile.accountsPageOffset, 1, 12, 100, 100, 3);
-        V153GridSectionResult positions = ReadV153GridSection(
+        V153GridSectionResult positions = mappedCurrent&&!accounts.ok ? withheld("open_positions") : ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "open_positions",
             trackerProfile.openPositionsPageOffset, 1, 8, 1000, 1000, 3);
-        V153GridSectionResult positionHistory = ReadV153GridSection(
+        V153GridSectionResult positionHistory = mappedCurrent&&!positions.ok ? withheld("position_history") : ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "position_history",
             trackerProfile.positionHistoryPageOffset, 1, 8, 5000, 5000, 3);
-        if (trackerProfile.mode != L"validated_current" && positionHistory.ok && positionHistory.rows.size() >= 5000)
+        if (trackerProfile.mode != L"validated_current" && trackerProfile.mode!=L"mapped_verified_current" && positionHistory.ok && positionHistory.rows.size() >= 5000)
         {
             positionHistory.ok = false;
             positionHistory.diagnostic +=
                 L"; capture limit reached; current-month Realized P/L total withheld";
         }
-        V153GridSectionResult monitoringLogs = ReadV153GridSection(
+        V153GridSectionResult monitoringLogs = mappedCurrent&&!positionHistory.ok ? withheld("recent_logs") : ReadV153GridSection(
             snapshot, flexGridRttiVtables, tabView, trackerProfile, "recent_logs",
             trackerProfile.logsPageOffset, 1, 6, 200, 200, 3);
         V153GridSectionResult logs = monitoringLogs;
@@ -14134,6 +14213,7 @@ DWORD sehCode = 0;
             << "\tseh_failures\t" << totalSeh << "\n";
         out << "END\n";
         payload = out.str();
+        if(payload.size()>mcbridge::kMaximumPayloadBytes){payload.clear();pagesRead=0;return false;}
         return pagesOk > 0 && totalSeh == 0;
     }
 
@@ -14179,6 +14259,7 @@ DWORD sehCode = 0;
             initialSnapshot.trackerFound &&
             initialSnapshot.trackerInSameProcess &&
             initialSnapshot.atonpTrackerBase != 0 &&
+            !mcst::IsTrackerResearchOnly30625(initialSnapshot.atonpTrackerPeTimestamp,initialSnapshot.atonpTrackerSize) &&
             compatibilityMatched &&
             pagesRead < 3;
         if (!recoveryEligible)

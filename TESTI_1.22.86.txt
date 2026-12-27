@@ -1,0 +1,70 @@
+MCST-Watchdog 1.22.86 / Bridge V207 – Trackerin yhteisajo ja rivipaikkatutkimus
+27.12.2026
+
+Pohja: 1.22.85. Käyttäjän viimeisessä raportissa esitutkimus löysi uuden
+Trackerin rakenteet, mutta ACTIVE=0 ja NATIVE_TRIAL=0: yhtään natiivia
+solulukua ei siinä raportissa tapahtunut. Kapasiteetit (10000, 3000,
+10000, 10000, Orders 25000) eivät ole todellisia tietorivimääriä.
+
+TÄRKEÄÄ: vain erillisessä paperi-MultiChartsissa, jossa ei ole oikeita
+tilejä/toimeksiantoja. Dokumentoimaton GetText voi kaataa/jumiuttaa MC:n.
+Pelkkä Watchdogin erillinen kansio samalla live-MC:llä EI riitä. Bridge
+vaihdetaan vain eristetyssä ympäristössä MC:n ollessa suljettu. Älä korvaa
+MultiChartsin omia DLL:iä, muuta tuotantostrategiaa tai julkaise GitHubiin.
+
+1. Pura MCST-src testihakemistoon. Säilytä vanha Watchdog, Bridge, INI,
+   TradingData ja Git-työhakemisto (.git) varmuuskopiona.
+   VS2022 -> MCST.sln -> Release | x64 -> Build Solution.
+   Varmista Watchdog 1.22.86 ja Bridge-tiedostoversio 1.0.207.0.
+   Asenna testin Bridge/Watchdog kuten ennen. Käynnistä eristetty paperi-MC
+   17.0.30625.400; avaa Order and Position Tracker. Hostin kutsurajapinta
+   on ennallaan; PL-livestrategiaan ei tarvitse lisätä mitään.
+
+2. Watchdog -> AutoTrading -> Test Tracker... -> oikea testin PID.
+   Start / restart preflight. Passiivinen, ei yksityisiä funktiokutsuja.
+   Tarkista provider code identity, provider_instance ja kapasiteetit.
+   Muu kuin tarkka tuettu tutkimuskuva jää passiiviseksi.
+   Jos preflight hylätään, Save results... ja lähetä raportti.
+
+3. VAIN eristetyssä paperi-MC:ssä: Guarded paper trial... ja vahvista.
+   Paina Run all paper samples... ja vahvista. Watchdog tekee automaattisesti
+   neljän sivun yhden solun ja yhden rivin testit, sitten Orders-samplen
+   (enintään 24 rivipaikkaa). Tarkista kaikki tulokset: valitse sivu
+   Page-valikosta, ja Orders on viimeisessä tuloksessa sekä session historiassa.
+   Jos joku sample on väärä tai MC jumittuu, ÄLÄ jatka. Tallenna raportti.
+   Virhe/väärä vastaus/katkaisu pysäyttää jonon. Uusi Bridge V207 on pakollinen
+   yhteisajolle. Ei automaattista tuotantoprofiilin aktivointia.
+
+4. Kun samplet vastaavat MC:tä, paina Read all remaining tables... ja vahvista.
+   Yhteisajo käy neljän normaalin sivun kaikki kapasiteettipaikat läpi
+   aikarajojen sisällä; myös tyhjien väleissä olevat myöhäiset rivit.
+   Ajo voi kestää useita minuutteja. Jokaisella sivulla on 120 s kokonaisraja
+   ja 3 MiB palautusbudjetti. Keskeytyksessä tulosta ei merkitä täydelliseksi.
+   Nyt luetaan kaikki todennetun koordinaattivektorin indeksit 1..n-1,
+   enintään 64; indeksin 0 semantiikka on vahvistamatta.
+   POPULATED_SLOT_FIRST/LAST ja ROWS kertovat löytyneistä ei-tyhjistä
+   rivipaikoista, EIVÄT todistettua todellista rivimäärää. ROW_COUNT_STATUS
+   on UNCONFIRMED_NONEMPTY_SLOTS, vaikka koko kapasiteetti olisi luettu.
+   Syötä erikseen itse näkemäsi oikea rivimäärä, vertaa kaikki palautuneet
+   solut MC:n näyttöön ja vahvista sivu, kun vastaavuus on todellinen.
+   Confirm ei tässä mapped research -testissä mahdollista profiilin tallennusta.
+   Orders-sample ei ole kattava toimeksianto- tai stop-loss-lista.
+
+5. Save results... -> MCST-Tracker-Validation-1.22.86.txt.
+   Lähetä tämä tiedosto, vaikka testi pysähtyisi. Raportti sisältää
+   esitutkimuksen, jokaisen pyydetyn lukuvaiheen ja vertailut. Jos MC kaatuu,
+   tallenna viimeinen Watchdogin raportti ja Windowsin virhetiedot.
+   Raportti voi sisältää tilitietoja; käsittele sitä yksityisesti.
+
+6. Samassa eristetyssä ympäristössä erillinen AutoTrading-testi:
+   AutoTrading -> Learn updated MultiCharts... . Käytä kolmea inerttiä
+   papericharttia A/B/C ON ja yhtä kontrollicharttia D OFF.
+   Syötä todelliset koko testin ON/OFF määrät. Capture baseline; A OFF/ON,
+   B OFF/ON, C OFF/ON ja muuttumaton viimeinen kontrolli. Varmista muutoksen
+   näkyvän MC:ssä. Lähetä C:\Temp\MCST-Watchdog\AutoTradingResearch.txt.
+   Testin jälkeen AutoTrading OFF kaikille paperitesticharteille.
+   Tämä on ennallaan 1.22.85:n kontrolloitu tutkimusmenetelmä.
+
+Palautus: sulje testin MC; palauta testin Watchdog/Bridge ja testin asetukset.
+Tuotanto, olemassa olevat hyväksytyt profiilit ja Stop Loss -menettely
+säilyvät ennallaan. MC:n uuden kuvan tuotantoluku ei ole vielä hyväksytty.

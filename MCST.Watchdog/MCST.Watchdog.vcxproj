@@ -64,7 +64,7 @@
     <ClInclude Include="BridgeStopReader.h" />
     <ClInclude Include="../MCST.Shared/BridgeStopSample.h" />
     <ClInclude Include="..\MCST.Shared\CompatibilityLearningPolicy.h" />
-    <ClInclude Include="PLTelemetryView.h" /><ClInclude Include="..\MCST.Shared\NativeLayoutDiscovery.h" /><ClInclude Include="..\MCST.Shared\NativeDiscoveryPatterns.h" /><ClInclude Include="..\MCST.Shared\PLTelemetry.h" /><ClInclude Include="AutoTradingReader.h" />
+    <ClInclude Include="..\MCST.Shared\NativeLayoutDiscovery.h" /><ClInclude Include="..\MCST.Shared\NativeDiscoveryPatterns.h" /><ClInclude Include="AutoTradingReader.h" />
     <ClInclude Include="CompatibilityManager.h" />
     <ClInclude Include="StatusReport.h" />
     <ClInclude Include="TrackerDateParser.h" />

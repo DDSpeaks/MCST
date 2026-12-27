@@ -1,0 +1,55 @@
+MCST-Watchdog 1.22.88 / Bridge V209 – AutoTradingin kohdistettu tutkimus
+
+1.22.87:n Windows-raportti: Accounts 4, Open Positions 3, Recent Logs 10000,
+Position History 2471, Orders 10392. MC:n oma Position History -vienti
+sisälsi 2471 tietoriviä + otsikon. Kaikki kahdeksan kenttää kaikilla 2471
+rivillä täsmäsivät arvoltaan ja järjestykseltään. Rivimäärää EI vähennetä.
+Vanhoja Tracker-testejä ei tarvitse toistaa vain tämän version vuoksi.
+Tuotantoprofiilin hyväksyntä ja natiivi AutoTrading eivät ole vahvistettuja.
+
+1. Pura lähdekoodi nykyisestä Git-reposta erilliseen testihakemistoon.
+   Säilytä .git, vanha Watchdog/Bridge, INI ja TradingData. VS2022,
+   MCST.sln, Release x64, Build Solution. Uusi Bridge V209 on samaa
+   tutkimusprotokollaa kuin V208; tämän AutoTrading-testin voi tehdä
+   pelkällä Watchdog-exellä, vanhaa Bridgeä ei tarvitse vaihtaa.
+   V209 tarvitaan vain 1.22.88:n Test Tracker -velhossa.
+   Älä vaihda MultiChartsin omia DLL:iä tai julkaise tuotantoon.
+
+2. Avaa Watchdog -> AutoTrading -> Learn updated MultiCharts...
+   Uusi dialogi sisältää Isolated test PID (0 = all).
+   Katso eristetyn, aidosti pelkän paperi-MultiChartsin PID Windowsin
+   Task Manager -> Details. Syötä juuri sen PID. 0 lukee kaikki MC-
+   prosessit; silloin lukumäärät koskevat kaikkia, ei vain yhtä.
+   Saat kohdistaa vain eristettyyn paperiprosessiin. Älä pidä oikeita
+   tilejä tai toimeksiantoja testiprosessissa. Älä sulje tai muuta
+   live-MultiChartsia testin vuoksi.
+
+3. Kolme inerttiä A/B/C-papericharttia ON, yksi kontrolli D OFF.
+   Syötä kohdeprosessin todelliset määrät (3 ja 1, jos vain nämä neljä).
+   AT Capture ensin ilman mitään muutoksia.
+   Ohjelma etsii molemmat tarkkaan tunnetut RTTI-tyypit (ATL-wrapper
+   ja CStrategyObject-base), edellyttää kummankin ehdokkaan kaikkien
+   13 vtable-osoitteen vastaavuutta sekä ladatun koodin todistetta.
+   Se säilyttää vain ehdokasbitin ja tarkistaa annetut kokonaissaldot.
+   Jos baseline ei onnistu, automaattinen virheraportti avautuu:
+   C:\Temp\MCST-Watchdog\AutoTradingResearch.txt.
+   Lähetä se sellaisenaan; älä tee ON/OFF-vaihtoja. Uusi raportti kertoo
+   PID:n, wrapper/base-ankkurit, muut vtable-osumat, täydet objektit,
+   hylätyt osumat ja parhaan osittaisen vastaavuuden.
+
+4. Vain eristetyssä paperiympäristössä ja onnistuneen baselinen jälkeen:
+   A OFF -> AT Capture, A ON -> AT Capture,
+   B OFF -> AT Capture, B ON -> AT Capture,
+   C OFF -> AT Capture, C ON -> AT Capture,
+   viimeinen kontrollimittaus muuttamatta mitään. Tarkista jokainen
+   tila MC:n näytöltä; testin lopuksi paperitestichartit OFF.
+   Jos virhe tulee, lopeta siihen. Älä toista live-ympäristössä.
+   Raportti AutoTradingResearch.txt; lähetä yksi tiedosto.
+   Valitun PID:n testi ei todista koko järjestelmän kattavuutta.
+   Yhtään uutta tuotantoprofiilia ei tallenneta eikä hyväksytä.
+
+5. Jos et voi erottaa paperiympäristöä, älä kytke AutoTradingia.
+   Nykyinen 1.22.87 Tracker-tulos on tallessa. Tuotantoon ei tarvita
+   PowerLanguage-muutoksia tai brokerikohtaisia rajapintoja.
+
+Lisätietoa: Docs/NATIVE_DISCOVERY_1.22.88.md.

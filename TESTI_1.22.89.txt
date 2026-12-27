@@ -1,0 +1,50 @@
+MCST-Watchdog 1.22.89 / Bridge V210 – yhdistetty käyttökandidaatti
+
+MC 17.0.30625.400: .87 luki kaikki viisi Tracker-sivua; historian 2471
+tietoriviä ja 8 kenttää täsmäsivät MC:n omaan vientiin. .88 vahvisti
+AutoTradingin kuusi vaihtoa kolmella eri chartilla ja muuttumattoman
+kontrollin. Käyttäjä vahvisti toisen MC-prosessin olleen tyhjä.
+Tässä versiossa yhdistämme nämä normaalin lukemisen polkuun. Nykyinen
+tuotantokoodi tai brokeritoimeksiannot eivät muutu. PowerLanguage-tutkimus-
+telemetria poistettu valikosta, tiedonsiirrosta ja julkaisupaketista; vanha
+MCBridge_PL_Frame-nimi jätettiin toimimattomaksi yhteensopivuusstubiksi,
+jotta mahdollisesti vanhalle chartille jäänyt tutkimussignaali ei estä
+DLL:n latausta. Nykyinen Bridge Host (metadata/heartbeat) säilyy.
+
+Tämä on lähdekoodi, ei vielä Windowsissa todettu valmis tuotantojulkaisu.
+1. Säilytä vanha Watchdog, DLL, INI, TradingData ja Git-repo (.git).
+   VS2022 -> MCST.sln -> Release x64 -> Build Solution.
+   Varmista Watchdog 1.22.89 ja Bridge 1.0.210.0. V210 tarvitaan normaaliin
+   uuden MC17:n Tracker-lukuun. Vaihda Bridge vain testin MC:n ollessa
+   suljettu. Älä korvaa MultiChartsin omia DLL:iä.
+2. Ensin eristetty paperi-MultiCharts, ilman oikeita tilejä/toimeksiantoja.
+   Avaa Order and Position Tracker ja käytä aiempaa Bridge Hostia normaalisti.
+   Avaa Watchdog. Odota 2–3 normaalia päivitystä ja paina Save Report.
+   Tarkista, että MC Compatibility tunnistaa tarkan version ja Trackerin
+   Accounts, Open Positions ja Recent Logs näyttävät oikeita tietoja.
+   Position History / Performance history: vertaa historiaa MC:n näyttöön.
+   Raportin tilitietoja käsitellään yksityisesti.
+3. AutoTrading: vertaa näyttöön koko prosessijoukon ON/OFF-lukuja.
+   Tyhjän tarkkaan tunnistetun prosessin 0 on sallittu, mutta katkennut/
+   ristiriitainen/muuten tunnistamaton prosessi ei ole 0 eikä OFF.
+   Aiemman 8 mittauksen toistoa ei tarvita. Tarkista normaali päivitys
+   jo valmiiksi turvallisella inertillä paperichartilla; älä kytke liveä.
+   Minimum required -asetus on ennallaan, joten pieni paperimäärä voi tuottaa
+   AutoTrading-hälytyksen oikein myös toimivassa lukemisessa.
+4. Open Positions -välilehdellä vertaile stop-arvoja MC:n Orders-näkymään.
+   Nykyiset MC-/strategialokit ovat ensisijaiset. Orders-luku käyttää
+   25000 varatun paikan täydellistä rajattua skannausta ja tuottaa vain
+   epävarman stop-ehdokkaan, ei brokerin vahvistamaa toimeksiantoa.
+   Tyhjä / Cancelled / Saved / Rejected ei osoita toimivaa stop-suojausta.
+   Jos positioita ei ole, älä avaa oikeita positioita testin vuoksi.
+5. Jos kenttämäärä, kooditodiste, tietojen kattavuus tai lukeminen poikkeaa,
+   Watchdog ilmoittaa UNKNOWN/virheen eikä arvaa. Lähetä yksi Save Report
+   -tuloste; älä toista kaatunutta tai jumittunutta natiivikutsua.
+   Uutta tuntematonta MC-fingerprintiä varten automaattinen passiivinen
+   tutkimus tunnistaa ehdokkaita; uusi natiilipolku vaatii edelleen varmistusta.
+   Normaali käyttö piilottaa tutkimusvalinnat, kun yhteensopivuus on kunnossa.
+6. Vasta onnistuneen eristetyn normaalikäytön tarkistuksen jälkeen harkitaan
+   tuotantoon siirtymistä. Säilytä varmuuskopiot ja vanha versio.
+   Ei automaattista GitHub-pushia, kaupankäyntiä tai brokerikohtaisia API-kutsuja.
+
+Tarkastele TEST_REPORT_1.22.89.md ja Docs/NATIVE_DISCOVERY_1.22.89.md.

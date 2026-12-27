@@ -3,8 +3,8 @@
 
 namespace mcst {
 inline const char* TrackerPageName(std::size_t page) {
-    static const char* names[] = {"Accounts", "Open Positions", "Recent Logs", "Position History"};
-    return page < 4 ? names[page] : "Unknown page";
+    static const char* names[] = {"Accounts", "Open Positions", "Recent Logs", "Position History", "Orders"};
+    return page < 5 ? names[page] : "Unknown page";
 }
 inline const char* TrackerPhaseName(unsigned phase) {
     static const char* names[] = {"read cell", "read row", "read full table", "compare and confirm", "CONFIRMED"};

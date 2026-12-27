@@ -42,7 +42,7 @@ struct AutoTradingReadResult {
  std::wstring compatibilityProfile,compatibilitySource,diagnostic;
 };
 struct StrategyObjectCount {
- bool chartingFound=false, profileMatched=false, autoAdapted=false, dual=false, dualFailed=false, scanComplete=false;
+ bool chartingFound=false, profileMatched=false, autoAdapted=false, dual=false, dualFailed=false, scanComplete=false, verifiedMappedPopulation=false;
  int objects=0, active=0, readFailures=0;
  std::wstring compatibilityProfile,compatibilitySource,compatibilityDiagnostic;
 };
@@ -114,6 +114,9 @@ int main(){
  counts[2]=good;assert(!run({1,2},{1}).succeeded);
  assert(!run({},{}).succeeded);
  counts[1].objects=counts[1].active=0;assert(!run({1},{1}).succeeded);
+ counts[1].verifiedMappedPopulation=true;assert(run({1},{1}).succeeded);
+ counts[2]=good;counts[2].verifiedMappedPopulation=true;result=run({1,2},{1,2});assert(result.succeeded&&result.strategyObjectsFound==4&&result.activeStrategies==3);
+ counts[1].readFailures=1;assert(!run({1,2},{1,2}).succeeded);
  std::cout << "Actual AutoTrading selection + aggregation via mocks: PASS\n";
 }
 '''

@@ -1,0 +1,170 @@
+MCST-Watchdog AutoTrading Dynamic Research Session 0.582
+=========================================================
+
+Scope PID: 16332 (0=all; selected scope is not whole-system proof).
+Passive research only: no clicks, no input and no writes to MultiCharts memory.
+This scanner discovers the current Charting.dll layout instead of relying on MC16 addresses.
+Existing verified MC16 production compatibility remains unchanged.
+After each single chart AutoTrading ON/OFF change, press AT Capture.
+Guided mode: baseline, A OFF/ON, B OFF/ON, C OFF/ON, then unchanged control.
+If multiple fields pass, this report identifies the exact process and object address for each field.
+Guided mode uses three distinct charts in one instance; manual captures only.
+Research evidence only; no profile is authorized or saved.
+For current-image candidates the displayed wrapper RVA is a group key for both exact runtime types, not a production profile.
+Analysis runs after eight manual captures.
+Baseline scan evidence:
+Snapshot captured from 1 MultiCharts process(es). Processes 1, candidate vtables 1, object prefixes 4, prefix failures 0
+PID 16332: wrapper primary hits=4, base primary hits=0, other alias hits=48, exact wrapper=4, exact base=0, rejected anchor reads=0, best rejected alias count=0/13, invalid state bytes=0, scanned bytes=633774080, complete=1. Research candidates only; not approved.
+
+
+Capture reason: Baseline
+
+============================================================
+SNAPSHOT 1
+Time: 2026-12-27 20:00:39
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AAPL
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=3 raw 0=1 invalid=0
+
+Capture reason: A OFF
+
+============================================================
+SNAPSHOT 2
+Time: 2026-12-27 20:00:51
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AAPL
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=2 raw 0=2 invalid=0
+
+CHANGES FROM SNAPSHOT 1 -> 2
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=1  0->1=0  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: A ON
+
+============================================================
+SNAPSHOT 3
+Time: 2026-12-27 20:01:03
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AAPL
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=3 raw 0=1 invalid=0
+
+CHANGES FROM SNAPSHOT 2 -> 3
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=0  0->1=1  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: B OFF
+
+============================================================
+SNAPSHOT 4
+Time: 2026-12-27 20:01:20
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - SPY - [SPY - 1 Day - TradeStation]
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=2 raw 0=2 invalid=0
+
+CHANGES FROM SNAPSHOT 3 -> 4
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=1  0->1=0  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: B ON
+
+============================================================
+SNAPSHOT 5
+Time: 2026-12-27 20:01:31
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - SPY - [SPY - 1 Day - TradeStation]
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=3 raw 0=1 invalid=0
+
+CHANGES FROM SNAPSHOT 4 -> 5
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=0  0->1=1  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: C OFF
+
+============================================================
+SNAPSHOT 6
+Time: 2026-12-27 20:01:49
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AXTI
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=2 raw 0=2 invalid=0
+
+CHANGES FROM SNAPSHOT 5 -> 6
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=1  0->1=0  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: C ON
+
+============================================================
+SNAPSHOT 7
+Time: 2026-12-27 20:02:03
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AXTI
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=3 raw 0=1 invalid=0
+
+CHANGES FROM SNAPSHOT 6 -> 7
+Boolean fields changed: 1
+Exact single-object toggle responses: 1
+  RVA=0xAC9020  offset=0x18A  1->0=0  0->1=1  processes=1  [EXACT SINGLE TOGGLE]
+
+Capture reason: Unchanged control
+
+============================================================
+SNAPSHOT 8
+Time: 2026-12-27 20:02:11
+Detected MultiCharts processes: 1
+Charting.dll candidate vtables: 1
+Readable candidate objects: 4
+  PID 16332  Window: MultiCharts - 1hr - Desktop Benchmark Index - AXTI
+    Charting.dll PE timestamp: 0x6B2D686D  image size: 19120128  candidates: 1  objects: 4
+    automatic Charting candidate primary=0xAC9020, base primary=0xC1D7E0, field=0x18A, setter RVA=0x6BE280, subobject=0x30, relative=0x15A (not approved); exact wrapper=4 exact base=0; raw 1=3 raw 0=1 invalid=0
+
+CHANGES FROM SNAPSHOT 7 -> 8
+Boolean fields changed: 0
+Exact single-object toggle responses: 0
+  No exact single-object boolean response was detected.
+
+GUIDED THREE-CHART ANALYSIS (baseline 3 ON / 1 OFF)
+RVA=0xAC9020 offset=0x18A ON-value=1
+  S1 zero=1 one=3 unknown=0 PID=16332:1/3/0
+  S2 zero=2 one=2 unknown=0 PID=16332:2/2/0
+  S3 zero=1 one=3 unknown=0 PID=16332:1/3/0
+  S4 zero=2 one=2 unknown=0 PID=16332:2/2/0
+  S5 zero=1 one=3 unknown=0 PID=16332:1/3/0
+  S6 zero=2 one=2 unknown=0 PID=16332:2/2/0
+  S7 zero=1 one=3 unknown=0 PID=16332:1/3/0
+  S8 zero=1 one=3 unknown=0 PID=16332:1/3/0
+  Changed PID=16332 field=0x2D29C49A object=0x2D29C310 values=1 0 1 1 1 1 1 1 
+  Changed PID=16332 field=0x2D29C49A object=0x2D29C310 values=1 0 1 1 1 1 1 1 
+  Changed PID=16332 field=0x2FCEF7DA object=0x2FCEF650 values=1 1 1 0 1 1 1 1 
+  Changed PID=16332 field=0x2FCEF7DA object=0x2FCEF650 values=1 1 1 0 1 1 1 1 
+  Changed PID=16332 field=0x4AE6AE1A object=0x4AE6AC90 values=1 1 1 1 1 0 1 1 
+  Changed PID=16332 field=0x4AE6AE1A object=0x4AE6AC90 values=1 1 1 1 1 0 1 1 
+  PASS - distinct physical field
+Matching RVA/offset pairs: 1
+Distinct physical fields: 1
+No production profile changed.

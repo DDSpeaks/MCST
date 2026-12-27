@@ -1,4 +1,8 @@
-﻿# Watchdog 1.22.83 / Bridge V204
+﻿# V210 exact mapped normal reader
+
+See TESTI_1.22.89.txt and Docs/NATIVE_DISCOVERY_1.22.89.md for the integrated candidate. Historical details below remain for prior profiles. Experimental PL telemetry removed; old export is a dormant stub.
+
+# Watchdog 1.22.83 / Bridge V204
 
 Install V204 with Watchdog 1.22.83 only in an isolated no-live-trading test instance. The existing metadata-only Host contract remains compatible. Stop test MultiCharts before replacing its Bridge DLL. See Docs/MC17.3-Accessibility-Research.md.
 

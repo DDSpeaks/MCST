@@ -178,8 +178,8 @@ inline TrackerLayout DiscoverTracker(const PeImage& image){
     r.found=true;return r;
 }
 struct ChartLayout {
-    bool found=false;std::uint32_t primary=0,field=0,subobject=0,relativeField=0;
-    Method setter;std::vector<Vtable> aliases;
+    bool found=false;std::uint32_t primary=0,basePrimary=0,field=0,subobject=0,relativeField=0;
+    Method setter;std::vector<Vtable> aliases,baseAliases;
 };
 // The matched dataflow is: preserve this in r15 and input in r13d; compare
 // the byte to input; setne and write the very same byte. Also require the
@@ -202,7 +202,7 @@ inline ChartLayout DiscoverChart(const PeImage& image){
     if(wrappers.empty()||bases.empty()||wrappers.size()!=bases.size()||wrappers.size()>32)return {};
     for(std::size_t i=0;i<wrappers.size();++i){
         if(wrappers[i].offset!=bases[i].offset||(i>0&&wrappers[i].offset==wrappers[i-1].offset))return {};
-        if(wrappers[i].offset==0)r.primary=wrappers[i].rva;
+        if(wrappers[i].offset==0){r.primary=wrappers[i].rva;r.basePrimary=bases[i].rva;}
         auto wm=image.Methods(wrappers[i].rva),bm=image.Methods(bases[i].rva);
         for(const auto& m:wm){
             const auto same=std::find_if(bm.begin(),bm.end(),[&](const auto& a){return a.slot==m.slot&&a.rva==m.rva;});
@@ -212,8 +212,8 @@ inline ChartLayout DiscoverChart(const PeImage& image){
             r.setter=m;r.subobject=wrappers[i].offset;r.relativeField=*d;r.field=r.subobject+r.relativeField;
         }
     }
-    if(!r.primary||!r.setter.rva||r.field<=wrappers.back().offset+7||r.field>0x1000)return {};
-    r.aliases=wrappers;r.found=true;return r;
+    if(!r.primary||!r.basePrimary||r.primary==r.basePrimary||!r.setter.rva||r.field<=wrappers.back().offset+7||r.field>0x1000)return {};
+    r.aliases=wrappers;r.baseAliases=bases;r.found=true;return r;
 }
 inline std::wstring Describe(const TrackerLayout& v){
     if(!v.found)return L"automatic Tracker layout discovery inconclusive";
@@ -221,6 +221,6 @@ inline std::wstring Describe(const TrackerLayout& v){
 }
 inline std::wstring Describe(const ChartLayout& v){
     if(!v.found)return L"automatic Charting layout discovery inconclusive";
-    return L"automatic Charting candidate primary="+HexValue(v.primary)+L", field="+HexValue(v.field)+L", setter RVA="+HexValue(v.setter.rva)+L", subobject="+HexValue(v.subobject)+L", relative="+HexValue(v.relativeField)+L" (not approved)";
+    return L"automatic Charting candidate primary="+HexValue(v.primary)+L", base primary="+HexValue(v.basePrimary)+L", field="+HexValue(v.field)+L", setter RVA="+HexValue(v.setter.rva)+L", subobject="+HexValue(v.subobject)+L", relative="+HexValue(v.relativeField)+L" (not approved)";
 }
 }

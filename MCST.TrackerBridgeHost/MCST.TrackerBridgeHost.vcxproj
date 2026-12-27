@@ -28,8 +28,8 @@
     <ClInclude Include="../MCST.Shared/ControlledLearning.h" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="MCTrackerBridge.cpp" /><ClCompile Include="ExtractorSeh.c" /></ItemGroup>
-  <ItemGroup><ClInclude Include="PLTelemetryWriter.inl" /><ClInclude Include="..\MCST.Shared\NativeLayoutDiscovery.h" /><ClInclude Include="..\MCST.Shared\NativeDiscoveryPatterns.h" /><ClInclude Include="..\MCST.Shared\PLTelemetry.h" /><ClInclude Include="MCTrackerBridge.h" /><ClInclude Include="ExtractorSeh.h" /><ClInclude Include="..\MCST.Shared\MCBridgeProtocol.h" /><ClInclude Include="..\MCST.Shared\TrackerRecoveryPolicy.h" /></ItemGroup>
-  <ItemGroup><None Include="PowerLanguage\MCST_PL_TelemetryReporter_SIGNAL.txt" /><None Include="PowerLanguage\MCST_PL_InertResearchSignal.txt" /><None Include="MCTrackerBridge.def" /><None Include="PowerLanguage\MCST_Tracker_Bridge_Host.txt" /><None Include="PowerLanguage\MCST_Tracker_Bridge_Stop.txt" /></ItemGroup>
+  <ItemGroup><ClInclude Include="..\MCST.Shared\NativeLayoutDiscovery.h" /><ClInclude Include="..\MCST.Shared\NativeDiscoveryPatterns.h" /><ClInclude Include="MCTrackerBridge.h" /><ClInclude Include="ExtractorSeh.h" /><ClInclude Include="..\MCST.Shared\MCBridgeProtocol.h" /><ClInclude Include="..\MCST.Shared\TrackerRecoveryPolicy.h" /></ItemGroup>
+  <ItemGroup><None Include="PowerLanguage\MCST_PL_InertResearchSignal.txt" /><None Include="MCTrackerBridge.def" /><None Include="PowerLanguage\MCST_Tracker_Bridge_Host.txt" /><None Include="PowerLanguage\MCST_Tracker_Bridge_Stop.txt" /></ItemGroup>
   <ItemGroup><ResourceCompile Include="MCST.TrackerBridgeHost.rc" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

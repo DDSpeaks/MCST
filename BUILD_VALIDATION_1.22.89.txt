@@ -1,0 +1,5 @@
+MCST-Watchdog 1.22.89 / Bridge V210
+Source-only integrated candidate. Windows/MSVC Release x64 build: NOT RUN.
+Actual normal-path MC runtime after integration: NOT RUN. No EXE or DLL included.
+See TEST_REPORT_1.22.89.md and VALIDATION_1.22.89_PORTABLE.log.
+Portable regression: 38 C++ suites, 458 source/package checks, focused exact normal reader and actual historical Orders replay PASS.

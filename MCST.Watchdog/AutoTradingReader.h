@@ -53,7 +53,7 @@ bool WriteAutoTradingCandidateMonitor(const std::wstring& reportPath, std::wstri
 // All reads are passive. A unique field verified by at least four controlled
 // transitions is research evidence only. Empty historyPath keeps the session
 // entirely in memory. No research session changes profiles.
-bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic);
+bool StartAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic, unsigned selectedPid=0, unsigned baselineOn=0, unsigned baselineOff=0);
 bool CaptureAutoTradingResearchSnapshot(const std::wstring& historyPath, std::wstring& diagnostic, bool guided = false);
 bool FinishAutoTradingResearchSession(const std::wstring& historyPath, std::wstring& diagnostic, bool guided = false, unsigned baselineOn = 57, unsigned baselineOff = 2);
 // Number of meaningful snapshots currently retained by the active research session.

@@ -5,7 +5,8 @@ import subprocess
 import re
 root=Path(__file__).resolve().parents[1]
 src=(root/'MCST.TrackerBridgeHost/MCTrackerBridge.cpp').read_text(encoding='utf-8-sig')
-core=src[src.index('    bool Research30625CountCode('):src.index('    void CacheDynamicTrackerProfile(')]
+core=src[src.index('    bool Research30625CountCode('):src.index('    // Embeds only the exact user-tested 30625 image')]+src[src.index('    // Passive inventory only.'):src.index('    void CacheDynamicTrackerProfile(')]
+# The production matcher is compiled separately by RunMappedProfileHarness.py.
 prefix=r'''
 #include <algorithm>
 #include <array>
@@ -85,8 +86,13 @@ int main(){
  memory={{grid+0x2F0,0x400000},{grid+0x2F8,0x400014},{grid+0x300,0x400020},{grid+0x2C8,0x500000},{0x500000,0x600000},{0x600000,0x700000}};
  assert(Research30625ReadCoordinates(grid,c)&&c.columns==5&&c.method==0x700000);
  assert(Research30625ReadCoordinates(grid,d)&&c==d);
+ memory[0x400000]=1;Research30625Coordinates reordered;assert(Research30625ReadCoordinates(grid,reordered)&&!(reordered==c));
+ memory[0x400000]=0;
  memory[grid+0x2F8]=0x400021;assert(!Research30625ReadCoordinates(grid,d));
- Research30625Coordinates pc; pc.provider=0x500000;pc.method=s.atonpTrackerBase+0x165430;
+ s.atonpTrackerSize=3371008; Research30625Coordinates pc; pc.provider=0x500000;pc.method=s.atonpTrackerBase+0x165430;pc.vtable=s.atonpTrackerBase+0x1000;
+ assert(Research30625ProviderInstance(s,pc));
+ auto wrong=pc;wrong.method++;assert(!Research30625ProviderInstance(s,wrong));
+ wrong=pc;wrong.vtable=0x900000;assert(!Research30625ProviderInstance(s,wrong));
  memory={{pc.provider+0x18,0x600000},{pc.provider+0x20,0x600008},{0x600000,0x700000},{0x700000,s.atonpTrackerBase+0x21DF68},{0x700008,7},{0x700018,2},{0x70001C,9}};
  Research30625Ranges ra,rb;assert(Research30625ReadRanges(s,pc,ra)&&ra.ranges.size()==1&&ra.ranges[0][3]==9);
  assert(Research30625ReadRanges(s,pc,rb)&&ra==rb);

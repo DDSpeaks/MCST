@@ -43,7 +43,7 @@ int main(){
     // Same exact underlying method belongs to both wrappers in slot 1, subobject offset 0x38.
     Slot(a,0xa100,1,0x2200);Slot(a,0xa300,1,0x2200);
     auto chart=DiscoverChart(a);
-    assert(chart.found&&chart.primary==0xa000&&chart.field==0x19e&&chart.relativeField==0x166&&chart.setter.slot==1);
+    assert(chart.found&&chart.primary==0xa000&&chart.basePrimary==0xa200&&chart.baseAliases.size()==2&&chart.field==0x19e&&chart.relativeField==0x166&&chart.setter.slot==1);
     Put(a.bytes,0x2200+173+29,0x167,4);assert(!DiscoverChart(a).found);Put(a.bytes,0x2200+173+29,0x166,4);
     Put(a.bytes,0xa300+8,0,8);assert(!DiscoverChart(a).found);
     PeImage invalid;assert(!invalid.Parse(Bytes(64,0))&&!DiscoverTracker(invalid).found&&!DiscoverChart(invalid).found);

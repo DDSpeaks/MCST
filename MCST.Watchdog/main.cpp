@@ -15,7 +15,6 @@
 #include "BridgeStopReader.h"
 #include "TrackerAccessibility.h"
 #include "AutoTradingReader.h"
-#include "PLTelemetryView.h"
 #include "TrackerValidation.h"
 #include "CompatibilityManager.h"
 #include "StatusReport.h"
@@ -105,7 +104,6 @@ namespace
     constexpr int kMenuConfigure = 3001;
     constexpr int kMenuAction1 = 3002;
     constexpr int kMenuAction2 = 3003;
-    constexpr int kMenuPLTelemetry = 3004;
     constexpr int kSimpleSave = 3101;
     constexpr int kSimpleCancel = 3102;
     constexpr int kSimpleEnabled = 3103;
@@ -825,6 +823,7 @@ namespace
         return snapshot.trackerFound &&
             snapshot.trackerSameProcess &&
             snapshot.trackerCompatibilityMatched &&
+            snapshot.trackerCompatibilityMode != L"mapped_verified_current" &&
             !IsCompleteTrackerSnapshot(snapshot);
     }
 
@@ -1514,12 +1513,11 @@ namespace
     {
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kMenuConfigure, L"Configure...");
-        if (rowId == kButtonAutoMenu)
+        if (rowId == kButtonAutoMenu && (IsDeveloperBuild()||mcst::ShouldOfferCompatibilityLearning(g_app.status.compatibility.value)))
         {
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
             AppendMenuW(menu, MF_STRING, kMenuAction1, L"Learn updated MultiCharts...");
             AppendMenuW(menu, MF_STRING, kMenuAction2, L"Test Tracker...");
-            AppendMenuW(menu, MF_STRING, kMenuPLTelemetry, L"PowerLanguage telemetry (test)...");
         }
         else if (rowId == kButtonStatusMenu)
         {
@@ -1573,8 +1571,6 @@ namespace
             OpenGuidedResearch(hwnd);
         else if (rowId == kButtonAutoMenu && command == kMenuAction2)
             RunGuidedTrackerTest(hwnd);
-        else if (rowId == kButtonAutoMenu && command == kMenuPLTelemetry)
-            plview::Show(hwnd);
     }
 
     const std::vector<DeveloperHelpTopic>& ActiveHelpTopics()
@@ -2306,7 +2302,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.85", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.89", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2430,29 +2426,32 @@ namespace
             CreateWindowW(L"STATIC", L"Baseline ON / OFF:", WS_CHILD|WS_VISIBLE,12,68,145,24,hwnd,nullptr,nullptr,nullptr);
             CreateWindowW(L"EDIT", L"3", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,160,65,55,24,hwnd,reinterpret_cast<HMENU>(104),nullptr,nullptr);
             CreateWindowW(L"EDIT", L"1", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,225,65,55,24,hwnd,reinterpret_cast<HMENU>(105),nullptr,nullptr);
-            CreateWindowW(L"BUTTON", L"AT Capture", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,12,100,150,30,hwnd,reinterpret_cast<HMENU>(102),nullptr,nullptr);
-            CreateWindowW(L"BUTTON", L"Cancel", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,180,100,100,30,hwnd,reinterpret_cast<HMENU>(103),nullptr,nullptr);
+            CreateWindowW(L"STATIC",L"Isolated test PID (0 = all):",WS_CHILD|WS_VISIBLE,12,100,205,24,hwnd,nullptr,nullptr,nullptr);
+            CreateWindowW(L"EDIT",L"0",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,225,98,100,24,hwnd,reinterpret_cast<HMENU>(106),nullptr,nullptr);
+            CreateWindowW(L"BUTTON", L"AT Capture", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,12,132,150,30,hwnd,reinterpret_cast<HMENU>(102),nullptr,nullptr);
+            CreateWindowW(L"BUTTON", L"Cancel", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,180,132,100,30,hwnd,reinterpret_cast<HMENU>(103),nullptr,nullptr);
             return 0;
         }
         if (msg == WM_COMMAND && LOWORD(wp) == 103) { SendMessageW(hwnd,WM_CLOSE,0,0); return 0; }
         if (msg == WM_COMMAND && LOWORD(wp) == 102 && HIWORD(wp) == BN_CLICKED)
         {
             const auto n = GetAutoTradingResearchSnapshotCount();
-            BOOL onOk=FALSE, offOk=FALSE;
+            BOOL onOk=FALSE, offOk=FALSE,pidOk=FALSE;
+            const UINT pid=GetDlgItemInt(hwnd,106,&pidOk,FALSE);
             const UINT on=GetDlgItemInt(hwnd,104,&onOk,FALSE), off=GetDlgItemInt(hwnd,105,&offOk,FALSE);
-            if (!onOk || !offOk || on<3 || on==off || on>10000 || off>10000) { MessageBoxW(hwnd,L"Enter valid counts (at least three ON charts; ON and OFF counts must differ).",L"Research",MB_OK); return 0; }
+            if (!pidOk || !onOk || !offOk || on<3 || on==off || on>10000 || off>10000) { MessageBoxW(hwnd,L"Enter valid counts (at least three ON charts; ON and OFF counts must differ).",L"Research",MB_OK); return 0; }
             std::wstring diagnostic;
             EnableWindow(GetDlgItem(hwnd,102),FALSE);
-            bool ok = n == 0 ? StartAutoTradingResearchSession(path,diagnostic) : n < 8 ? CaptureAutoTradingResearchSnapshot(path,diagnostic,true) : true;
+            bool ok = n == 0 ? StartAutoTradingResearchSession(path,diagnostic,pid,on,off) : n < 8 ? CaptureAutoTradingResearchSnapshot(path,diagnostic,true) : true;
             const auto next=GetAutoTradingResearchSnapshotCount();
-            if (next>0) { EnableWindow(GetDlgItem(hwnd,104),FALSE); EnableWindow(GetDlgItem(hwnd,105),FALSE); }
+            if (next>0) { EnableWindow(GetDlgItem(hwnd,104),FALSE); EnableWindow(GetDlgItem(hwnd,105),FALSE); EnableWindow(GetDlgItem(hwnd,106),FALSE); }
             SetDlgItemTextW(hwnd,100,(L"Snapshots: "+std::to_wstring(next)+L"/8").c_str());
             if (ok && next == 8)
             {
                 ok = FinishAutoTradingResearchSession(path,diagnostic,true,on,off);
                 if (ok) { SetDlgItemTextW(hwnd,101,L"Complete. Report opened."); SetDlgItemTextW(hwnd,103,L"Close"); ShellExecuteW(hwnd,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL); return 0; }
             }
-            if (!ok) MessageBoxW(hwnd,diagnostic.c_str(),L"Research error",MB_OK|MB_ICONERROR);
+            if (!ok) { MessageBoxW(hwnd,diagnostic.c_str(),L"Research error (report saved on baseline failure)",MB_OK|MB_ICONERROR); if(next==0)ShellExecuteW(hwnd,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL); }
             SetDlgItemTextW(hwnd,101,next < 8 ? steps[next] : L"Retry analysis");
             EnableWindow(GetDlgItem(hwnd,102),TRUE);
             return 0;
@@ -2463,12 +2462,12 @@ namespace
 
     void OpenGuidedResearch(HWND owner)
     {
-        if (HWND existing = FindWindowW(L"MCSTGuidedResearch581",nullptr)) { SetForegroundWindow(existing); return; }
+        if (HWND existing = FindWindowW(L"MCSTGuidedResearch582",nullptr)) { SetForegroundWindow(existing); return; }
         if (IsAutoTradingResearchSessionActive()) { MessageBoxW(owner,L"Finish or cancel the active research first.",L"Research",MB_OK); return; }
-        if (MessageBoxW(owner,L"Choose three idle charts in one MultiCharts instance, all initially ON, with no open positions or pending orders. Enter the total ON/OFF counts across all instances. Capture only after each instructed change has settled. No profile will be saved. Start?",L"Guided research",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK) return;
-        WNDCLASSW wc{}; wc.lpfnWndProc=GuidedResearchProc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"MCSTGuidedResearch581"; wc.hCursor=LoadCursor(nullptr,IDC_ARROW); wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1); RegisterClassW(&wc);
+        if (MessageBoxW(owner,L"Only in an isolated paper test, with no real accounts/orders: select three inert charts initially ON and an OFF control. Enter its MultiCharts PID (Task Manager > Details); 0 scans ALL detected processes and requires total counts across ALL. Never toggle live strategies. No profile will be saved. Start?",L"Guided research",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK) return;
+        WNDCLASSW wc{}; wc.lpfnWndProc=GuidedResearchProc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"MCSTGuidedResearch582"; wc.hCursor=LoadCursor(nullptr,IDC_ARROW); wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1); RegisterClassW(&wc);
         CreateDirectoryW(L"C:\\Temp",nullptr); CreateDirectoryW(L"C:\\Temp\\MCST-Watchdog",nullptr);
-        CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"AT Research 0.581 - manual only",WS_CAPTION|WS_SYSMENU|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,390,180,owner,nullptr,wc.hInstance,nullptr);
+        CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW,wc.lpszClassName,L"AT Research 0.582 - scoped, manual only",WS_CAPTION|WS_SYSMENU|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,390,220,owner,nullptr,wc.hInstance,nullptr);
     }
 
     LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -2863,7 +2862,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.85", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.89", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3461,7 +3460,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.85 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.89 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3545,7 +3544,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.85 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.89 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);

@@ -45,5 +45,5 @@ MCBRIDGE_API int __stdcall MCBridge_ClaimCurrencyRequest();
 MCBRIDGE_API int __stdcall MCBridge_FailCurrencyRequest(int requestId);
 MCBRIDGE_API double __stdcall MCBridge_GetCurrencyField(int requestId, int field);
 
-// Independent, opt-in PL telemetry snapshot export; never calls vendor internals.
+// Deprecated compatibility stub: returns -1, no telemetry processing.
 MCBRIDGE_API int __stdcall MCBridge_PL_Frame(int app, const char* label, int phase, const char* row);

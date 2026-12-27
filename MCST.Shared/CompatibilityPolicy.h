@@ -14,10 +14,10 @@ namespace mcst
     }
 
     inline constexpr bool IsAutoTradingAggregateReadValid(int detectedProcesses,
-        int completelyReadProcesses, int objects, int active, int readFailures)
+        int completelyReadProcesses, int objects, int active, int readFailures, bool allExactMapped=false)
     {
         return detectedProcesses > 0 && completelyReadProcesses == detectedProcesses &&
-            objects > 0 && active >= 0 && active <= objects && readFailures == 0;
+            (objects > 0 || (objects == 0 && allExactMapped)) && active >= 0 && active <= objects && readFailures == 0;
     }
 
     inline bool IsAutomaticAutoTradingProfileStructurallyValid(

@@ -1,0 +1,6 @@
+MCST-Watchdog 1.22.86 / Bridge V207
+Source-only research candidate. Windows/MSVC Release x64 build: NOT RUN.
+Actual MultiCharts native test: NOT RUN. No EXE or DLL included.
+Portable regression and current-source targeted mocks: PASS.
+451 source/package checks: PASS.
+See TEST_REPORT_1.22.86.md and VALIDATION_1.22.86_PORTABLE.log.

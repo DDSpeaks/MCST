@@ -177,7 +177,7 @@ function Checkpoint($report) {
 function CaptureWorker {
     $started=UtcNow
     $watch=[Diagnostics.Stopwatch]::StartNew()
-    $report=[ordered]@{source='Windows UI Automation and MSAA';version='1.22.85 / V206';stage=$Stage;started_utc=$started;
+    $report=[ordered]@{source='Windows UI Automation and MSAA';version='1.22.89 / V210';stage=$Stage;started_utc=$started;
         status='UNKNOWN';actual_rows='UNKNOWN';production_authorized=$false;windows=0;nodes=0;tree_truncated=$false;
         root_matches=0;selected_tabs=@();grids=@();msaa=@();controls=@{};container_patterns=@();visible_headers=@();tree_samples=@();errors=@()}
     try {
@@ -304,9 +304,16 @@ if ($Worker) {
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or ![Environment]::Is64BitProcess) { throw 'Run 64-bit Windows PowerShell 5.1 (powershell.exe).' }
 Write-Host 'Tracker research ONLY: use an isolated paper/disconnected MC, never a live trading instance.'
 if ((Read-Host 'Type PAPER to confirm') -cne 'PAPER') { throw 'Cancelled: no read performed' }
+# Fail early on stale PID (the previous 1.22.83 report failed in Get-Process).
+# Never silently switch to another MC instance.
+try { $initialProcess=ProcessEvidence }
+catch {
+    $available=@(Get-Process -Name MultiCharts,MultiCharts64 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    throw ("Cannot verify requested MultiCharts PID "+$TrackerProcessId+". Available PID(s): "+($available -join ', ')+". Re-run with the correct isolated test PID; no automatic switch.")
+}
 if (!$OutputPath) {
     $folder=if (Test-Path -LiteralPath 'C:\MCExtras' -PathType Container) {'C:\MCExtras'} else {(Get-Location).Path}
-    $OutputPath=Join-Path $folder ('MCST-Tracker-Accessibility-1.22.85-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'.json')
+    $OutputPath=Join-Path $folder ('MCST-Tracker-Accessibility-1.22.89-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'.json')
 }
 $OutputPath=[IO.Path]::GetFullPath($OutputPath)
 if (Test-Path -LiteralPath $OutputPath) { throw 'Output already exists; choose a fresh path.' }
@@ -314,8 +321,8 @@ $keyBytes=New-Object byte[] 32
 $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
 try{$rng.GetBytes($keyBytes)}finally{$rng.Dispose()}
 $SessionKey=[Convert]::ToBase64String($keyBytes)
-$collected=[ordered]@{schema='MCST_TRACKER_ACCESSIBILITY_V1';version='1.22.85 / V206';pid=$TrackerProcessId;
-    started_utc=(UtcNow);production_authorized=$false;confirmed_actual_rows='UNKNOWN';captures=@()}
+$collected=[ordered]@{schema='MCST_TRACKER_ACCESSIBILITY_V1';version='1.22.89 / V210';pid=$TrackerProcessId;
+    started_utc=(UtcNow);initial_process=$initialProcess;production_authorized=$false;confirmed_actual_rows='UNKNOWN';captures=@()}
 function SaveReport {
     $collected.updated_utc=UtcNow
     $pending=$OutputPath+'.partial'

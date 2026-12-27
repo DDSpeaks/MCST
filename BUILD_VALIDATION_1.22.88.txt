@@ -1,0 +1,6 @@
+MCST-Watchdog 1.22.88 / Bridge V209
+Source-only research candidate. Windows/MSVC Release x64 build: NOT RUN.
+Actual MultiCharts native test: NOT RUN. No EXE or DLL included.
+Portable regression: 41 C++ suites and 461 source/package checks PASS.
+Actual old/new supplied Charting images both identify two exact RTTI table sets and physical candidate byte +0x18A.
+See VALIDATION_1.22.88_PORTABLE.log and TEST_REPORT_1.22.88.md.

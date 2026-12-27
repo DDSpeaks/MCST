@@ -1,4 +1,4 @@
-// Included inside the Bridge implementation's anonymous namespace.
+﻿// Included inside the Bridge implementation's anonymous namespace.
 // No research dumps, no environment-variable opt-in, no normal read authorization before Commit.
 struct GuidedPageResult
 {
@@ -7,11 +7,14 @@ struct GuidedPageResult
     std::wstring diagnostic;
     std::vector<std::vector<std::wstring>> rows;
     std::wstring sample;
+    std::vector<unsigned> populatedSlots; // actual zero-based queried slots, never provider row count
     std::size_t scanned = 0;
     std::size_t capacity = 0;
     std::size_t calls = 0;
     std::size_t wireBytes = 0;
     unsigned columns=0;
+    ULONGLONG elapsedMs=0;
+    Research30625Coordinates coordinateWitness; // mapped-only, identity checked across chunks
 };
 struct GuidedSession
 {
@@ -19,16 +22,19 @@ struct GuidedSession
     Snapshot baseline;
     TrackerCompatibilityProfile profile;
     std::uintptr_t tabView = 0;
-    std::array<std::uintptr_t, 4> grids{};
+    std::array<std::uintptr_t, 5> grids{};
     std::array<GuidedPageResult, 4> tables;
     std::array<ULONGLONG, 4> captured{};
+    unsigned ordersPhase=0; // 0=not read, 2=sample, 3=full, 4=compared
+    GuidedPageResult ordersTable;
+    ULONGLONG ordersCaptured=0;
     bool researchTrial=false; // Never persist a new-build test profile.
 };
 thread_local GuidedSession g_guidedSession; // One persistent pipe connection, one MC PID.
 constexpr std::size_t kGuidedMaximumRows = 100000;
 constexpr std::size_t kGuidedMaximumText = 3 * 1024 * 1024;
-constexpr unsigned kGuidedColumns[] = {12, 8, 6, 8};
-constexpr std::size_t kGuidedPageOffsets[] = {0x58, 0x68, 0x80, 0x78};
+constexpr unsigned kGuidedColumns[] = {12, 8, 6, 8, 22};
+constexpr std::size_t kGuidedPageOffsets[] = {0x58, 0x68, 0x80, 0x78, 0x60};
 constexpr const char* kGuidedPageNames[] = {"Accounts", "Open Positions", "Recent Logs", "Position History"};
 
 bool RunGuidedOnTrackerUi(const Snapshot& snapshot, const std::shared_ptr<GuidedUiWork>& work,
@@ -58,7 +64,7 @@ bool RunGuidedOnTrackerUi(const Snapshot& snapshot, const std::shared_ptr<Guided
 }
 
 bool GuidedAnchors(const Snapshot&,const TrackerCompatibilityProfile&,std::uintptr_t,std::size_t,std::uintptr_t&,std::uint32_t&,std::wstring&);
-bool GuidedRunPage(GuidedSession&,std::size_t,unsigned,GuidedPageResult&,std::wstring&);
+bool GuidedRunPage(GuidedSession&,std::size_t,unsigned,GuidedPageResult&,std::wstring&,std::size_t maxNonempty=0);
 
 // Approved current-build normal reads use the same Tracker UI thread as validation.
 V153GridSectionResult ReadValidatedTrackerSectionOnUi(
@@ -118,7 +124,7 @@ bool GuidedAnchors(const Snapshot& snapshot, const TrackerCompatibilityProfile& 
         diagnostic = std::wstring(L"ANCHOR_FAILURE stage=") + stage + L"; " + evidence.str();
         return false;
     };
-    if (page >= 4) return fail(L"page_index_out_of_range");
+    if (page >= 5 || (page==4&&profile.mode!=L"mapped_research_trial"&&profile.mode!=L"mapped_verified_current")) return fail(L"page_index_out_of_range");
     const auto readPointer = [&](std::uintptr_t address, std::uintptr_t& value, const wchar_t* label) {
         const bool ok = SafeReadValue(reinterpret_cast<void*>(address), value);
         evidence << L"; " << label << L"_address=0x" << std::hex << address
@@ -128,6 +134,12 @@ bool GuidedAnchors(const Snapshot& snapshot, const TrackerCompatibilityProfile& 
     };
     if (!readPointer(tab + kGuidedPageOffsets[page], pageObject, L"page_pointer")) return fail(L"page_pointer_unreadable");
     if (!pageObject) return fail(L"page_pointer_null");
+    if(profile.mode==L"mapped_verified_current"){
+        std::uintptr_t identity=0;
+        const auto& allowed=profile.mappedPageTypes[page];
+        if(!SafeReadValue(reinterpret_cast<void*>(pageObject),identity)||allowed.empty()||
+           std::find(allowed.begin(),allowed.end(),identity)==allowed.end())return fail(L"mapped_page_type_changed");
+    }
     if (!readPointer(pageObject + profile.gridMemberOffset, grid, L"grid_pointer")) return fail(L"grid_pointer_unreadable");
     if (!grid) return fail(L"grid_pointer_null");
     if (!readPointer(grid, vtable, L"grid_vtable")) return fail(L"grid_vtable_unreadable");
@@ -148,6 +160,10 @@ bool GuidedAnchors(const Snapshot& snapshot, const TrackerCompatibilityProfile& 
     if (rows != mirror) return fail(L"mirrored_rows_mismatch");
     evidence << L"; maximum_rows=" << std::dec << kGuidedMaximumRows;
     if (rows > kGuidedMaximumRows) return fail(L"row_capacity_exceeded");
+    if(profile.mode==L"mapped_verified_current"){
+        constexpr unsigned maximum[]={10000,3000,10000,10000,25000};
+        if(!rows||rows>maximum[page]||(page==4&&rows!=25000))return fail(L"mapped_capacity_outside_verified_bounds");
+    }
     std::wstring hash, code; DWORD bytes = 0;
     const bool identityOk = TrackerGetterCodeIdentity(snapshot, method, hash, bytes, &code);
     evidence << L"; code_identity_read=" << (identityOk ? L"yes" : L"no")
@@ -170,19 +186,28 @@ GuidedPageResult GuidedReadPage(const Snapshot& snapshot, const TrackerCompatibi
     if (!GuidedAnchors(snapshot, profile, tab, page, grid, capacity, result.diagnostic) || grid != expectedGrid)
     { if (result.diagnostic.empty()) result.diagnostic = L"Grid object changed; restart validation"; return result; }
     result.capacity = capacity;
-    const unsigned rowsToRead = step == 3 ? capacity : (std::min)(capacity, 1u);
+    const unsigned rowsToRead = step == 3 ? capacity : (std::min)(capacity, page==4?24u:1u);
     unsigned columns = step == 1 ? 1u : kGuidedColumns[page];
     Research30625Coordinates coordinateWitness;
-    const bool mappedTrial=profile.mode==L"mapped_research_trial";
+    const bool mappedCurrent=profile.mode==L"mapped_verified_current";
+    const bool mappedTrial=profile.mode==L"mapped_research_trial"||mappedCurrent;
     if(mappedTrial){
         // Existing exact current-build coordinate code proves the valid index
         // vector bounds, not actual non-empty rows. Do not query beyond it.
         Research30625Coordinates a,b;
-        if(!Research30625CoordinateCode(snapshot)||!Research30625ReadCoordinates(grid,a)||
-           !Research30625ReadCoordinates(grid,b)||!(a==b)||a.columns<2||a.columns>4096){
+        if(!Research30625ProviderCode(snapshot)||!Research30625ReadCoordinates(grid,a)||
+           !Research30625ReadCoordinates(grid,b)||!(a==b)||!Research30625ProviderInstance(snapshot,a)||a.columns<2||a.columns>4096){
             result.diagnostic=L"Trial column-coordinate witness missing or unstable";return result;
         }
-        columns=(std::min)(columns,static_cast<unsigned>(a.columns-1));coordinateWitness=a;
+        // For research, cover the whole evidenced coordinate vector (except
+        // reserved index 0). Do not silently drop newly added columns.
+        if(a.columns>65){result.diagnostic=L"Trial column count exceeds 64-column research budget";return result;}
+        if(mappedCurrent){
+            constexpr unsigned expected[]={7,8,6,8,22};
+            if(a.columns!=expected[page]+1u){result.diagnostic=L"Mapped page column schema changed; data withheld";return result;}
+        }
+        if(step!=1)columns=static_cast<unsigned>(a.columns-1);
+        coordinateWitness=a;result.coordinateWitness=a;
     }
     result.columns=columns;
     const ULONGLONG started = GetTickCount64();
@@ -220,6 +245,7 @@ GuidedPageResult GuidedReadPage(const Snapshot& snapshot, const TrackerCompatibi
         {
             if (result.sample.empty())
                 for (const auto& value : cells) if (!value.empty()) { result.sample = value; break; }
+            result.populatedSlots.push_back(row);
             result.rows.push_back(std::move(cells));
         }
         if (GetTickCount64() - started >= 50) break; // Yield to MC between row-aligned chunks.
@@ -230,7 +256,7 @@ GuidedPageResult GuidedReadPage(const Snapshot& snapshot, const TrackerCompatibi
     { result.diagnostic = L"Grid identity or row capacity changed during read; repeat the session"; return result; }
     if(mappedTrial){
         Research30625Coordinates after;
-        if(!Research30625ReadCoordinates(grid,after)||!(coordinateWitness==after)){
+        if(!Research30625ReadCoordinates(grid,after)||!(coordinateWitness==after)||!Research30625ProviderInstance(snapshot,after)){
             result.diagnostic=L"Trial column-coordinate identity changed; retry";return result;
         }
     }
@@ -241,14 +267,16 @@ GuidedPageResult GuidedReadPage(const Snapshot& snapshot, const TrackerCompatibi
 }
 
 bool GuidedRunPage(GuidedSession& session, std::size_t page, unsigned step, GuidedPageResult& result,
-    std::wstring& diagnostic)
+    std::wstring& diagnostic, std::size_t maxNonempty)
 {
     result = GuidedPageResult{};
-    const ULONGLONG deadline = GetTickCount64() + 120000;
+    const auto started=GetTickCount64();
+    const bool normalMapped=session.profile.mode==L"mapped_verified_current";
+    const ULONGLONG deadline = started + (normalMapped?(page==4?30000:15000):(page==4?180000:120000));
     unsigned nextRow = 0;
     for (;;) {
         if (GetTickCount64() >= deadline || !PeekNamedPipe(g_guidedRequestPipe, nullptr, 0, nullptr, nullptr, nullptr))
-        { diagnostic = L"Full read cancelled or exceeded 120-second page budget; incomplete data rejected"; return false; }
+        { diagnostic = normalMapped?L"Mapped normal read cancelled or exceeded bounded page deadline; incomplete data rejected":page==4?L"Orders read cancelled or exceeded 180-second page budget; incomplete data rejected":L"Full read cancelled or exceeded 120-second page budget; incomplete data rejected"; return false; }
         auto output = std::make_shared<GuidedPageResult>();
         auto work = std::make_shared<GuidedUiWork>();
         const Snapshot snapshot = session.baseline;
@@ -262,22 +290,25 @@ bool GuidedRunPage(GuidedSession& session, std::size_t page, unsigned step, Guid
         };
         if (!RunGuidedOnTrackerUi(snapshot, work, diagnostic)) return false;
         if (!output->ok) { diagnostic = output->diagnostic; return false; }
-        if (nextRow && (output->capacity != result.capacity || output->columns != result.columns))
+        if (nextRow && (output->capacity != result.capacity || output->columns != result.columns ||
+            ((session.researchTrial||session.profile.mode==L"mapped_verified_current")&&!(output->coordinateWitness==result.coordinateWitness))))
         { diagnostic = L"Row capacity changed between UI chunks; restart validation"; return false; }
-        result.capacity = output->capacity;result.columns=output->columns;
+        result.capacity = output->capacity;result.columns=output->columns;result.coordinateWitness=output->coordinateWitness;
         result.scanned += output->scanned; result.calls += output->calls;
         result.wireBytes += output->wireBytes;
         if (result.wireBytes > kGuidedMaximumText)
         { diagnostic = L"Page exceeds 3 MiB escaped-result budget; incomplete data rejected"; return false; }
         if (result.sample.empty()) result.sample = output->sample;
+        for (auto slot:output->populatedSlots)result.populatedSlots.push_back(slot);
         for (auto& row : output->rows) result.rows.push_back(std::move(row));
         nextRow += static_cast<unsigned>(output->scanned);
-        const auto target = step == 3 ? result.capacity : (std::min)(result.capacity, std::size_t{1});
-        if (nextRow >= target) break;
+        const auto target = step == 3 ? result.capacity : (std::min)(result.capacity, page==4?std::size_t{24}:std::size_t{1});
+        if (nextRow >= target || (maxNonempty&&result.rows.size()>=maxNonempty)) break;
         if (!output->scanned) { diagnostic = L"UI chunk made no progress; incomplete data rejected"; return false; }
     }
     result.ok = true;
     result.complete = step == 3 && result.scanned == result.capacity;
+    result.elapsedMs=GetTickCount64()-started;
     diagnostic = result.diagnostic = result.complete
         ? L"All capacity slots read in UI chunks; ROWS counts only non-empty rows. Compare every returned row with MC."
         : L"Preliminary read; CAPACITY is allocated slots, not the number of accounts or positions.";
@@ -293,13 +324,20 @@ std::string GuidedStatePayload(const Snapshot& snapshot, const std::wstring& mes
         << "\nNATIVE_TRIAL\t" << (g_guidedSession.researchTrial ? 1 : 0)
         << "\nMESSAGE\t" << mcst::ValidationEscape(WideToUtf8(message)) << "\nPHASES";
     for (const auto phase : g_guidedSession.progress.phase) out << '\t' << phase;
-    out << "\n";
+    out << "\nORDERS_PHASE\t" << g_guidedSession.ordersPhase << "\n";
     if (pageResult)
     {
         out << "PAGE\t" << page << "\nROWS\t" << pageResult->rows.size()
             << "\nSCANNED\t" << pageResult->scanned << "\nCAPACITY\t" << pageResult->capacity
-            << "\nCALLS\t" << pageResult->calls << "\nCOLUMNS\t" << pageResult->columns << "\nCOMPLETE\t" << (pageResult->complete ? 1 : 0)
+            << "\nCALLS\t" << pageResult->calls << "\nELAPSED_MS\t" << pageResult->elapsedMs << "\nCOLUMNS\t" << pageResult->columns << "\nCOMPLETE\t" << (pageResult->complete ? 1 : 0)
             << "\nSAMPLE\t" << mcst::ValidationEscape(WideToUtf8(pageResult->sample)) << '\n';
+        if(g_guidedSession.researchTrial){
+            out << "ROW_COUNT_STATUS\tUNCONFIRMED_NONEMPTY_SLOTS\n";
+            if(!pageResult->populatedSlots.empty()){
+                out << "POPULATED_SLOT_FIRST\t" << pageResult->populatedSlots.front()
+                    << "\nPOPULATED_SLOT_LAST\t" << pageResult->populatedSlots.back() << '\n';
+            }
+        }
         for (const auto& row : pageResult->rows)
         {
             out << "ROW";
@@ -311,66 +349,133 @@ std::string GuidedStatePayload(const Snapshot& snapshot, const std::wstring& mes
     return out.str();
 }
 
-bool ReadMappedResearchOrders(GuidedSession& session,GuidedPageResult& report,std::wstring& diagnostic)
+// The Strategy Orders page uses the very same proven grid/getter ABI.
+// Resolve its unique page RTTI and anchors before the chunked read; never
+// accept a page alias or an object that moved since the reviewed sample.
+bool ReadMappedResearchOrders(GuidedSession& session,GuidedPageResult& report,std::wstring& diagnostic,bool full=false)
 {
-    if(!session.researchTrial)return false;
-    auto output=std::make_shared<GuidedPageResult>();auto work=std::make_shared<GuidedUiWork>();
-    auto weak=std::weak_ptr<GuidedUiWork>(work);
-    const auto snapshot=session.baseline;const auto tab=session.tabView;const auto profile=session.profile;
-    work->action=[output,weak,snapshot,tab,profile]{
-        const auto active=weak.lock();if(!active)return;
-        if(!DynamicTrackerWindowLinked(snapshot,tab)){output->diagnostic=L"Tracker window identity changed";return;}
-        std::string detail;auto types=ResolveRttiVtables(snapshot,".?AVCStrategyOrdersPage@ATOnPTracker@@",detail);
-        std::uintptr_t page=0,grid=0,vt=0,method=0,pt=0;std::uint32_t a=0,b=0;
-        if(!SafeReadValue(reinterpret_cast<void*>(tab+0x60),page)||!page||
-           !SafeReadValue(reinterpret_cast<void*>(page),pt)||
-           !std::any_of(types.begin(),types.end(),[&](const auto& t){return t.vtable==pt;})||
-           !SafeReadValue(reinterpret_cast<void*>(page+0x118),grid)||!grid||
-           !SafeReadValue(reinterpret_cast<void*>(grid),vt)||vt!=snapshot.atonpTrackerBase+profile.flexGridVtableRva||
-           !SafeReadValue(reinterpret_cast<void*>(vt+profile.getTextSlot*sizeof(std::uintptr_t)),method)||method!=snapshot.atonpTrackerBase+profile.getTextRva||
-           !SafeReadValue(reinterpret_cast<void*>(grid+profile.rowsOffset1),a)||!SafeReadValue(reinterpret_cast<void*>(grid+profile.rowsOffset2),b)||a!=b||a>100000){
-            output->diagnostic=L"Orders anchors or mapped capacity could not be verified";return;
+    if(!session.researchTrial){diagnostic=L"Orders research requires the mapped trial";return false;}
+    const auto& snapshot=session.baseline;
+    const auto tab=session.tabView;
+    std::string detail;auto types=ResolveRttiVtables(snapshot,".?AVCStrategyOrdersPage@ATOnPTracker@@",detail);
+    std::uintptr_t object=0,vt=0,grid=0;std::uint32_t capacity=0;
+    if(!DynamicTrackerWindowLinked(snapshot,tab)||
+       !SafeReadValue(reinterpret_cast<void*>(tab+kGuidedPageOffsets[4]),object)||!object||
+       !SafeReadValue(reinterpret_cast<void*>(object),vt)||
+       !std::any_of(types.begin(),types.end(),[&](const auto& t){return t.vtable==vt;})||
+       !GuidedAnchors(snapshot,session.profile,tab,4,grid,capacity,diagnostic)){
+        diagnostic=L"Orders anchors or mapped capacity could not be verified; "+diagnostic;return false;
+    }
+    for(std::size_t i=0;i<4;++i)if(grid==session.grids[i]){
+        diagnostic=L"Orders grid aliases another page; rejected";return false;
+    }
+    if(session.grids[4]&&session.grids[4]!=grid){diagnostic=L"Orders grid changed; restart validation";return false;}
+    session.grids[4]=grid;
+    if(full&&session.ordersPhase==2){
+        Research30625Coordinates before,again;
+        if(!Research30625ProviderCode(snapshot)||!Research30625ReadCoordinates(grid,before)||
+            !Research30625ReadCoordinates(grid,again)||!(before==again)||
+            !Research30625ProviderInstance(snapshot,before)||!(before==session.ordersTable.coordinateWitness)||
+            capacity!=session.ordersTable.capacity){
+            diagnostic=L"Orders sample coordinate or capacity changed; repeat the sample";return false;
         }
-        std::wstring hash,code;DWORD size=0;Research30625Coordinates x,y;
-        if(!TrackerGetterCodeIdentity(snapshot,method,hash,size,&code)||code!=profile.requiredGetterCode||
-           !Research30625CoordinateCode(snapshot)||!Research30625ReadCoordinates(grid,x)||!Research30625ReadCoordinates(grid,y)||!(x==y)||x.columns<2){
-            output->diagnostic=L"Orders getter or column witness missing";return;
+    }
+    if(!GuidedRunPage(session,4,full?3u:2u,report,diagnostic))return false;
+    std::uintptr_t afterObject=0,afterVt=0,afterGrid=0;std::uint32_t afterCapacity=0;
+    if(!SafeReadValue(reinterpret_cast<void*>(tab+kGuidedPageOffsets[4]),afterObject)||afterObject!=object||
+       !SafeReadValue(reinterpret_cast<void*>(object),afterVt)||afterVt!=vt||
+       !GuidedAnchors(snapshot,session.profile,tab,4,afterGrid,afterCapacity,diagnostic)||
+       afterGrid!=grid||afterCapacity!=capacity||report.capacity!=capacity){
+        diagnostic=L"Orders page identity or capacity changed across the read";return false;
+    }
+    diagnostic=report.diagnostic=full?L"ORDERS FULL RESEARCH: all allocated slots scanned; compare rows, columns, and actual order states with MC; no production stop coverage inferred."
+        :L"ORDERS RESEARCH SAMPLE: first "+std::to_wstring(report.scanned)+L" slots; compare with MC; no complete order coverage inferred.";
+    return report.ok&&(!full||report.complete);
+}
+
+// Only normal mapped reads (the embedded exact recipe above) use this
+// helper. Every page is typed, capacity bounded, and alias checked before
+// any cell call. Missing or changing state rejects the read, not a zero.
+bool InitMappedCurrentSession(const Snapshot& snapshot,std::uintptr_t tab,const TrackerCompatibilityProfile& profile,
+    GuidedSession& session,std::wstring& diagnostic,bool orders)
+{
+    if(profile.mode!=L"mapped_verified_current"||!profile.matched||profile.isolatedTrial||
+       snapshot.atonpTrackerPeTimestamp!=0x6B2D7A2C||snapshot.atonpTrackerSize!=3371008||
+       !snapshot.trackerFound||!snapshot.trackerInSameProcess||!tab||!DynamicTrackerWindowLinked(snapshot,tab)||
+       !Research30625CoordinateCode(snapshot)||!Research30625ProviderCode(snapshot)){
+        diagnostic=L"Mapped normal read exact identity unavailable.";return false;
+    }
+    session=GuidedSession{};session.profile=profile;session.baseline=snapshot;session.tabView=tab;
+    for(std::size_t i=0;i<(orders?5u:4u);++i){
+        std::uint32_t capacity=0;
+        if(!GuidedAnchors(snapshot,profile,tab,i,session.grids[i],capacity,diagnostic))return false;
+        for(std::size_t j=0;j<i;++j)if(session.grids[i]==session.grids[j]){
+            diagnostic=L"Mapped pages share a grid; full result withheld.";return false;
         }
-        const unsigned columns=static_cast<unsigned>((std::min)(x.columns-1,std::uint64_t{22}));
-        const unsigned rows=(std::min)(a,24u);const auto deadline=GetTickCount64()+1500;
-        output->capacity=a;output->columns=columns;
-        for(unsigned row=0;row<rows;++row){
-            std::vector<std::wstring> cells;
-            for(unsigned col=1;col<=columns;++col){
-                if(active->cancelled.load()||GetTickCount64()>=deadline){output->diagnostic=L"Orders sample cancelled or time budget reached";return;}
-                constexpr unsigned chars=2048;std::array<wchar_t,chars+64> buffer{};
-                std::fill(buffer.begin()+chars,buffer.end(),wchar_t{0x55AA});DWORD seh=0;
-                if(!MCBridge_CallFlexGridGetTextWithSeh(reinterpret_cast<void*>(grid),reinterpret_cast<void*>(method),row,col,buffer.data(),chars,&seh)||seh||
-                   !std::all_of(buffer.begin()+chars,buffer.end(),[](wchar_t c){return c==wchar_t{0x55AA};})){
-                    output->diagnostic=L"Orders sample getter or output guard failed; stop this test MC";return;
-                }
-                auto end=std::find(buffer.begin(),buffer.begin()+chars,wchar_t{0});
-                if(end>=buffer.begin()+chars-1){output->diagnostic=L"Orders sample cell potentially truncated";return;}
-                cells.emplace_back(buffer.begin(),end);++output->calls;
-                output->wireBytes+=mcst::ValidationEscape(WideToUtf8(cells.back())).size()+1;
-                if(output->wireBytes>1024*1024){output->diagnostic=L"Orders sample text budget exceeded; rejected";return;}
-            }
-            ++output->scanned;
-            if(!V153RowIsEmpty(cells))output->rows.push_back(std::move(cells));
+    }
+    return true;
+}
+
+V153GridSectionResult ReadMappedCurrentTrackerSectionOnUi(const Snapshot& snapshot,std::uintptr_t tab,
+    const TrackerCompatibilityProfile& profile,const char* name,std::size_t pageOffset,unsigned firstColumn,unsigned maxReturn)
+{
+    V153GridSectionResult out;out.name=name?name:"unknown";
+    unsigned page=4;
+    constexpr const char* names[]={"accounts","open_positions","recent_logs","position_history"};
+    for(unsigned i=0;i<4;++i)if(out.name==names[i]&&pageOffset==kGuidedPageOffsets[i])page=i;
+    if(page>=4||firstColumn!=1){out.diagnostic=L"Mapped section/schema request unsupported.";return out;}
+    GuidedSession session;
+    if(!InitMappedCurrentSession(snapshot,tab,profile,session,out.diagnostic,false))return out;
+    GuidedPageResult table;
+    // The existing monitoring view consumes only the newest 200 non-empty
+    // log rows. All account, position and history slots are checked.
+    const std::size_t limit=page==2?(std::min)(maxReturn,200u):0u;
+    if(!GuidedRunPage(session,page,3,table,out.diagnostic,limit)||
+       (!table.complete&&(!limit||table.rows.size()<limit)))return out;
+    if(limit&&table.rows.size()>limit)table.rows.resize(limit);
+    if(page==0)for(auto& row:table.rows)row.resize(12); // wire compatibility: five unavailable columns stay blank
+    if(table.wireBytes>2*1024*1024){out.diagnostic=L"Mapped snapshot section exceeds bounded wire budget; withheld.";return out;}
+    out.ok=true;out.reportedRows=static_cast<std::uint32_t>(table.capacity);
+    out.callsAttempted=out.callsSucceeded=table.calls;out.rows=std::move(table.rows);
+    out.diagnostic=L"Verified mapped UI-thread read; rows="+std::to_wstring(out.rows.size())+L", elapsed_ms="+std::to_wstring(table.elapsedMs);
+    if(page==2)out.diagnostic+=L"; bounded newest monitoring window";
+    return out;
+}
+
+bool ReadMappedCurrentOrderStops(const Snapshot& snapshot,std::uintptr_t tab,const TrackerCompatibilityProfile& profile,std::string& payload)
+{
+    payload="UNSUPPORTED";
+    GuidedSession session;std::wstring diagnostic;
+    if(!InitMappedCurrentSession(snapshot,tab,profile,session,diagnostic,true))return false;
+    GuidedPageResult table;
+    if(!GuidedRunPage(session,4,3,table,diagnostic)||!table.complete||table.capacity!=25000||table.columns!=22||
+       table.rows.size()!=table.populatedSlots.size()){payload="PARTIAL";return false;}
+    // Existing strict order-stop wire representation. Native Orders values
+    // remain estimates/unverified; strategy log precedence is unchanged.
+    std::ostringstream stops;stops<<"ORDERS198 "<<snapshot.processId<<" 25000\n";
+    for(std::size_t i=0;i<table.rows.size();++i){
+        const auto& row=table.rows[i];if(row.size()!=22){payload="PARTIAL";return false;}
+        if(row[6]!=L"Stop")continue;
+        stops<<table.populatedSlots[i];
+        for(unsigned col:{2u,3u,8u,9u,10u,11u,12u,13u,17u,18u,19u,20u}){
+            const auto& value=row[col-1];
+            if(value.find_first_of(L"\t\r\n")!=std::wstring::npos){payload="PARTIAL";return false;}
+            stops<<'\t'<<WideToUtf8(value);
         }
-        std::uintptr_t pg=0,gr=0;std::uint32_t a2=0,b2=0;Research30625Coordinates z;
-        if(!SafeReadValue(reinterpret_cast<void*>(tab+0x60),pg)||pg!=page||
-           !SafeReadValue(reinterpret_cast<void*>(page+0x118),gr)||gr!=grid||
-           !SafeReadValue(reinterpret_cast<void*>(grid+profile.rowsOffset1),a2)||a2!=a||
-           !SafeReadValue(reinterpret_cast<void*>(grid+profile.rowsOffset2),b2)||b2!=b||
-           !Research30625ReadCoordinates(grid,z)||!(z==x)){
-            output->diagnostic=L"Orders sample object or coordinate identity changed";return;
-        }
-        output->ok=true;output->complete=false;
-        output->diagnostic=L"ORDERS RESEARCH SAMPLE: first "+std::to_wstring(rows)+L" slots; "+std::to_wstring(columns)+L" bounded columns; no accepted stop coverage or live completeness inferred.";
-    };
-    if(!RunGuidedOnTrackerUi(snapshot,work,diagnostic))return false;
-    report=*output;diagnostic=report.diagnostic;return report.ok;
+        stops<<"\n";
+        if(static_cast<std::streamoff>(stops.tellp())>1800000){payload="PARTIAL";return false;}
+    }
+    stops<<"END\n";payload=stops.str();return true;
+}
+
+bool MappedCandidateReady(const GuidedSession& session)
+{
+    return session.researchTrial&&session.progress.CanCommit()&&session.ordersPhase==4&&session.ordersTable.complete;
+}
+bool MappedSameTable(const GuidedPageResult& first,const GuidedPageResult& second)
+{
+    return first.complete&&second.complete&&first.capacity==second.capacity&&first.columns==second.columns&&
+        first.populatedSlots==second.populatedSlots&&first.rows==second.rows&&first.coordinateWitness==second.coordinateWitness;
 }
 
 bool GuidedSameHost(const Snapshot& snapshot, const GuidedSession& session)
@@ -402,7 +507,7 @@ mcbridge::Status ProcessGuidedTrackerValidation(const Snapshot& snapshot, mcbrid
         const bool wantTrial=request=="TEST_HOST_NO_LIVE_MAPPED_TRIAL";
         if (request != "TEST_HOST_NO_LIVE" && !wantTrial) return fail(L"Start this action from Test Tracker in a no-live-trading test environment");
         if (!snapshot.trackerFound || !snapshot.trackerInSameProcess || !snapshot.trackerThreadId)
-            return fail(L"Open Order and Position Tracker in the selected MC process and load Bridge V195 there");
+            return fail(L"Open Order and Position Tracker in the selected MC process and load the current Bridge there");
         const bool legacy=snapshot.atonpTrackerPeTimestamp==0x6B0349D7&&snapshot.atonpTrackerSize==3354624;
         const bool exactTrial=wantTrial&&snapshot.atonpTrackerPeTimestamp==0x6B2D7A2C&&snapshot.atonpTrackerSize==3371008;
         if(wantTrial&&!exactTrial)return fail(L"Mapped guarded trial is only supported for the exact supplied 30625.400 image. Future candidates remain passive.");
@@ -487,14 +592,45 @@ mcbridge::Status ProcessGuidedTrackerValidation(const Snapshot& snapshot, mcbrid
     std::size_t page = 0;
     if (command == mcbridge::Command::ReadTrackerValidationStep)
     {
-        if(request=="ORDERS_SAMPLE"){
-            if(!session.researchTrial)return fail(L"Orders sample is restricted to the explicit mapped paper trial");
-            // Only after at least one successful single-cell and row test.
+        if(request=="ORDERS_SAMPLE"||request=="ORDERS_FULL"){
+            if(!session.researchTrial)return fail(L"Orders research is restricted to the explicit mapped paper trial");
+            const bool full=request=="ORDERS_FULL";
+            if(full&&session.ordersPhase!=2)return fail(L"Read and compare the Orders sample first.");
+            if(!full&&session.ordersPhase>=3)return fail(L"Orders full table already read; restart to repeat.");
             if(std::none_of(session.progress.phase.begin(),session.progress.phase.end(),[](unsigned p){return p>=2;}))
                 return fail(L"Complete one cell and row test on a normal page before the Orders sample.");
             GuidedPageResult sample;std::wstring diagnostic;
-            if(!ReadMappedResearchOrders(session,sample,diagnostic))return fail(diagnostic,true);
+            if(!ReadMappedResearchOrders(session,sample,diagnostic,full))return fail(diagnostic,true);
+            session.ordersPhase=full?3u:2u;
+            session.ordersTable=sample;if(full)session.ordersCaptured=GetTickCount64();
             response=GuidedStatePayload(snapshot,sample.diagnostic,&sample,4);return mcbridge::Status::Ok;
+        }
+        if(request=="RECHECK_MAPPED_CANDIDATE"){
+            if(!MappedCandidateReady(session))return fail(L"All five complete pages must first be compared and confirmed; no profile written.");
+            if(GetTickCount64()-session.ordersCaptured<1000||
+                std::any_of(session.captured.begin(),session.captured.end(),[](ULONGLONG t){return GetTickCount64()-t<1000;}))
+                return fail(L"Wait at least one second after every full read.");
+            std::wostringstream evidence;
+            bool stable=true;
+            for(std::size_t i=0;i<5;++i){
+                GuidedPageResult again;std::wstring diagnostic;
+                const bool ok=i==4?ReadMappedResearchOrders(session,again,diagnostic,true):GuidedRunPage(session,i,3,again,diagnostic);
+                if(!ok)return fail(L"Candidate recheck stopped at page "+std::to_wstring(i)+L": "+diagnostic,true);
+                const auto& first=i==4?session.ordersTable:session.tables[i];
+                const bool same=MappedSameTable(first,again);stable=stable&&same;
+                evidence<<L"; page["<<i<<L"] first_rows="<<first.rows.size()<<L", repeated_rows="<<again.rows.size()
+                    <<L", exact_cells_and_slots="<<(same?L"yes":L"changed")<<L", repeat_ms="<<again.elapsedMs;
+            }
+            if(!PeekNamedPipe(g_guidedRequestPipe,nullptr,0,nullptr,nullptr,nullptr))return fail(L"Candidate recheck disconnected",true);
+            const auto& p=session.profile;
+            evidence<<L"; candidate_image_timestamp=0x"<<std::hex<<snapshot.atonpTrackerPeTimestamp
+                <<L"; candidate_image_size="<<std::dec<<snapshot.atonpTrackerSize
+                <<L"; tab_vtable_rva=0x"<<std::hex<<p.tabViewVtableRva<<L"; grid_vtable_rva=0x"<<p.flexGridVtableRva
+                <<L"; grid_member_offset=0x"<<p.gridMemberOffset<<L"; capacity_offsets=0x"<<p.rowsOffset1<<L"/0x"<<p.rowsOffset2
+                <<L"; getter_rva=0x"<<p.getTextRva<<L"; getter_slot="<<std::dec<<p.getTextSlot
+                <<L"; production_authorized=false; profile_written=false";
+            response=GuidedStatePayload(snapshot,(stable?L"CANDIDATE_REPEAT_STABLE":L"CANDIDATE_CHANGED_OR_UNSTABLE")+evidence.str());
+            return mcbridge::Status::Ok;
         }
         std::size_t step = 0;
         if (fields.size() != 2 || !mcst::ValidationUnsigned(fields[0], page) ||
@@ -511,9 +647,18 @@ mcbridge::Status ProcessGuidedTrackerValidation(const Snapshot& snapshot, mcbrid
     if (command == mcbridge::Command::ConfirmTrackerValidationPage)
     {
         std::size_t rows = 0; std::string decoded;
-        if (fields.size() != 4 || !mcst::ValidationUnsigned(fields[0], page) || page >= 4 ||
+        if (fields.size() != 4 || !mcst::ValidationUnsigned(fields[0], page) || page >= 5 ||
             !mcst::ValidationUnsigned(fields[1], rows) || fields[2] != "ALL_CELLS_COMPARED" ||
             !mcst::ValidationUnescape(fields[3], decoded)) return fail(L"Expected page, visible non-empty row count, comparison confirmation and sample text");
+        if(page==4){
+            if(!session.researchTrial||session.ordersPhase!=3||!session.ordersTable.complete)
+                return fail(L"Orders full research must complete before comparison.");
+            if(rows!=session.ordersTable.rows.size()||decoded!=WideToUtf8(session.ordersTable.sample))
+                return fail(L"Orders row count or reference mismatch; compare with MC.");
+            session.ordersPhase=4;
+            response=GuidedStatePayload(snapshot,L"Orders CONFIRMED: "+std::to_wstring(rows)+L" non-empty rows; research only, no production permission.");
+            return mcbridge::Status::Ok;
+        }
         if (session.progress.phase[page] != 3)
             return fail(L"Page " + std::to_wstring(page) + L": complete the cell, row and full-table steps before Confirm. Current phase=" + std::to_wstring(session.progress.phase[page]));
         if (rows != session.progress.rows[page])
