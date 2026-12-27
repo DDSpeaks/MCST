@@ -189,7 +189,7 @@ CompatibilityProfile ResolveCompatibilityProfile(DWORD peTimestamp, unsigned lon
 
     if (peTimestamp == 0x6B2D686D && imageSize == 19120128)
     {
-        profile.diagnostic = L"MC 17.0.30625.400 Charting is research only in 1.22.83; controlled field validation remains pending.";
+        profile.diagnostic = L"MC 17.0.30625.400 Charting is research only in 1.22.85; controlled field validation remains pending.";
         return profile;
     }
 

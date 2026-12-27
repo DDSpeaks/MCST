@@ -1,0 +1,36 @@
+MCST-Watchdog 1.22.84 / Bridge V205 – yhdistetty testi
+
+TÄRKEÄÄ: Lähdekoodipaketti. Testaa erillisessä MC/Windows-testiympäristössä, ei live-kaupankäynnissä.
+Uusi signaali kutsuu C:\MCExtras\MCST-TrackerBridge.dll -tiedostoa. Pelkkä Watchdogin uusi kansio ei eristä MC:n DLL:ää.
+Älä korvaa tuotannon DLL:ää tai muuta käytössä olevaa kaupankäyntistrategiaa. Älä tee oikeita toimeksiantoja testin vuoksi.
+Varmuuskopioi nykyinen lähdekoodi, säilytä Git-repon .git-kansio, binäärit, ini ja TradingData.
+
+1. Pura lähdekoodipaketin MCST-src olemassa olevan Git-työhakemiston kopioon tai uuteen testihakemistoon.
+   Avaa MCST.sln Visual Studio 2022:ssa, Release | x64, Build Solution.
+   Varmista Watchdog 1.22.84 ja Bridge 1.0.205.0. Asenna vain eristettyyn testiympäristöön.
+   Watchdogin tutkimusnäkymä ei tarvitse Legacy Host -indikaattoria, mutta nykyiset muut toiminnot käyttävät tavanomaista Bridge Hostia.
+2. Luo PowerLanguage Editorissa New Signal tiedostosta
+   MCST.TrackerBridgeHost\PowerLanguage\MCST_PL_TelemetryReporter_SIGNAL.txt.
+   V205 DLL pitää olla eristetyn ympäristön C:\MCExtras\MCST-TrackerBridge.dll -polussa.
+   Lisää signaali kahdelle tai useammalle paperitestichartille ilman varsinaista kaupankäyntistrategiaa.
+   Aseta ResearchEnabled=True, ChartLabel=TestA ja TestB (kullekin eri nimi), IntervalSeconds=10.
+   PaperAccount: ensimmäiselle chartille täsmällinen paperitilin tunnus; muille jätä tyhjäksi.
+   Tunnusta ei kirjoiteta tiedostoon. Jos paperitilillä ei ole positioita, testi hyväksyy nollan; nonempty-vertailu voi odottaa olemassa olevaa paperipositiota.
+3. Watchdogin AutoTrading-rivin valikosta valitse PowerLanguage telemetry (test)...
+   Näkymä päivittyy 10 s välein. Testi toimii vaikka vanha native Tracker näyttää UNKNOWN; tuotantoseurantaan ei oteta tutkimustuloksia.
+   Kaikki testattavat chartit näkyvät samassa ikkunassa. Tili- ja positiotiedot ovat raakadataa.
+   Valinnainen: C:\MCExtras\PLTelemetryTest\ExpectedCharts.txt, yksi chartin ChartLabel per rivi: TestA ja TestB. Valmis esimerkki on Examples/PLTelemetryExpectedCharts.txt.example.
+   Silloin testirosterin kattavuus näkyy, mutta se EI tarkoita kaikkia MC:n charteja.
+4. Yksi yhteinen käytännön testi: pidä molemmat OFF; vaihda A ON 20 s ja takaisin OFF; vaihda B ON 20 s ja takaisin OFF.
+   Vertaa nimet, tilat, symbolit, pörssi, valuutta, pistearvo, tilien lukumäärä, tilin raakaarvot ja avoimet positiot Trackerin näkymään.
+   Pane testin lopuksi B tai A reporter pois päältä; odota vähintään 50 s (35 s vanheneminen + käyttöliittymän päivitys); puuttuva chart ei saa näkyä tuoreena OFF-arvona. Kattavuus UNKNOWN.
+   Jos eristetyssä ympäristössä on jo avoimia paperipositioita, vertaa kappalemäärät, broker symbol, keskihinnat ja P/L. Ei testitoimeksiantoja.
+   Paina Save local report; lähetä C:\MCExtras\PLTelemetryTest\PLTelemetryReport.txt ja mahdolliset käännösvirheet. Tiedostot ovat paikallisia, niitä ei lähetetä automaattisesti.
+   Pidä tutkimusnäkymä auki koko testi: raportti sisältää viimeiset 256 näkymän havaitsemaa tilamuutosta. Yksi lopullinen raportti riittää. .pl2-tiedostot sisältävät vain uusimman snapshotin.
+5. Jos näkymä ei saa tietoa, tarkista PowerLanguage Editorin Output: MCST PL telemetry chart/account ... result 1 on onnistuminen.
+   -1 = hylätty formaatti tai tiedostovirhe; -2 = hetkellinen account stage -lukitus. Kerro mitä Outputissa näkyy.
+   Tuloksia ei tuoda automaattisesti Performance- tai stop-loss-näkymään, eikä käytetä tuotantohälytyksiin.
+6. Aktiivisten toimeksiantojen/stop-lossien, Position Historyn ja Recent Logsien täydellinen automaattinen lukeminen on vielä erillinen haaste.
+   Tools\Inspect-TrackerTextExport.py tutkii omat historialliset Orders/Logs-vientitiedostot vain offline; ei tuo niitä automaattisesti tietokantaan eikä vahvista live-tilannetta.
+
+Testikansioon kertyy yksi snapshot per prosessi/chart/label. Jos uusien testikäynnistysten vuoksi kertyy yli 512 tiedostoa, sulje testisignaalit ja arkistoi vanha PLTelemetryTest-kansio ennen uutta integroitua testiä. Älä poista tuotantoaineistoa.

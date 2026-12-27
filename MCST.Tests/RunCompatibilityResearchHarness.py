@@ -17,8 +17,9 @@ prefix=r'''
 #include <sstream>
 #include <string>
 #include <vector>
+#include "MCST.Shared/NativeLayoutDiscovery.h"
 using DWORD=uint32_t;
-struct Module {std::wstring name,path;DWORD size=0;};
+struct Module {std::wstring name,path;DWORD size=0;uintptr_t base=0;};
 struct Snapshot {uintptr_t atonpTrackerBase=0x100000;DWORD atonpTrackerPeTimestamp=0x6B2D7A2C,atonpTrackerSize=3371008;std::vector<Module> modules;bool trackerFound=true,trackerInSameProcess=true;};
 struct RttiVtableRecord {uintptr_t completeObjectLocator=0,vtable=0;};
 struct TrackerCompatibilityProfile {bool matched=false;DWORD atonpTrackerImageSize=0,atonpTrackerPeTimestamp=0;uintptr_t tabViewVtableRva=0;};
@@ -34,6 +35,8 @@ std::map<uintptr_t,uint64_t> memory;
 uint64_t GetTickCount64(){return 0;}
 template<class T>bool SafeReadValue(void* address,T& v){ auto i=memory.find(reinterpret_cast<uintptr_t>(address));v=i==memory.end()?T{}:static_cast<T>(i->second);return true;}
 bool TrackerGetterCodeIdentity(const Snapshot&,uintptr_t,std::wstring&,DWORD&,std::wstring*){return false;}
+bool MemoryRangeHasProtection(const void*,size_t,bool){return true;}
+bool SafeReadBytes(const void* a,void* out,size_t n){auto p=reinterpret_cast<uintptr_t>(a);for(size_t i=0;i<n;++i){auto it=memory.find(p+i);static_cast<unsigned char*>(out)[i]=it==memory.end()?0:static_cast<unsigned char>(it->second);}return true;}
 uintptr_t FindTabViewObject(const Snapshot&,std::string& why,const TrackerCompatibilityProfile*,bool,int,size_t,const char*,int,size_t){++scans;why="mock locator";return 123;}
 bool DynamicTrackerWindowLinked(const Snapshot&,uintptr_t){return linked;}
 '''
@@ -46,6 +49,8 @@ int main(){
  assert(report.find(L"30625.400")!=std::wstring::npos);
  assert(report.find(L"Charting.dll SizeOfImage=19120128")!=std::wstring::npos);
  assert(report.find(L"CPositionsHistoryPage")!=std::wstring::npos);
+ assert(report.find(L"CStrategyOrdersPage")!=std::wstring::npos);
+ assert(report.find(L"automatic Tracker layout discovery inconclusive")!=std::wstring::npos);
  assert(report.find(L"page_index=3 page_candidates=0")!=std::wstring::npos);
  assert(scans==1);
  ambiguous=true;report=DescribeUnknownTrackerBuild(s);
@@ -105,5 +110,5 @@ main=main.replace('CODE_FIXTURE','\n'.join(setup))
 with tempfile.TemporaryDirectory() as d:
  p=Path(d)/'research.cpp';p.write_text(prefix+core+main)
  exe=Path(d)/'research'
- subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-pedantic',str(p),'-o',str(exe)],check=True)
+ subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-pedantic','-I',str(root),str(p),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

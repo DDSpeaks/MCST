@@ -1,3 +1,11 @@
+﻿# 1.22.85 paper-only native trial
+
+Read TESTI_1.22.85.txt. Passive automatic discovery does not approve any new compatibility profile. Optional guarded paper trial uses a private getter and can crash the isolated test MC; do not activate in live use.
+
+# 1.22.84 research notice
+
+The optional PowerLanguage telemetry reporter requires Bridge V205 and isolated paper charts. Follow TESTI_1.22.84.txt bundled in the portable package. This is not a production compatibility approval.
+
 # MCST-Watchdog portable Windows package
 
 This package is for a user who wants to run MCST without installing Visual

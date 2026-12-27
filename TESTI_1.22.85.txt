@@ -1,0 +1,58 @@
+MCST-Watchdog 1.22.85 / Bridge V206 – alkuperäisen lukutavan tutkimus ja automaattinen tunnistus
+
+Tavoite: Watchdog löytää itse Trackerin ja Chartingin vastaavat rakenteet myös tulevien MC-päivitysten jälkeen.
+Uusi tunnistus tuottaa ehdokkaan automaattisesti; ei hyväksy tuntematonta profiilia tai tee toimeksiantoja.
+PowerLanguage 1.22.84:n toimiva tutkimusratkaisu säilyy, mutta sitä ei oteta tuotantostrategiaan.
+
+VAROITUS: Vain erillinen paperi-MC/Windows ilman oikeaa kaupankäyntiä tai live-toimeksiantoja. Uusi
+Guarded paper trial -painike käyttää täsmällisesti tunnistettua mutta dokumentoimatonta GetText-funktiota;
+testi voi jumiuttaa/kaataa testin MC:n. Älä tee tätä live-instanssissa. Aloita passiivisella preflightilla.
+Pelkkä erillinen Watchdog-kansio saman live-MC:n vieressä ei eristä C:\MCExtras\MCST-TrackerBridge.dll-tiedostoa.
+
+1. Varmuuskopioi vanha Watchdog, Bridge, INI, TradingData ja Git-työhakemisto (.git säilytetään).
+   Pura MCST-src testihakemistoon, avaa MCST.sln VS2022:ssa, Release | x64, Build Solution.
+   Varmista 1.22.85 ja DLL-tiedostoversio 1.0.206.0. Vaihda Bridge vain eristetyn ympäristön MC:n ollessa suljettu.
+   Älä korvaa alkuperäisiä ATOnPTracker.dll- tai Charting.dll-tiedostoja. Älä julkaise vielä GitHubiin.
+
+2. Käynnistä testin MultiCharts 17.0.30625.400, avaa Order and Position Tracker ja käytä V206 Bridgeä. Aiempi metadata-only Bridge Host toimii samalla kutsurajapinnalla; sitä ei tarvitse muuttaa.
+   Watchdogin normaali AutoTrading- ja Tracker-tila jää UNKNOWN:iksi, vaikka automaattinen
+   rakennehaku löytää ehdokkaat. Kopioi tarvittaessa Status Report -teksti.
+   Automaattisesti etsittävät kohdat nykyisissä DLL:issä:
+   Tracker grid 0x2126C8, mapped capacity fields 0xC78/0xC7C, getter slot60 RVA0x13CFD0;
+   Charting primary 0xAC9020, field0x18A, setter RVA0x6BE280.
+   Arvot ovat nimenomaan tämän testin ehdokkaita, eivät tulevien versioiden kiinteitä asetuksia.
+
+3. Avaa Watchdogista AutoTrading-valikko → Test Tracker... . Valitse oikea testin PID.
+   Start / restart preflight: täysin passiivinen. Tarkista automaattinen kandidaattilista sekä mapped_capacity_1/2.
+   Tallenna raportti tai pidä ikkuna auki: audit sisältää sekä preflightin että myöhemmän testin.
+   VAIN jos kaikki on eristetty paperiympäristö ja hyväksyt yllä mainitun testin riskin, valitse
+   Guarded paper trial... ja vahvista varoitus. Ei profiilin tallennusta. Jos preflight hylätään,
+   tallenna tulos ilman jatkokokeiluja.
+   Lue kustakin Accounts, Open Positions, Recent Logs ja Position History -sivusta 1 solu, 1 rivi,
+   sitten koko rajattu taulukko. Jos ensimmäinen solu/rivi selvästi väärin, älä jatka kyseistä sivua.
+   Vertaa MC:n omaan näkymään; kentät ja todelliset ei-tyhjät rivit, ei allocated capacity.
+   Nykyisen koordinaattivektorin ulkopuolisia sarakkeita ei lueta; jos sarakkeita puuttuu, merkitse tulos osittaiseksi.
+   Älä hyväksy pelkkää samankaltaista lukua; jokaisen returned row/column vastattava MC:tä.
+   Kun vähintään yksi rivitesti on onnistunut, Orders research sample -painike lukee
+   korkeintaan 24 rivipaikkaa ja 22 varmennettua sarakepaikkaa. Vertaile tieto Orders-näkymään.
+   Tämä on rakennetesti, EI todellinen kattava aktiivisten stop-lossien lista.
+   Paina Save results... ja lähetä MCST-Tracker-Validation-1.22.85.txt. Tuotantoprofiilin tallennus estetty.
+
+4. Samassa eristetyssä ympäristössä AutoTrading-valikko → Learn updated MultiCharts...
+   Käytä 3 erillistä inerttiä papericharttia A/B/C, kaikki aluksi ON, sekä OFF-kontrollicharttia D.
+   Ei toimeksiantoja. Mukana on yksinkertainen MCST_PL_InertResearchSignal.txt, jos tarvitset testichartille signaalin. Aiemman PL-testin signaalia voi käyttää riippumattomana vertailuna, ei pakollinen,
+   eikä sitä tarvitse muuttaa tai liittää live-charteille. Syötä OIKEAT koko testiympäristön ON/OFF määrät
+   (esimerkin oletus 3/1). Capture baseline; A OFF/ON, B OFF/ON, C OFF/ON; viimeinen muuttumaton kontrolli.
+   Odota kunkin tilanvaihdon näkyvän MC:ssä. Watchdog tutkii automaattisesti löytyneen yhden kentän,
+   tarkistaa koko strategiaobjektin 13 alitaulun identiteetit ja lukee vain ehdokastilabitin. Lopuksi
+   varmistaa uudella muistiskannauksella, ettei saman prosessin objektijoukko muuttunut.
+   Lähetä C:\Temp\MCST-Watchdog\AutoTradingResearch.txt.
+   Testin päätyttyä OFF kaikille paperitesticharteille. Jos scan on incomplete/UNKNOWN, palauta raportti.
+
+5. Yhdessä paketissa ylläolevat kattavat tutkimukset; ei tarvitse vaihtaa versioita välissä.
+   Jos Windows-käännös epäonnistuu, lähetä virheteksti. Native trial voi edelleen epäonnistua,
+   taulukon kapasiteetti, potentiaalisesti puuttuvat sarakkeet ja kentän semantiikka on vahvistettava.
+   Ei aktiivista profiilia ennen tarkistettuja tuloksia ja käyttäjän erillistä hyväksyntää.
+
+Palautus: sulje testin MC, palauta vain testin Watchdog/Bridge ja testin asetukset varmuuskopiosta.
+Älä koske tuotannon strategiaan tai varsinaisiin MC-DLL:iin.

@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $GitExe = 'C:\Users\Administrator\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git.exe'
-$ReleaseTag = 'v1.22.83'
-$CommitMessage = 'Release v1.22.83: MC17.3 accessibility research and fail-closed compatibility'
+$ReleaseTag = 'v1.22.85'
+$CommitMessage = 'Release v1.22.85: automatic native layout discovery and guarded paper validation'
 
 function Assert-ExitCode {
     param(

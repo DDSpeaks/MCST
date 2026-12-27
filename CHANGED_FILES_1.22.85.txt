@@ -1,0 +1,44 @@
+New files:
+BUILD_VALIDATION_1.22.85.txt
+CHANGELOG_1.22.85.md
+Docs/NATIVE_DISCOVERY_1.22.85.md
+MCST.Shared/NativeDiscoveryPatterns.h
+MCST.Shared/NativeLayoutDiscovery.h
+MCST.Tests/NativeLayoutDiscoveryTests.cpp
+MCST.Tests/RunTargetedNativeChartHarness.py
+MCST.TrackerBridgeHost/PowerLanguage/MCST_PL_InertResearchSignal.txt
+TESTI_1.22.85.txt
+TEST_REPORT_1.22.85.md
+VALIDATION_1.22.85_PORTABLE.log
+
+Changed files:
+.github/workflows/release.yml
+BUILD_INFO.txt
+CHANGELOG.md
+Docs/PORTABLE_INSTALL.md
+MCST.Tests/GuidedTrackerSessionHarness.cpp
+MCST.Tests/RunCompatibilityResearchHarness.py
+MCST.TrackerBridgeHost/GuidedTrackerValidation.inl
+MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc
+MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.vcxproj
+MCST.TrackerBridgeHost/MCTrackerBridge.cpp
+MCST.TrackerBridgeHost/PowerLanguage/MCST_Tracker_Bridge_Host.txt
+MCST.Watchdog/AppConfig.cpp
+MCST.Watchdog/AutoTradingReader.cpp
+MCST.Watchdog/CompatibilityManager.cpp
+MCST.Watchdog/InstrumentScan.h
+MCST.Watchdog/MCST.Watchdog.rc
+MCST.Watchdog/MCST.Watchdog.vcxproj
+MCST.Watchdog/StatusReport.cpp
+MCST.Watchdog/TrackerValidation.cpp
+MCST.Watchdog/main.cpp
+Publish-GitHub-Release.ps1
+README.md
+RELEASE_NOTES.md
+Tools/Build-PortableRelease.ps1
+Tools/Read-TrackerAccessibility.ps1
+Tools/Run-PerformanceValidation.py
+Tools/Validate-Release.ps1
+Tools/Validate-Source.py
+
+Removed files: 0

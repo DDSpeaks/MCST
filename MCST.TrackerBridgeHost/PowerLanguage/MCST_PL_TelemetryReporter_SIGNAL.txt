@@ -1,0 +1,142 @@
+{ MCST Watchdog 1.22.84 PL Telemetry Reporter - NEW SIGNAL.
+  Research only on isolated PAPER charts. No order statements.
+  Requires Bridge V205; old host need not run for this telemetry.
+  Use unique ASCII ChartLabel per chart. PaperAccount optional; specify it on only one paper chart per account.
+  No account identifiers are written, no currency conversion or trading logic. }
+
+External: "C:\MCExtras\MCST-TrackerBridge.dll", Int, "MCBridge_PL_Frame", Int, LPSTR, Int, LPSTR;
+
+Inputs: ResearchEnabled(False), ChartLabel("TestA"), PaperAccount(""), IntervalSeconds(10);
+
+Variables:
+    IntraBarPersist PrevAuto(-2), IntraBarPersist PrevDate(0), IntraBarPersist PrevSec(-1),
+    IntraBarPersist PrevStatus(-99), IntraBarPersist PrevAccountStatus(-99),
+    AutoRaw(0), AppIDRaw(0), wdLocalDate(0), wdLocalTime(0), wdLocalSec(0), wdInterval(10),
+    ResultCode(0), FrameOK(False), AccountCode(0),
+    AcctCount(0), AcctCountAfter(0), AcctIndex(0), PaperMatches(0), PaperIndex(0), PaperMatchesAfter(0), PaperIndexAfter(0),
+    PosCount(0), PosCountAfter(0), PosIndex(0), wdQty(0), AvgPx(0), OpenPLRaw(0), EqRaw(0), NetRaw(0), StableFlag(0),
+    wdSymbolName(""), wdBrokerSymbol(""), SymbolAgain(""), BrokerAgain(""),
+    QtyText(""), AvgText(""), PLText(""), EqText(""), NetText(""), RecordText(""),
+    AutoText(""), SymbolText(""), ExchangeText(""), CurrencyText(""), PointText(""), PosText(""), PosAfterText("");
+
+If ResearchEnabled and LastBarOnChart_s and GetAppInfo(aiApplicationType) = 1 Then Begin
+    wdInterval = MaxList(5, MinList(IntervalSeconds, 20));
+    RecalcLastBarAfter(5);
+    AppIDRaw = GetAppInfo(aiAppId);
+    AutoRaw = GetAppInfo(aiStrategyAuto);
+    wdLocalDate = CurrentDate;
+    wdLocalTime = CurrentTime_s;
+    wdLocalSec = IntPortion(wdLocalTime / 10000) * 3600 + IntPortion(Mod(wdLocalTime, 10000) / 100) * 60 + Mod(wdLocalTime, 100);
+
+    If PrevDate <> wdLocalDate or PrevSec < 0 or wdLocalSec < PrevSec or wdLocalSec - PrevSec >= wdInterval or AutoRaw <> PrevAuto Then Begin
+        PrevDate = wdLocalDate;
+        PrevSec = wdLocalSec;
+        PrevAuto = AutoRaw;
+
+        AutoText = "UNKNOWN";
+        If AutoRaw = 0 or AutoRaw = 1 Then AutoText = NumToStr(AutoRaw, 0);
+        SymbolText = GetSymbolName;
+        ExchangeText = GetExchangeName;
+        CurrencyText = CurrencyCodeToStr(SymbolCurrencyCode);
+        If SymbolText = "" Then SymbolText = "UNKNOWN";
+        If ExchangeText = "" Then ExchangeText = "UNKNOWN";
+        If CurrencyText = "" Then CurrencyText = "UNKNOWN";
+        PointText = "UNKNOWN";
+        If BigPointValue > 0 and BigPointValue < 1000000000000000 Then PointText = NumToStr(BigPointValue, 8);
+        RecordText = "CHART|" + AutoText + "|" + SymbolText + "|" + ExchangeText + "|" + CurrencyText + "|" + NumToStr(Category, 0) + "|" + PointText;
+        ResultCode = MCBridge_PL_Frame(AppIDRaw, ChartLabel, 1, RecordText);
+        If ResultCode <> PrevStatus Then Begin
+            Print("MCST PL telemetry chart ", ChartLabel, " result ", ResultCode);
+            PrevStatus = ResultCode;
+        End;
+
+        If PaperAccount <> "" Then Begin
+            AcctCount = GetNumAccounts;
+            PaperMatches = 0;
+            PaperIndex = 0;
+            If AcctCount > 0 and AcctCount <= 64 Then Begin
+                For AcctIndex = 1 to AcctCount Begin
+                    If GetAccount(AcctIndex) = PaperAccount Then Begin
+                        PaperMatches = PaperMatches + 1;
+                        PaperIndex = AcctIndex;
+                    End;
+                End;
+            End;
+
+            PosText = "UNKNOWN";
+            EqText = "UNKNOWN";
+            NetText = "UNKNOWN";
+            PosCount = 0;
+            If PaperMatches = 1 Then Begin
+                PosCount = GetNumPositions(PaperAccount);
+                If PosCount >= 0 and PosCount <= 10000 Then PosText = NumToStr(PosCount, 0);
+                EqRaw = GetRTAccountEquity(PaperAccount);
+                NetRaw = GetRTAccountNetWorth(PaperAccount);
+                If AbsValue(EqRaw) < 1000000000000000 Then EqText = NumToStr(EqRaw, 4);
+                If AbsValue(NetRaw) < 1000000000000000 Then NetText = NumToStr(NetRaw, 4);
+            End;
+
+            RecordText = "ACCOUNT|" + NumToStr(AcctCount, 0) + "|" + NumToStr(PaperMatches, 0) + "|" + PosText + "|" + EqText + "|" + NetText;
+            AccountCode = MCBridge_PL_Frame(AppIDRaw, ChartLabel, 2, RecordText);
+            FrameOK = AccountCode = 1;
+
+            If FrameOK and PaperMatches = 1 and PosCount >= 1 and PosCount <= 64 Then Begin
+                For PosIndex = 1 to PosCount Begin
+                    wdSymbolName = GetPositionSymbol(PaperAccount, PosIndex);
+                    wdBrokerSymbol = GetPositionBrokerSymbol(PaperAccount, PosIndex);
+                    QtyText = "UNKNOWN";
+                    AvgText = "UNKNOWN";
+                    PLText = "UNKNOWN";
+                    StableFlag = 0;
+
+                    If wdSymbolName <> "" Then Begin
+                        wdQty = GetPositionQuantity(wdSymbolName, PaperAccount);
+                        AvgPx = GetPositionAveragePrice(wdSymbolName, PaperAccount);
+                        OpenPLRaw = GetPositionOpenPL(wdSymbolName, PaperAccount);
+                        If AbsValue(wdQty) < 1000000000000000 Then QtyText = NumToStr(wdQty, 8);
+                        If AbsValue(AvgPx) < 1000000000000000 Then AvgText = NumToStr(AvgPx, 8);
+                        If AbsValue(OpenPLRaw) < 1000000000000000 Then PLText = NumToStr(OpenPLRaw, 4);
+                        If PosIndex <= GetNumPositions(PaperAccount) Then Begin
+                            SymbolAgain = GetPositionSymbol(PaperAccount, PosIndex);
+                            BrokerAgain = GetPositionBrokerSymbol(PaperAccount, PosIndex);
+                            If wdSymbolName = SymbolAgain and wdBrokerSymbol = BrokerAgain and wdBrokerSymbol <> "" Then StableFlag = 1;
+                        End;
+                    End;
+                    If wdSymbolName = "" Then wdSymbolName = "UNKNOWN";
+                    If wdBrokerSymbol = "" Then wdBrokerSymbol = "UNKNOWN";
+
+                    RecordText = "POSITION|" + NumToStr(PosIndex, 0) + "|" + wdSymbolName + "|" + wdBrokerSymbol + "|" + QtyText + "|" + AvgText + "|" + PLText + "|" + NumToStr(StableFlag, 0);
+                    If FrameOK Then Begin
+                        AccountCode = MCBridge_PL_Frame(AppIDRaw, ChartLabel, 3, RecordText);
+                        FrameOK = AccountCode = 1;
+                    End;
+                End;
+            End;
+
+            AcctCountAfter = GetNumAccounts;
+            PaperMatchesAfter = 0;
+            PaperIndexAfter = 0;
+            If AcctCountAfter > 0 and AcctCountAfter <= 64 Then Begin
+                For AcctIndex = 1 to AcctCountAfter Begin
+                    If GetAccount(AcctIndex) = PaperAccount Then Begin
+                        PaperMatchesAfter = PaperMatchesAfter + 1;
+                        PaperIndexAfter = AcctIndex;
+                    End;
+                End;
+            End;
+            PosAfterText = "UNKNOWN";
+            If PaperMatches = 1 and PaperMatchesAfter = 1 and PaperIndex = PaperIndexAfter Then Begin
+                PosCountAfter = GetNumPositions(PaperAccount);
+                If PosCountAfter >= 0 and PosCountAfter <= 10000 Then PosAfterText = NumToStr(PosCountAfter, 0);
+            End;
+            If FrameOK Then Begin
+                RecordText = "END|" + NumToStr(AcctCountAfter, 0) + "|" + NumToStr(PaperMatchesAfter, 0) + "|" + PosAfterText;
+                AccountCode = MCBridge_PL_Frame(AppIDRaw, ChartLabel, 4, RecordText);
+            End;
+            If AccountCode <> PrevAccountStatus Then Begin
+                Print("MCST PL telemetry account ", ChartLabel, " result ", AccountCode);
+                PrevAccountStatus = AccountCode;
+            End;
+        End;
+    End;
+End;

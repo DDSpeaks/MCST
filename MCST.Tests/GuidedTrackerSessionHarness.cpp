@@ -2,6 +2,7 @@
 // Win32 scheduling, private MC calls and INI writes are mocks; this is NOT a Windows/MC integration test.
 #include "../MCST.Shared/TrackerValidationPolicy.h"
 #include "../MCST.Shared/MCBridgeProtocol.h"
+#include "../MCST.Shared/NativeLayoutDiscovery.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -31,7 +32,7 @@ ULONGLONG nowTick=100;
 DWORD fakeThread=1;
 bool badCode=false, failCall=false, overrun=false, truncated=false, emptyCells=false, alterRows=false, wrongWindow=false, pipeLive=true;
 std::size_t getterCalls=0, writes=0, failWriteAt=0, dispatches=0, cancelAtCall=0;
-bool sparseRows=false, largeCells=false, advanceTick=false;
+bool sparseRows=false, largeCells=false, advanceTick=false,useMapped=false;
 int emptyPage=-1;
 std::map<std::wstring,std::map<std::wstring,std::wstring>> database;
 HANDLE CreateEventW(void*,bool,bool,const wchar_t*){return reinterpret_cast<HANDLE>(1);}
@@ -58,7 +59,7 @@ struct TrackerCompatibilityProfile {
         gridMemberOffset=0,rowsOffset1=0,rowsOffset2=0,getTextSlot=0;
 };
 struct V153GridSectionResult {std::string name;std::wstring diagnostic;bool ok=false;std::uint32_t reportedRows=0;std::size_t callsAttempted=0,callsSucceeded=0;std::vector<std::vector<std::wstring>> rows;};
-struct RttiVtableRecord {};
+struct RttiVtableRecord {std::uintptr_t vtable=0,completeObjectLocator=0;};
 struct V153GridReadLockGuard { ~V153GridReadLockGuard() {} };
 struct GuidedUiWork {
     HANDLE event=reinterpret_cast<HANDLE>(1);
@@ -80,17 +81,17 @@ std::string WideToUtf8(const std::wstring& value){return std::string(value.begin
 template<class T> bool SafeReadValue(void* address,T& out){if(!address)return false;std::memcpy(&out,address,sizeof(out));return true;}
 std::wstring GuidedCurrentGetterCode();
 bool TrackerGetterCodeIdentity(const Snapshot&,std::uintptr_t,std::wstring& hash,DWORD& bytes,std::wstring* code) {
-    hash=L"identity";bytes=356;*code=badCode?L"mismatch":GuidedCurrentGetterCode();return true;
+    hash=L"identity";bytes=356;*code=badCode?L"mismatch":useMapped?L"11":GuidedCurrentGetterCode();return true;
 }
 std::array<std::uintptr_t,64> tabObject{};
 std::array<std::array<std::uintptr_t,64>,4> pageObjects{};
 std::array<std::array<std::uintptr_t,512>,4> gridObjects{};
 std::array<std::uintptr_t,128> vtableObject{};
 // Use a synthetic module base whose fixed vtable RVA maps to allocated mock memory.
-Snapshot TestSnapshot(){Snapshot s;s.atonpTrackerBase=reinterpret_cast<std::uintptr_t>(vtableObject.data())-0x20F8A8;return s;}
+Snapshot TestSnapshot(){Snapshot s;if(useMapped){s.atonpTrackerPeTimestamp=0x6B2D7A2C;s.atonpTrackerSize=3371008;}s.atonpTrackerBase=reinterpret_cast<std::uintptr_t>(vtableObject.data())-(useMapped?0x2126C8:0x20F8A8);return s;}
 void PutRows(std::size_t page,std::uint32_t rows) {
     auto* bytes=reinterpret_cast<unsigned char*>(gridObjects[page].data());
-    std::memcpy(bytes+0xD20,&rows,4);std::memcpy(bytes+0xD24,&rows,4);
+    const auto offset=useMapped?0xC78:0xD20;std::memcpy(bytes+offset,&rows,4);std::memcpy(bytes+offset+4,&rows,4);
 }
 std::uintptr_t FindTabViewObject(const Snapshot&,std::string&,const TrackerCompatibilityProfile*,bool,
     ULONGLONG,std::size_t,const char*,ULONGLONG,std::size_t){return reinterpret_cast<std::uintptr_t>(tabObject.data());}
@@ -123,12 +124,31 @@ bool WritePrivateProfileStringW(const wchar_t* section,const wchar_t* key,const 
     database[section][key]=value;return true;
 }
 std::wstring DescribeUnknownTrackerBuild(const Snapshot&) { return L"RESEARCH ONLY - no native reads or profile writes"; }
+struct Research30625Coordinates {std::uint64_t columns=9;bool operator==(const Research30625Coordinates& o)const{return columns==o.columns;}};
+bool Research30625CoordinateCode(const Snapshot&){return useMapped;}
+bool Research30625ProviderCode(const Snapshot&){return useMapped;}
+bool Research30625ReadCoordinates(std::uintptr_t,Research30625Coordinates& c){c.columns=9;return useMapped;}
+const native_discovery::TrackerLayout& AutomaticTrackerLayout(const Snapshot&){
+    static native_discovery::TrackerLayout l;l.found=useMapped;l.gridVtable=0x2126C8;l.rows1=0xC78;l.rows2=0xC7C;l.getter.rva=0x13CFD0;l.getter.slot=60;l.getter.code={0x11};return l;
+}
+bool AutomaticTrackerLiveWitness(const Snapshot&,const native_discovery::TrackerLayout&){return useMapped;}
+std::vector<RttiVtableRecord> ResolveRttiVtables(const Snapshot& s,const char* name,std::string&){
+    if(!useMapped)return {};
+    static std::array<std::uint32_t,6> col{};
+    auto ptr=reinterpret_cast<std::uintptr_t>(col.data());
+    if(std::strstr(name,"TabView")) return {{s.atonpTrackerBase+0x1EB290,ptr}};
+    const char* names[]={"CAccountsPage","COpenPositionsPage","CLogsPage","CPositionsHistoryPage"};
+    for(unsigned i=0;i<4;++i)if(std::strstr(name,names[i]))return {{pageObjects[i][0],ptr}};
+    return {};
+}
+bool ModuleContains(const Snapshot& s,std::uintptr_t a,std::size_t n){return a>=s.atonpTrackerBase&&n<=s.atonpTrackerSize&&a-s.atonpTrackerBase<=s.atonpTrackerSize-n;}
+
 #include "../MCST.TrackerBridgeHost/GuidedTrackerValidation.inl"
 
 void Require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 void Reset() {
     g_guidedSession=GuidedSession{};badCode=failCall=overrun=truncated=emptyCells=alterRows=wrongWindow=false;
-    getterCalls=writes=failWriteAt=dispatches=cancelAtCall=0;sparseRows=largeCells=advanceTick=false;emptyPage=-1;pipeLive=true;database.clear();fakeThread=1;nowTick=100;
+    getterCalls=writes=failWriteAt=dispatches=cancelAtCall=0;sparseRows=largeCells=advanceTick=useMapped=false;emptyPage=-1;pipeLive=true;database.clear();fakeThread=1;nowTick=100;
     tabObject={};pageObjects={};gridObjects={};vtableObject={};
     const auto s=TestSnapshot();
     vtableObject[60]=s.atonpTrackerBase+0x13EE40;
@@ -284,6 +304,18 @@ int main() {
         Reset();Begin();
         Require(Request(mcbridge::Command::EndTrackerValidation,"",response)==mcbridge::Status::Ok&&writes==0,"Cancellation wrote a profile");
         Require(!g_guidedSession.progress.active,"Cancellation left active session");
+        Reset();
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)!=mcbridge::Status::Ok&&getterCalls==0&&writes==0,"Mapped trial attempted on old build");
+        Reset();useMapped=true;
+        {const auto mapped=TestSnapshot();vtableObject[60]=mapped.atonpTrackerBase+0x13CFD0;
+         for(unsigned i=0;i<4;++i){pageObjects[i][0]=mapped.atonpTrackerBase+0x200000+i*0x100;PutRows(i,2);}}
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE",response)==mcbridge::Status::Ok&&!g_guidedSession.progress.active&&getterCalls==0,"Current passive preflight accidentally called native getter");
+        Require(Request(mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE_MAPPED_TRIAL",response)==mcbridge::Status::Ok&&g_guidedSession.researchTrial&&getterCalls==0&&writes==0,"Mapped mock trial preflight failed");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t1",response)==mcbridge::Status::Ok&&getterCalls==1,"Mapped single-cell sample did not pass");
+        Require(Request(mcbridge::Command::ReadTrackerValidationStep,"0\t2",response)==mcbridge::Status::Ok&&response.find("COLUMNS\t8")!=std::string::npos,"Mapped bounded columns mismatch");
+        const auto calls=getterCalls;
+        g_guidedSession.progress.phase={4,4,4,4};g_guidedSession.progress.rows={1,1,1,1};
+        Require(Request(mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE",response)!=mcbridge::Status::Ok&&writes==0&&getterCalls==calls,"Research trial committed production profile");
         std::cout<<"Guided Tracker component tests passed (Win32/MC calls mocked).\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

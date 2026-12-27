@@ -43,6 +43,8 @@
 #include <array>
 #include "../MCST.Shared/TrackerValidationPolicy.h"
 #include "../MCST.Shared/AutomaticBridgePolicy.h"
+#include "PLTelemetryWriter.inl"
+#include "../MCST.Shared/NativeLayoutDiscovery.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -53,7 +55,7 @@ namespace
     constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\MCTrackerBridge";
     constexpr wchar_t kSingletonMutexName[] = L"Local\\MCTrackerBridgeSingleton_V150";
     constexpr wchar_t kOutputDirectory[] = L"C:\\Temp";
-    constexpr int kBridgeVersion = 204;
+    constexpr int kBridgeVersion = 206;
     constexpr DWORD kPipeBufferBytes = 1024u * 1024u;
 
     enum class RuntimeState : LONG
@@ -964,11 +966,11 @@ namespace
             return profile;
         }
 
-        // V204 has no authorized native recipe for the smaller new allocation.
+        // V206 has no authorized native recipe for the smaller new allocation.
         // Even a manually enabled stale INI must not bypass that hard block.
         if (mcst::IsTrackerResearchOnly30625(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize))
         {
-            profile.diagnostic = L"MC 17.0.30625.400 is research only in V204; use the documented accessibility probe.";
+            profile.diagnostic = L"MC 17.0.30625.400 is research only in V206; use the documented accessibility probe.";
             return profile;
         }
 
@@ -13337,7 +13339,7 @@ DWORD sehCode = 0;
         // Runs under V153GridReadLockGuard. Unknown builds never inherit fixed RVAs.
         if (snapshot.atonpTrackerPeTimestamp == 0x6B2D7A2C && snapshot.atonpTrackerSize == 3371008)
         {
-            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V204.";
+            profile.diagnostic = L"MC 17.0.30625.400 grid allocation is 0xD20; legacy row offsets are outside it. Run passive Test Tracker V206.";
             return false;
         }
 
@@ -13698,6 +13700,55 @@ DWORD sehCode = 0;
         return true;
     }
 
+    // Automatically inspect the exact loaded module's on-disk PE once per loader
+    // identity. A code-shape candidate is not a trusted native reading profile.
+    const native_discovery::TrackerLayout& AutomaticTrackerLayout(const Snapshot& snapshot)
+    {
+        static std::uintptr_t base=0;static DWORD timestamp=0,size=0;
+        static native_discovery::TrackerLayout candidate;
+        if(base==snapshot.atonpTrackerBase&&timestamp==snapshot.atonpTrackerPeTimestamp&&size==snapshot.atonpTrackerSize)return candidate;
+        base=snapshot.atonpTrackerBase;timestamp=snapshot.atonpTrackerPeTimestamp;size=snapshot.atonpTrackerSize;candidate={};
+        for(const auto& module:snapshot.modules){
+            if(module.base!=base||module.size!=size||Lower(module.name)!=L"atonptracker.dll"||module.path.empty())continue;
+            native_discovery::PeImage image;
+            if(image.Load(std::filesystem::path(module.path))&&image.timestamp==timestamp&&image.imageSize==size)
+                candidate=native_discovery::DiscoverTracker(image);
+            break;
+        }
+        return candidate;
+    }
+
+    bool AutomaticTrackerLiveWitness(const Snapshot& snapshot,const native_discovery::TrackerLayout& layout)
+    {
+        if(!layout.found||!snapshot.atonpTrackerBase)return false;
+        const auto base=snapshot.atonpTrackerBase;
+        for(const auto* method:{&layout.compare,&layout.store,&layout.reset,&layout.getter}){
+            std::uintptr_t pointer=0;
+            const auto vslot=base+layout.gridVtable+method->slot*sizeof(std::uintptr_t);
+            if(!ModuleContains(snapshot,vslot,sizeof(pointer))||!SafeReadValue(reinterpret_cast<void*>(vslot),pointer)||
+               pointer!=base+method->rva||!ModuleContains(snapshot,pointer,method->code.size())||
+               !MemoryRangeHasProtection(reinterpret_cast<void*>(pointer),method->code.size(),true))return false;
+            native_discovery::Bytes actual(method->code.size());
+            if(!SafeReadBytes(reinterpret_cast<void*>(pointer),actual.data(),actual.size())||actual!=method->code)return false;
+        }
+        return true;
+    }
+
+    bool AutomaticTrackerMappedCapacity(const Snapshot& snapshot,const native_discovery::TrackerLayout& l,
+        std::uintptr_t grid,std::uint32_t& a,std::uint32_t& b)
+    {
+        // Only this supplied image has an independently evidenced allocation of 0xD20.
+        // On future images the static candidate is reported, not dereferenced blindly.
+        if(snapshot.atonpTrackerPeTimestamp!=0x6B2D7A2C||snapshot.atonpTrackerSize!=3371008||
+           !l.found||l.rows1!=0xC78||l.rows2!=0xC7C||l.rows2+4>0xD20||
+           grid<0x10000||grid>UINTPTR_MAX-0xD20)return false;
+        std::uintptr_t vt=0;std::uint32_t againA=0,againB=0;
+        return SafeReadValue(reinterpret_cast<void*>(grid),vt)&&vt==snapshot.atonpTrackerBase+l.gridVtable&&
+            SafeReadValue(reinterpret_cast<void*>(grid+l.rows1),a)&&SafeReadValue(reinterpret_cast<void*>(grid+l.rows2),b)&&
+            SafeReadValue(reinterpret_cast<void*>(grid+l.rows1),againA)&&SafeReadValue(reinterpret_cast<void*>(grid+l.rows2),againB)&&
+            a==againA&&b==againB&&SafeReadValue(reinterpret_cast<void*>(grid),vt)&&vt==snapshot.atonpTrackerBase+l.gridVtable;
+    }
+
     // Passive inventory only. No UI dispatch, native getter invocation, witness
     // import, profile write or dynamic production authorization is performed here.
     std::wstring DescribeUnknownTrackerBuild(const Snapshot& snapshot)
@@ -13722,11 +13773,14 @@ DWORD sehCode = 0;
         if (!snapshot.atonpTrackerBase || !snapshot.atonpTrackerSize ||
             snapshot.atonpTrackerSize > 32u * 1024u * 1024u)
             return out.str() + L"Tracker image missing or exceeds research budget.\r\n";
+        const auto& discovered=AutomaticTrackerLayout(snapshot);
+        const bool discoveredLive=AutomaticTrackerLiveWitness(snapshot,discovered);
+        out << native_discovery::Describe(discovered) << L"; loaded-code witness=" << (discoveredLive?L"exact":L"not verified") << L"\r\n";
         const char* names[] = {".?AVCATPTTabView@ATOnPTracker@@",
             ".?AVCAccountsPage@ATOnPTracker@@", ".?AVCOpenPositionsPage@ATOnPTracker@@",
             ".?AVCLogsPage@ATOnPTracker@@", ".?AVCPositionsHistoryPage@ATOnPTracker@@",
-            ".?AVCFlexGridImpl@implementation@UILayer@@"};
-        std::array<std::vector<RttiVtableRecord>, 6> types;
+            ".?AVCFlexGridImpl@implementation@UILayer@@", ".?AVCStrategyOrdersPage@ATOnPTracker@@"};
+        std::array<std::vector<RttiVtableRecord>, 7> types;
         for (std::size_t i = 0; i < types.size(); ++i)
         {
             std::string detail;
@@ -13787,15 +13841,16 @@ DWORD sehCode = 0;
         out << L"MC 17.3 coordinate code identity: " << (coordinateCode ? L"exact" : L"not verified") << L"\r\n";
         out << L"MC 17.3 count code identity: " << (countCode ? L"exact" : L"not verified") << L"\r\n";
         // Include all matches, not a guessed winner. All offsets are candidates.
-        for (std::size_t page = 1; page <= 4; ++page)
+        for (std::size_t page : {1u,2u,3u,4u,6u})
         {
+            const auto pageIndex=page==6?4:page-1;
             std::size_t count = 0;
             for (std::size_t po = 0x20; po < 0x200; po += sizeof(std::uintptr_t))
             {
                 std::uintptr_t object = 0;
                 if (!SafeReadValue(reinterpret_cast<void*>(tab + po), object) || !matches(object, types[page])) continue;
                 ++count;
-                out << L"page_index=" << page-1 << L" candidate_page_offset=0x" << std::hex << po << L"\r\n";
+                out << L"page_index=" << pageIndex << L" candidate_page_offset=0x" << std::hex << po << L"\r\n";
                 for (std::size_t go = 0x20; go < 0x400; go += sizeof(std::uintptr_t))
                 {
                     std::uintptr_t grid = 0;
@@ -13803,6 +13858,11 @@ DWORD sehCode = 0;
                     out << L"  candidate_grid_offset=0x" << std::hex << go;
                     // The new object is allocated with size 0xD20. Do not read
                     // old offsets 0xD20/0xD24, even in passive research.
+                    std::uint32_t capA=0,capB=0;
+                    if(discoveredLive&&AutomaticTrackerMappedCapacity(snapshot,discovered,grid,capA,capB))
+                        out << std::dec << L"; mapped_capacity_1=" << capA << L"; mapped_capacity_2=" << capB
+                            << L"; candidate only, actual rows UNKNOWN";
+                    else out << L"; mapped capacity unavailable";
                     std::uintptr_t vt = 0;
                     Research30625Counts a, b;
                     if (countCode && SafeReadValue(reinterpret_cast<void*>(grid), vt) &&
@@ -13841,7 +13901,7 @@ DWORD sehCode = 0;
                     out << L"\r\n";
                 }
             }
-            out << L"page_index=" << std::dec << page-1 << L" page_candidates=" << count << L"\r\n";
+            out << L"page_index=" << std::dec << pageIndex << L" page_candidates=" << count << L"\r\n";
         }
         return out.str() + L"Research complete. No getter calls, no profile writes. Save results; next use the separate UIA/MSAA research tool (no native calls).\r\n";
     }
@@ -13958,12 +14018,17 @@ DWORD sehCode = 0;
             // discovery. A future unknown module is not a production ABI test.
             const bool supportedGuidedRecipe = mcst::IsPreviouslyGuidedTracker(snapshot.atonpTrackerPeTimestamp, snapshot.atonpTrackerSize);
             if (!supportedGuidedRecipe)
-                dynamic.diagnostic = L"Unknown build: no production native discovery; run Test Tracker and UIA/MSAA research.";
+                {
+                    const auto& discovered=AutomaticTrackerLayout(snapshot);
+                    dynamic.diagnostic = L"Unknown build: no production native discovery; " + native_discovery::Describe(discovered) +
+                        (AutomaticTrackerLiveWitness(snapshot,discovered)?L"; loaded-code witness exact":L"; loaded-code witness missing or mismatched")+
+                        L"; run Test Tracker for passive research.";
+                }
             if (supportedGuidedRecipe && PrepareDynamicTrackerProfile(snapshot, dynamic)) trackerProfile = dynamic;
             else { trackerProfile.matched = false; trackerProfile.diagnostic += L"; " + dynamic.diagnostic +
                 L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) +
                 L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) +
-                L"; Test Tracker can collect passive evidence with Bridge V204."; }
+                L"; Test Tracker can collect passive evidence with Bridge V206."; }
         }
         std::string tabViewDiagnostic;
         const std::uintptr_t tabView = trackerProfile.matched
@@ -13986,7 +14051,7 @@ DWORD sehCode = 0;
             g_dynamicTracker.candidate.matched = false;
             g_dynamicTracker.firstComplete = 0;
             g_dynamicTracker.failure = trackerProfile.diagnostic;
-            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V204 to collect a passive compatibility report; no native calls are made in that research path.";
+            trackerProfile.diagnostic += L"; Tracker PE timestamp=" + std::to_wstring(snapshot.atonpTrackerPeTimestamp) + L"; SizeOfImage=" + std::to_wstring(snapshot.atonpTrackerSize) + L"; Dynamic Tracker layout/getter could not be verified. A trusted getter witness from a supported build or a verified profile is required. Run Test Tracker with Bridge V206 to collect a passive compatibility report; no native calls are made in that research path.";
         }
 
         std::string flexGridRttiDiagnostic;
@@ -15084,3 +15149,4 @@ int __stdcall MCBridge_FailCurrencyRequest(int requestId) {
     for(auto& item:automaticRates)if(item.id==requestId&&!item.done&&item.dispatched){item.queued=0;return MC_BRIDGE_OK;}
     return MC_BRIDGE_ERROR;
 }
+

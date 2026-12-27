@@ -20,7 +20,7 @@ constexpr UINT kCompleted = WM_APP + 226;
 constexpr UINT_PTR kWatch = 1;
 constexpr int kPid=6101, kStart=6102, kPage=6103, kRead=6104, kRows=6105,
     kSample=6106, kCompared=6107, kConfirm=6108, kSave=6109, kCopy=6110,
-    kClose=6111, kProgress=6112, kOutput=6113, kExport=6114, kReason=6115, kFeedback=6116;
+    kClose=6111, kProgress=6112, kOutput=6113, kExport=6114, kReason=6115, kFeedback=6116, kTrial=6117, kOrdersSample=6118;
 struct Completion {
     bool transport=false;
     mcbridge::Status status=mcbridge::Status::InternalError;
@@ -43,7 +43,7 @@ struct State {
     HFONT font=nullptr;
     HFONT mono=nullptr;
     unsigned long pid=0;
-    bool busy=false, connected=false, saved=false, closing=false, cancelling=false, researchOnly=false;
+    bool busy=false, connected=false, saved=false, closing=false, cancelling=false, researchOnly=false, nativeTrial=false;
     ULONGLONG started=0, timeout=25000;
 };
 std::wstring Wide(const std::string& value) {
@@ -90,6 +90,8 @@ void Update(HWND w,State& s) {
     const unsigned phase=s.phase[Page(w)];
     const bool available=s.connected&&!s.busy&&!s.saved&&!s.cancelling;
     EnableWindow(GetDlgItem(w,kStart),!s.busy&&!s.saved);
+    EnableWindow(GetDlgItem(w,kTrial),!s.busy&&!s.saved);
+    EnableWindow(GetDlgItem(w,kOrdersSample),s.nativeTrial&&available&&std::any_of(s.phase.begin(),s.phase.end(),[](unsigned p){return p>=2;}));
     EnableWindow(GetDlgItem(w,kPid),!s.busy&&!s.saved);
     EnableWindow(GetDlgItem(w,kPage),!s.busy&&!s.saved&&!s.researchOnly);
     EnableWindow(GetDlgItem(w,kRead),available&&phase<3);
@@ -100,8 +102,8 @@ void Update(HWND w,State& s) {
     EnableWindow(GetDlgItem(w,kCompared),available&&phase==3);
     EnableWindow(GetDlgItem(w,kConfirm),available&&phase==3);
     const auto blocker=mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling);
-    EnableWindow(GetDlgItem(w,kSave),blocker.empty());
-    std::string reason=s.researchOnly?"RESEARCH ONLY: Save results. Then run Tools/Read-TrackerAccessibility.ps1 in the isolated test instance. No native reads or profile saving.":blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
+    EnableWindow(GetDlgItem(w,kSave),blocker.empty()&&!s.nativeTrial);
+    std::string reason=s.researchOnly?"RESEARCH ONLY: Save results. Automated layout candidates do not authorize native calls.":s.nativeTrial?"GUARDED PAPER TRIAL: save results only; production profile saving prohibited.":blocker.empty()?"READY: all four pages confirmed. Click Recheck and save profile.":blocker;
     if(available&&phase==3) {
         reason += " | This page: returned " + std::to_string(s.comparisons[Page(w)].expectedRows) + " non-empty rows. ";
         const auto problem=mcst::TrackerConfirmProblem(phase,s.comparisons[Page(w)]);
@@ -113,6 +115,7 @@ void Update(HWND w,State& s) {
         std::wstring progress=L"PID "+std::to_wstring(s.pid)+L"  |  Accounts "+Wide(mcst::TrackerPhaseName(s.phase[0]))+L"  |  Positions "+Wide(mcst::TrackerPhaseName(s.phase[1]))+L"  |  Logs "+Wide(mcst::TrackerPhaseName(s.phase[2]))+L"  |  History "+Wide(mcst::TrackerPhaseName(s.phase[3]));
         if(s.saved)progress+=L"  |  PROFILE SAVED";
         else if(s.researchOnly)progress+=L"  |  RESEARCH ONLY";
+        else if(s.nativeTrial)progress+=L"  |  GUARDED PAPER TRIAL";
         else if(!s.connected)progress+=L"  |  Start preflight";
         SetDlgItemTextW(w,kProgress,progress.c_str());
     }
@@ -137,7 +140,7 @@ void Layout(HWND w) {
 }
 std::wstring Report(HWND w,const State& s) {
     std::wostringstream out;
-    out<<L"MCST-Watchdog 1.22.83 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
+    out<<L"MCST-Watchdog 1.22.85 Tracker validation results\r\nPID: "<<s.pid<<L"\r\n";
     out<<Wide(mcst::TrackerSaveProblem(s.phase,s.comparisons,s.connected,s.busy,s.saved,s.cancelling))<<L"\r\n";
     for(std::size_t p=0;p<4;++p) {
         const auto& comparison=s.comparisons[p];
@@ -181,7 +184,7 @@ bool TryCopy(HWND w,State& s) {
 void SaveResults(HWND w,State& s) {
     const auto report=Utf8(Report(w,s));
     std::array<wchar_t,32768> path{};
-    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.83.txt";
+    const wchar_t initial[]=L"MCST-Tracker-Validation-1.22.85.txt";
     std::copy(std::begin(initial),std::end(initial),path.begin());
     OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=w;
     dialog.lpstrFilter=L"Text files (*.txt)\0*.txt\0All files\0*.*\0\0";
@@ -252,6 +255,7 @@ void Apply(HWND w,State& s,const Completion& completion) {
             for(unsigned i=0;i<4;++i) {std::size_t n=0;if(!mcst::ValidationUnsigned(fields[i+1],n)||n>4){phases=false;break;}s.phase[i]=static_cast<unsigned>(n);}
         }
         if(fields[0]=="ACTIVE"&&fields.size()==2) { activeSeen=true; active=fields[1]=="1"; }
+        if(fields[0]=="NATIVE_TRIAL"&&fields.size()==2)s.nativeTrial=fields[1]=="1";
         if(fields[0]=="PID"&&fields.size()==2) {std::size_t n=0;if(mcst::ValidationUnsigned(fields[1],n,(std::numeric_limits<DWORD>::max)()))s.pid=static_cast<unsigned long>(n);}
         if(fields[0]=="PAGE"&&fields.size()==2) {std::size_t n=0;if(mcst::ValidationUnsigned(fields[1],n)&&n<4)responsePage=static_cast<int>(n);}
         if(fields[0]=="MESSAGE"&&fields.size()==2) {std::string decoded;if(mcst::ValidationUnescape(fields[1],decoded))message=Wide(decoded);}
@@ -269,9 +273,9 @@ void Apply(HWND w,State& s,const Completion& completion) {
     }
     const bool valid=marker&&end&&phases&&activeSeen;
     if(s.cancelling||!completion.transport||!valid) {
-        s.connected=false;s.researchOnly=false;s.client.Disconnect();s.phase={};
+        s.connected=false;s.researchOnly=false;s.nativeTrial=false;s.client.Disconnect();s.phase={};
         if(s.cancelling)message=L"Request wait cancelled or timed out. Start preflight again. If Save was in progress, its result may be uncertain: inspect/reload the profile before retrying.";
-        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V204 for unknown-build research in the selected MC process. "+Wide(completion.payload);
+        else if(!valid&&completion.transport)message=L"Unexpected response. This wizard needs Bridge V206 for unknown-build research in the selected MC process. "+Wide(completion.payload);
     } else {
         if(completion.command==mcbridge::Command::BeginTrackerValidation) {
             s.connected=ok&&active;
@@ -301,7 +305,7 @@ void Apply(HWND w,State& s,const Completion& completion) {
     if(s.audit.size()>16*1024*1024){s.audit.erase(0,s.audit.size()-16*1024*1024);s.auditTruncated=true;}
     ShowForm(w,s,Page(w));
     Update(w,s);
-    Feedback(w,s,s.researchOnly?L"Research results available. Save results, then follow Docs/MC17.3-Accessibility-Research.md. No native reads or profile authorized.":(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
+    Feedback(w,s,s.researchOnly?L"Research results available. Save results; native data reads and profile activation remain blocked.":(ok?L"OK: ":L"NOT ACCEPTED: ")+message);
 }
 LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,GWLP_USERDATA));
@@ -317,11 +321,13 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
         add(L"STATIC",L"MC PID (0 = first Bridge):",6203,16,47,200,24);
         add(L"EDIT",std::to_wstring(s->pid).c_str(),kPid,220,43,110,26,WS_BORDER|ES_NUMBER|WS_TABSTOP);
         add(L"BUTTON",L"Start / restart preflight",kStart,346,42,230,30,BS_PUSHBUTTON|WS_TABSTOP);
+        add(L"BUTTON",L"Guarded paper trial...",kTrial,590,42,280,30,BS_PUSHBUTTON|WS_TABSTOP);
         add(L"STATIC",L"Page:",6204,16,85,60,24);
         add(L"COMBOBOX",L"",kPage,80,81,240,200,CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP);
         for(const auto* text:{L"Accounts",L"Open Positions",L"Recent Logs",L"Position History"})SendDlgItemMessageW(w,kPage,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
         SendDlgItemMessageW(w,kPage,CB_SETCURSEL,0,0);
         add(L"BUTTON",L"1. Read one cell",kRead,346,80,230,30,BS_PUSHBUTTON|WS_TABSTOP);
+        add(L"BUTTON",L"Orders research sample",kOrdersSample,590,80,280,30,BS_PUSHBUTTON|WS_TABSTOP);
         add(L"STATIC",L"",kProgress,16,118,900,26);
         HWND output=add(L"EDIT",L"Start preflight. Unknown builds return read-only research evidence. Supported builds: read one cell, one row and the full table on each page.\r\n\r\nCompare every returned row/column with the same MC instance.\r\nEnter the observed non-empty row count. The reference cell is supplied automatically; compare it with MC.\r\nAn empty page needs explicit empty confirmation; at least one page must contain data.\r\n\r\nUse Save results... to export the report. No profile is saved by research.",kOutput,16,148,900,340,WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|ES_AUTOHSCROLL);
         SendMessageW(output,EM_SETLIMITTEXT,1024*1024,0);SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(s->mono),TRUE);
@@ -373,14 +379,19 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
             if(!s->rendering){RememberForm(w,*s);Update(w,*s);}return 0;
         }
         if(s->busy)return 0;
-        if(id==kStart) {
+        if(id==kStart||id==kTrial) {
+            if(id==kTrial&&MessageBoxW(w,L"Only the exact current MC image is eligible. This invokes an undocumented getter exclusively in your isolated paper MC; it could crash/hang MC. Do not use any MC with live orders. No profile will be saved. Proceed?",L"Confirm isolated paper trial",MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;
             if(s->connected&&MessageBoxW(w,L"Restart discards the current page confirmations. Continue?",L"Restart Tracker test",MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;
             BOOL valid=FALSE;const UINT pid=GetDlgItemInt(w,kPid,&valid,FALSE);
             if(!valid){MessageBoxW(w,L"Enter a PID or 0 for automatic selection.",L"Tracker validation",MB_OK);return 0;}
-            s->pid=pid;s->phase={};s->displays={};s->comparisons={};s->connected=false;s->researchOnly=false;
+            s->pid=pid;s->phase={};s->displays={};s->comparisons={};s->connected=false;s->researchOnly=false;s->nativeTrial=false;
             SetDlgItemTextW(w,kRows,L"");SetDlgItemTextW(w,kSample,L"");
             SendDlgItemMessageW(w,kCompared,BM_SETCHECK,BST_UNCHECKED,0);
-            Send(w,*s,mcbridge::Command::BeginTrackerValidation,"TEST_HOST_NO_LIVE");return 0;
+            Send(w,*s,mcbridge::Command::BeginTrackerValidation,id==kTrial?"TEST_HOST_NO_LIVE_MAPPED_TRIAL":"TEST_HOST_NO_LIVE");return 0;
+        }
+        if(id==kOrdersSample){
+            if(!s->nativeTrial||!s->connected)return 0;
+            Send(w,*s,mcbridge::Command::ReadTrackerValidationStep,"ORDERS_SAMPLE");return 0;
         }
         if(id==kRead) {
             if(!s->connected||s->researchOnly)return 0;
@@ -397,6 +408,7 @@ LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
             Send(w,*s,mcbridge::Command::ConfirmTrackerValidationPage,payload);return 0;
         }
         if(id==kSave){
+            if(s->nativeTrial)return 0;
             const auto problem=mcst::TrackerSaveProblem(s->phase,s->comparisons,s->connected,s->busy,s->saved,s->cancelling);
             if(!problem.empty()){Feedback(w,*s,Wide(problem));return 0;}
             Send(w,*s,mcbridge::Command::CommitTrackerValidation,"SAVE_CONFIRMED_PROFILE");return 0;
@@ -419,7 +431,7 @@ bool OpenTrackerValidation(HWND owner,unsigned long preferredProcessId) {
     State state;state.pid=preferredProcessId;
     state.font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     state.mono=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,FIXED_PITCH,L"Consolas");
-    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.83",WS_OVERLAPPEDWINDOW,
+    HWND w=CreateWindowExW(WS_EX_DLGMODALFRAME,name,L"Test Tracker - guided functional validation 1.22.85",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,1060,860,owner,nullptr,GetModuleHandleW(nullptr),&state);
     if(!w){DeleteObject(state.font);DeleteObject(state.mono);return false;}
     EnableWindow(owner,FALSE);ShowWindow(w,SW_SHOW);UpdateWindow(w);

@@ -1,0 +1,2 @@
+Source candidate. Portable validation report in VALIDATION_1.22.84_PORTABLE.log.
+Windows/MSVC build and real MultiCharts integrated test remain pending; do not activate in production.

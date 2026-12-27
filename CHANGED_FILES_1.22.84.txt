@@ -1,0 +1,46 @@
+New files:
+BUILD_VALIDATION_1.22.84.txt
+CHANGELOG_1.22.84.md
+Docs/PL1_Results_and_Integration.md
+Examples/PLTelemetryExpectedCharts.txt.example
+MCST.Shared/PLTelemetry.h
+MCST.Tests/PLTelemetryTests.cpp
+MCST.Tests/PLTelemetryViewHarness.cpp
+MCST.Tests/PLTelemetryWriterHarness.cpp
+MCST.TrackerBridgeHost/PLTelemetryWriter.inl
+MCST.TrackerBridgeHost/PowerLanguage/MCST_PL_TelemetryReporter_SIGNAL.txt
+MCST.Watchdog/PLTelemetryView.h
+TESTI_1.22.84.txt
+TEST_REPORT_1.22.84.md
+Tools/Inspect-TrackerTextExport.py
+VALIDATION_1.22.84_PORTABLE.log
+
+Changed files:
+.github/workflows/release.yml
+BUILD_INFO.txt
+CHANGELOG.md
+Docs/PORTABLE_INSTALL.md
+MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.rc
+MCST.TrackerBridgeHost/MCST.TrackerBridgeHost.vcxproj
+MCST.TrackerBridgeHost/MCTrackerBridge.cpp
+MCST.TrackerBridgeHost/MCTrackerBridge.def
+MCST.TrackerBridgeHost/MCTrackerBridge.h
+MCST.TrackerBridgeHost/PowerLanguage/MCST_Tracker_Bridge_Host.txt
+MCST.Watchdog/AppConfig.cpp
+MCST.Watchdog/CompatibilityManager.cpp
+MCST.Watchdog/InstrumentScan.h
+MCST.Watchdog/MCST.Watchdog.rc
+MCST.Watchdog/MCST.Watchdog.vcxproj
+MCST.Watchdog/StatusReport.cpp
+MCST.Watchdog/TrackerValidation.cpp
+MCST.Watchdog/main.cpp
+Publish-GitHub-Release.ps1
+README.md
+RELEASE_NOTES.md
+Tools/Build-PortableRelease.ps1
+Tools/Read-TrackerAccessibility.ps1
+Tools/Run-PerformanceValidation.py
+Tools/Validate-Release.ps1
+Tools/Validate-Source.py
+
+Removed files: 0

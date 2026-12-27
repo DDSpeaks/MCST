@@ -1,0 +1,3 @@
+{ MCST Watchdog inert PAPER test signal. No order statements. }
+Variables: SampleValue(0);
+SampleValue = Close;

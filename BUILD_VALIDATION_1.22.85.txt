@@ -1,0 +1,2 @@
+Portable validation: see VALIDATION_1.22.85_PORTABLE.log and TEST_REPORT_1.22.85.md.
+Source only. Native Windows/MSVC and MultiCharts actual trial NOT RUN here.

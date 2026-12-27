@@ -1,4 +1,12 @@
-﻿# 1.22.83 / Bridge V204
+﻿# 1.22.85 / Bridge V206
+
+Automatic native layout discovery and guarded isolated validation. See CHANGELOG_1.22.85.md.
+
+# 1.22.84 / Bridge V205
+
+Unified isolated chart/account/position telemetry candidate; see CHANGELOG_1.22.84.md and TESTI_1.22.84.txt.
+
+# 1.22.83 / Bridge V204
 
 See CHANGELOG_1.22.83.md. Research-only UIA/MSAA collection; fail-closed unknown Tracker/Charting.
 

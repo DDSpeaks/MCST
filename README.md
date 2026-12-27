@@ -1,4 +1,14 @@
-﻿# MCST-Watchdog 1.22.83
+﻿# MCST-Watchdog 1.22.85
+
+Bridge V206, Protocol V2. Automatic native layout research; exact-image guarded isolated paper test, no new production authorization. See TESTI_1.22.85.txt.
+
+# MCST-Watchdog 1.22.84
+
+Bridge V205, Protocol V2. Unified isolated PowerLanguage telemetry candidate. One new read-only Signal, a local research window and bounded atomic snapshot transport. Read TESTI_1.22.84.txt before installation. No production authorization for MC 17.0.30625.400; prior supported exact profiles retained.
+
+Previous documentation:
+
+# MCST-Watchdog 1.22.83
 
 Bridge V204, protocol V2. Read-only Tracker accessibility research (UIA/MSAA) plus exact verified AutoTrading compatibility gating. See Docs/MC17.3-Accessibility-Research.md, TEST_REPORT_1.22.83.md and CHANGELOG_1.22.83.md. Production compatibility with MC 17.0.30625.400 is not yet established.
 

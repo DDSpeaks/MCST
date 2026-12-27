@@ -1,4 +1,5 @@
-﻿#define WIN32_LEAN_AND_MEAN
+﻿#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -8,8 +9,10 @@
 #include "../MCST.Shared/ControlledLearning.h"
 #include "../MCST.Shared/LearningResourceBudget.h"
 #include "../MCST.Shared/LearningSessionPolicy.h"
+#include "../MCST.Shared/NativeLayoutDiscovery.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <cstdlib>
@@ -32,6 +35,7 @@ namespace
         std::wstring name;
         ULONG_PTR base = 0;
         SIZE_T size = 0;
+        std::wstring path;
     };
 
     struct StrategyObjectCount
@@ -128,11 +132,42 @@ namespace
                 module.name = moduleEntry.szModule;
                 module.base = reinterpret_cast<ULONG_PTR>(moduleEntry.modBaseAddr);
                 module.size = moduleEntry.modBaseSize;
+                module.path = moduleEntry.szExePath;
                 modules.push_back(std::move(module));
             } while (Module32NextW(snapshot, &moduleEntry));
         }
         CloseHandle(snapshot);
         return modules;
+    }
+
+    native_discovery::ChartLayout AutomaticChartLayout(const ModuleRange& charting,DWORD timestamp)
+    {
+        static std::mutex guard;
+        static std::map<std::tuple<std::wstring,DWORD,SIZE_T>,native_discovery::ChartLayout> cache;
+        const auto key=std::make_tuple(charting.path,timestamp,charting.size);
+        std::lock_guard<std::mutex> hold(guard);
+        auto it=cache.find(key);if(it!=cache.end())return it->second;
+        native_discovery::ChartLayout candidate;
+        native_discovery::PeImage image;
+        if(!charting.path.empty()&&image.Load(std::filesystem::path(charting.path))&&
+            image.timestamp==timestamp&&image.imageSize==charting.size)
+            candidate=native_discovery::DiscoverChart(image);
+        if(cache.size()>=16)cache.clear();
+        cache.emplace(key,candidate);return candidate;
+    }
+    bool AutomaticChartLiveWitness(HANDLE process,const ModuleRange& charting,const native_discovery::ChartLayout& l)
+    {
+        if(!l.found||!l.setter.rva||l.setter.code.empty()||l.setter.rva>=charting.size||
+           l.setter.code.size()>charting.size-l.setter.rva)return false;
+        std::uintptr_t address=0;SIZE_T read=0;
+        const auto table=std::find_if(l.aliases.begin(),l.aliases.end(),[&](const auto& a){return a.offset==l.subobject;});
+        if(table==l.aliases.end())return false;
+        const auto offset=std::size_t(table->rva)+l.setter.slot*sizeof(std::uintptr_t);
+        if(offset>charting.size||sizeof(address)>charting.size-offset||
+           !ReadProcessMemory(process,reinterpret_cast<LPCVOID>(charting.base+offset),&address,sizeof(address),&read)||read!=sizeof(address)||
+           address!=charting.base+l.setter.rva)return false;
+        native_discovery::Bytes actual(l.setter.code.size());
+        return ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),actual.data(),actual.size(),&read)&&read==actual.size()&&actual==l.setter.code;
     }
 
     bool ReadRemotePeTimestamp(HANDLE process, ULONG_PTR moduleBase, DWORD& timestamp)
@@ -239,6 +274,9 @@ namespace
                 << L"; SizeOfImage=" << std::dec << charting->size;
             if (peTimestamp == 0x6B2D686D && charting->size == 19120128)
                 evidence << L"; MC 17.0.30625.400 supplied image fingerprint recognized, not authorized";
+            const auto candidate=AutomaticChartLayout(*charting,peTimestamp);
+            evidence << L"; " << native_discovery::Describe(candidate)
+                << (AutomaticChartLiveWitness(process,*charting,candidate)?L"; loaded-code witness exact":L"; loaded-code witness missing or mismatched");
             evidence << L"; use Learn updated MultiCharts for controlled AutoTrading field validation.";
             result.compatibilityDiagnostic += evidence.str();
             CloseHandle(process);
@@ -1266,7 +1304,77 @@ namespace
     {
         ULONG_PTR rva = 0;
         std::vector<DynamicObjectSnapshot> objects;
+        bool targeted=false;
+        native_discovery::ChartLayout layout;
     };
+
+    // The supplied current image matches the old CStrategyObject allocation
+    // (0x1A8) and all 13 subobject vtable offsets. Never extend this object
+    // dereference to an arbitrary future image from a static candidate alone.
+    bool ReadTargetedResearchObject(HANDLE process,const ModuleRange& charting,
+        const native_discovery::ChartLayout& l,ULONG_PTR address,DynamicObjectSnapshot& object,bool& readable)
+    {
+        readable=false;
+        if(!l.found||l.aliases.size()!=13||l.field>=0x1A8||address>UINTPTR_MAX-0x1A8||l.field>=kDynamicPrefixSize)return false;
+        std::array<unsigned char,0x1A8> actual{};SIZE_T got=0;
+        if(!ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),actual.data(),actual.size(),&got)||got!=actual.size())return false;
+        readable=true;
+        for(const auto& v:l.aliases){
+            if(v.offset>actual.size()-sizeof(ULONG_PTR))return false;
+            ULONG_PTR value=0;std::memcpy(&value,actual.data()+v.offset,sizeof(value));
+            if(value!=charting.base+v.rva)return false;
+        }
+        object.address=address;object.bytes.assign(kDynamicPrefixSize,0xff);
+        object.bytes[l.field]=actual[l.field]; // retain only the candidate byte
+        return true;
+    }
+
+    bool CollectTargetedResearchCandidate(HANDLE process,const ModuleRange& charting,
+        const native_discovery::ChartLayout& layout,DynamicCandidateSnapshot& result,std::wstring& diagnostic)
+    {
+        result={};result.rva=layout.primary;result.targeted=true;result.layout=layout;
+        constexpr SIZE_T chunk=1024u*1024u,limit=4ull*1024*1024*1024;
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(12);
+        SYSTEM_INFO info{};GetSystemInfo(&info);
+        ULONG_PTR address=reinterpret_cast<ULONG_PTR>(info.lpMinimumApplicationAddress);
+        const auto maximum=reinterpret_cast<ULONG_PTR>(info.lpMaximumApplicationAddress);
+        SIZE_T scanned=0;bool complete=true;std::set<ULONG_PTR> seen;
+        std::vector<unsigned char> bytes;
+        while(address<maximum){
+            if(std::chrono::steady_clock::now()>=deadline){complete=false;break;}
+            MEMORY_BASIC_INFORMATION memory{};
+            if(!VirtualQueryEx(process,reinterpret_cast<LPCVOID>(address),&memory,sizeof(memory))){
+                complete=GetLastError()==ERROR_INVALID_PARAMETER;break;
+            }
+            const auto base=reinterpret_cast<ULONG_PTR>(memory.BaseAddress);
+            const auto size=memory.RegionSize;
+            if(memory.State==MEM_COMMIT&&IsReadableProtection(memory.Protect)&&(memory.Type==MEM_PRIVATE||memory.Type==MEM_MAPPED)){
+                for(SIZE_T off=0;off<size;off+=chunk){
+                    const auto n=(std::min)(chunk,size-off);
+                    if(n>limit-scanned||std::chrono::steady_clock::now()>=deadline){complete=false;break;}
+                    scanned+=n;bytes.resize(n);SIZE_T got=0;
+                    if(!ReadProcessMemory(process,reinterpret_cast<LPCVOID>(base+off),bytes.data(),n,&got)||got!=n){complete=false;break;}
+                    for(SIZE_T i=0;i+sizeof(ULONG_PTR)<=got;i+=sizeof(ULONG_PTR)){
+                        ULONG_PTR value=0;std::memcpy(&value,bytes.data()+i,sizeof(value));
+                        if(value!=charting.base+layout.primary)continue;
+                        const auto loc=base+off+i;if(seen.count(loc))continue;
+                        DynamicObjectSnapshot object;bool readable=false;
+                        if(ReadTargetedResearchObject(process,charting,layout,loc,object,readable)){
+                            if(result.objects.size()>=kDynamicMaxObjectsPerVtable){complete=false;break;}
+                            seen.insert(loc);result.objects.push_back(std::move(object));
+                        }else if(!readable){complete=false;break;}
+                    }
+                    if(!complete)break;
+                }
+            }
+            if(!complete||size==0||base>UINTPTR_MAX-size||base+size<=address){complete=false;break;}
+            address=base+size;
+        }
+        if(!complete){diagnostic=L"Targeted automatic chart scan exceeded a bound or could not read all regions; no candidate count accepted.";result.objects.clear();return false;}
+        if(result.objects.empty()){diagnostic=L"No structurally matching complete strategy objects were observed; UNKNOWN.";return false;}
+        diagnostic=L"Exact supplied layout: primary and 13 subobject identities verified; only candidate state bytes retained.";
+        return true;
+    }
 
     struct DynamicProcessSnapshot
     {
@@ -1315,6 +1423,17 @@ namespace
             processSnapshot.chartingBase = charting->base;
             processSnapshot.chartingSize = charting->size;
             ReadRemotePeTimestamp(process, charting->base, processSnapshot.peTimestamp);
+            if(processSnapshot.peTimestamp==0x6B2D686D&&charting->size==19120128){
+                const auto l=AutomaticChartLayout(*charting,processSnapshot.peTimestamp);
+                DynamicCandidateSnapshot targeted;std::wstring why;
+                if(!AutomaticChartLiveWitness(process,*charting,l)||
+                   !CollectTargetedResearchCandidate(process,*charting,l,targeted,why)){
+                    CloseHandle(process);snapshots.clear();diagnostic=L"Exact current automatic chart candidate unavailable. "+why;return false;
+                }
+                totalObjects+=targeted.objects.size();++totalCandidates;
+                processSnapshot.candidates.push_back(std::move(targeted));
+                CloseHandle(process);snapshots.push_back(std::move(processSnapshot));continue;
+            }
 
             int regionsRead = 0;
             int scanFailures = 0;
@@ -2308,6 +2427,30 @@ namespace
             for (auto& candidate : processSnapshot.candidates)
             {
                 bool stable = true;
+                if(candidate.targeted){
+                    if(!AutomaticChartLiveWitness(process,*module,candidate.layout)){
+                        CloseHandle(process);diagnostic=L"Targeted chart code witness changed.";return false;
+                    }
+                    if(g_dynamicResearchSnapshots.size()==7){
+                        DynamicCandidateSnapshot fresh;std::wstring why;
+                        if(!CollectTargetedResearchCandidate(process,*module,candidate.layout,fresh,why)){
+                            CloseHandle(process);diagnostic=why;return false;
+                        }
+                        std::set<ULONG_PTR> before,after;
+                        for(const auto& o:candidate.objects)before.insert(o.address);
+                        for(const auto& o:fresh.objects)after.insert(o.address);
+                        if(before!=after){CloseHandle(process);diagnostic=L"Targeted chart object population changed; repeat learning.";return false;}
+                        candidate=std::move(fresh);continue;
+                    }
+                    for(auto& object:candidate.objects){
+                        bool readable=false;DynamicObjectSnapshot now;
+                        if(!ReadTargetedResearchObject(process,*module,candidate.layout,object.address,now,readable)){
+                            CloseHandle(process);diagnostic=L"Targeted object identity changed.";return false;
+                        }
+                        object=std::move(now);
+                    }
+                    continue;
+                }
                 for (auto& object : candidate.objects)
                 {
                     SIZE_T received = 0;
@@ -2402,6 +2545,13 @@ namespace
                 << L"  image size: " << process->chartingSize
                 << L"  candidates: " << process->candidates.size()
                 << L"  objects: " << objects << L"\n";
+            for(const auto& candidate:process->candidates)if(candidate.targeted){
+                unsigned on=0,off=0,unknown=0;
+                for(const auto& o:candidate.objects){
+                    const auto v=o.bytes[candidate.layout.field];if(v==1)++on;else if(v==0)++off;else ++unknown;
+                }
+                out<<L"    "<<native_discovery::Describe(candidate.layout)<<L"; raw 1="<<on<<L" raw 0="<<off<<L" invalid="<<unknown<<L"\n";
+            }
         }
     }
 

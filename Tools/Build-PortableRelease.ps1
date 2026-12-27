@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$version = '1.22.83'
+$version = '1.22.85'
 $releaseTag = "v$version"
 $packageName = "MCST-Watchdog-$version-Windows-x64"
 
@@ -36,6 +36,10 @@ $files = [ordered]@{
     'bin\Release\MCST-Watchdog.exe' = 'MCExtras\MCST-Watchdog.exe'
     'bin\Release\MCST-TrackerBridge.dll' = 'MCExtras\MCST-TrackerBridge.dll'
     'MCST.TrackerBridgeHost\PowerLanguage\MCST_Tracker_Bridge_Host.txt' = 'PowerLanguage\MCST_Tracker_Bridge_Host.txt'
+    'MCST.TrackerBridgeHost\PowerLanguage\MCST_PL_TelemetryReporter_SIGNAL.txt' = 'PowerLanguage\MCST_PL_TelemetryReporter_SIGNAL.txt'
+    'MCST.TrackerBridgeHost\PowerLanguage\MCST_PL_InertResearchSignal.txt' = 'PowerLanguage\MCST_PL_InertResearchSignal.txt'
+    'TESTI_1.22.85.txt' = 'TESTI_1.22.85.txt'
+    'Examples\PLTelemetryExpectedCharts.txt.example' = 'Examples\PLTelemetryExpectedCharts.txt.example'
     'MCST.TrackerBridgeHost\PowerLanguage\MCST_Tracker_Bridge_Stop.txt' = 'PowerLanguage\MCST_Tracker_Bridge_Stop.txt'
     'Examples\MCST-Watchdog.ini.example' = 'Examples\MCST-Watchdog.ini.example'
     'Examples\MCST-Compatibility.ini.example' = 'Examples\MCST-Compatibility.ini.example'

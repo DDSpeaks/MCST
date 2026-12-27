@@ -15,6 +15,7 @@
 #include "BridgeStopReader.h"
 #include "TrackerAccessibility.h"
 #include "AutoTradingReader.h"
+#include "PLTelemetryView.h"
 #include "TrackerValidation.h"
 #include "CompatibilityManager.h"
 #include "StatusReport.h"
@@ -104,6 +105,7 @@ namespace
     constexpr int kMenuConfigure = 3001;
     constexpr int kMenuAction1 = 3002;
     constexpr int kMenuAction2 = 3003;
+    constexpr int kMenuPLTelemetry = 3004;
     constexpr int kSimpleSave = 3101;
     constexpr int kSimpleCancel = 3102;
     constexpr int kSimpleEnabled = 3103;
@@ -1517,6 +1519,7 @@ namespace
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
             AppendMenuW(menu, MF_STRING, kMenuAction1, L"Learn updated MultiCharts...");
             AppendMenuW(menu, MF_STRING, kMenuAction2, L"Test Tracker...");
+            AppendMenuW(menu, MF_STRING, kMenuPLTelemetry, L"PowerLanguage telemetry (test)...");
         }
         else if (rowId == kButtonStatusMenu)
         {
@@ -1570,6 +1573,8 @@ namespace
             OpenGuidedResearch(hwnd);
         else if (rowId == kButtonAutoMenu && command == kMenuAction2)
             RunGuidedTrackerTest(hwnd);
+        else if (rowId == kButtonAutoMenu && command == kMenuPLTelemetry)
+            plview::Show(hwnd);
     }
 
     const std::vector<DeveloperHelpTopic>& ActiveHelpTopics()
@@ -2301,7 +2306,7 @@ namespace
             graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graphics.DrawImage(g_headerLogo.get(), Gdiplus::Rect(28, 35, 58, 44));
         }
-        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.83", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextSimple(dc, { 98, 36, client.right - 520, 80 }, L"MCST-Watchdog 1.22.85", g_titleFont, RGB(25, 28, 34), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         std::wstring compatibilityBanner = L"MC";
         if (!status.multiChartsVersion.empty()) compatibilityBanner += L" " + status.multiChartsVersion;
@@ -2423,8 +2428,8 @@ namespace
             CreateWindowW(L"STATIC", L"Snapshots: 0/8", WS_CHILD|WS_VISIBLE,12,10,350,22,hwnd,reinterpret_cast<HMENU>(100),nullptr,nullptr);
             CreateWindowW(L"STATIC", steps[0], WS_CHILD|WS_VISIBLE,12,36,350,26,hwnd,reinterpret_cast<HMENU>(101),nullptr,nullptr);
             CreateWindowW(L"STATIC", L"Baseline ON / OFF:", WS_CHILD|WS_VISIBLE,12,68,145,24,hwnd,nullptr,nullptr,nullptr);
-            CreateWindowW(L"EDIT", L"57", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,160,65,55,24,hwnd,reinterpret_cast<HMENU>(104),nullptr,nullptr);
-            CreateWindowW(L"EDIT", L"2", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,225,65,55,24,hwnd,reinterpret_cast<HMENU>(105),nullptr,nullptr);
+            CreateWindowW(L"EDIT", L"3", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,160,65,55,24,hwnd,reinterpret_cast<HMENU>(104),nullptr,nullptr);
+            CreateWindowW(L"EDIT", L"1", WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,225,65,55,24,hwnd,reinterpret_cast<HMENU>(105),nullptr,nullptr);
             CreateWindowW(L"BUTTON", L"AT Capture", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,12,100,150,30,hwnd,reinterpret_cast<HMENU>(102),nullptr,nullptr);
             CreateWindowW(L"BUTTON", L"Cancel", WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,180,100,100,30,hwnd,reinterpret_cast<HMENU>(103),nullptr,nullptr);
             return 0;
@@ -2858,7 +2863,7 @@ namespace
                     MessageBoxW(hwnd, reason.c_str(), L"Email configuration", MB_OK | MB_ICONWARNING);
                     return 0;
                 }
-                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.83", false, L"Test email", false, g_app.config.alertEmailTo);
+                SendEmailAsync(hwnd, WM_APP_EMAIL_COMPLETE, g_app.config, L"MCST-Watchdog Test Email", L"MCST-Watchdog email configuration is working.\r\n\r\nVersion: 1.22.85", false, L"Test email", false, g_app.config.alertEmailTo);
                 MessageBoxW(hwnd, L"Test email is being sent.", L"Email", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -3456,7 +3461,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     try
     {
-        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.83 process entered protected startup");
+        AppendStartupLogSafe(L"Startup 0: MCST-Watchdog 1.22.85 process entered protected startup");
 
         singleInstanceMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
         if (!singleInstanceMutex)
@@ -3540,7 +3545,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         const int initialHeight = initialRect.top == CW_USEDEFAULT ? g_app.config.windowHeight : initialRect.bottom - initialRect.top;
 
         HWND window = CreateWindowExW(
-            0, kWindowClass, L"MCST-Watchdog 1.22.83 - MC16 + MC17 AutoTrading",
+            0, kWindowClass, L"MCST-Watchdog 1.22.85 - MC16 + MC17 AutoTrading",
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             initialX, initialY, initialWidth, initialHeight,
             nullptr, nullptr, instance, nullptr);
